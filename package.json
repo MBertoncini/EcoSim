@@ -1,0 +1,24 @@
+{
+  "name": "ecosim",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Un prato vivo: ecosistema di fiori e insetti, illustrato come una tavola naturalistica.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "bilancio": "node --experimental-strip-types --no-warnings scripts/bilancio.ts"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@fontsource/alegreya-sans": "^5.3.1",
+    "@fontsource/im-fell-english": "^5.3.1"
+  }
+}
