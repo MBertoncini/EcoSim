@@ -1,11 +1,17 @@
 import { dependent, isBeast } from '../sim/fauna.ts';
 import { ANIMALS, EGGS, FLOWERS, SEASONS, VERT, type Beast, type Kind } from '../sim/species.ts';
+import { M } from '../render/monti.ts';
+import { isAquatic, isFish } from '../sim/pesci.ts';
 import { W as WIDE, H as DEEP, DAY, LARVA_AGE, PUPA_AGE, SEASON, World, YEAR, hueName, mature, type Animal, type Counts, type Hunter, type Nest, type Plant } from '../sim/world.ts';
 import { Evoluzione } from './evoluzione.ts';
 import { Raccolta, type RaccoltaEvents } from './raccolta.ts';
 import { css, hsl } from '../render/renderer.ts';
 import { B } from '../render/bosco.ts';
 import { S, stamp } from '../render/sprites.ts';
+import { onLand } from '../sim/geni.ts';
+import { title as formName } from '../sim/forme.ts';
+import { speciesOf } from '../sim/stirpe.ts';
+import { place } from './parole.ts';
 
 export type Tool = 'osserva' | 'semina' | 'coccinella' | 'farfalla' | 'vespa' | 'pesticida';
 
@@ -34,8 +40,9 @@ export interface View {
 const DOTS: Record<Beast, string> = {
   cinciallegra: '#e2c52c', topo: '#8a5a35', lepre: '#5b3a1e', riccio: '#231a15', volpe: '#d2491c', allocco: '#7a4fa0',
   capriolo: '#b9743c', lupo: '#5d6672', orso: '#3d2415', corvo: '#15151b', picchio: '#c93226', rondine: '#6f8fb8', cicogna: '#fbf8ef', lucertola: '#7f9a2e', biscia: '#3f5a3a',
+  pipistrello: '#4d3b52', camoscio: '#8a5f3b', marmotta: '#c2985a', aquila: '#6b3f1a', gruccione: '#2f9fa8', vipera: '#8f3b2a', scoiattolo: '#b5581f',
 };
-const DOT_SIZE: Partial<Record<Beast, number>> = { volpe: 5, lupo: 5.6, orso: 7, capriolo: 4.6, topo: 2.6, lucertola: 2.2, rondine: 2.6, cicogna: 5 };
+const DOT_SIZE: Partial<Record<Beast, number>> = { volpe: 5, lupo: 5.6, orso: 7, capriolo: 4.6, topo: 2.6, lucertola: 2.2, rondine: 2.6, cicogna: 5, pipistrello: 2.4, camoscio: 4.4, marmotta: 2.8, aquila: 5.4, gruccione: 2.8, vipera: 2.4, scoiattolo: 2.8 };
 
 const HINTS: Record<Tool, string> = {
   osserva: '',
@@ -55,6 +62,7 @@ const CENSUS: [string, Row[]][] = [
     { key: 'ape', label: 'Api', stages: ['covata', 'fuco', 'regina'] },
     { key: 'farfalla', label: 'Farfalle', stages: ['uova_farfalla', 'bruco', 'crisalide'] },
     { key: 'coccinella', label: 'Coccinelle', stages: ['uova_coccinella', 'larva', 'pupa'] },
+    { key: 'cavalletta', label: 'Cavallette', stages: ['uova_cavalletta'] },
     { key: 'formica', label: 'Formiche', stages: ['covata_formica'] },
     { key: 'ragno', label: 'Ragni', stages: ['uova_ragno'] },
     { key: 'rana', label: 'Rane', stages: ['uova_rana', 'girino'] },
@@ -64,6 +72,10 @@ const CENSUS: [string, Row[]][] = [
     { key: 'topo', label: 'Topi selvatici', stages: ['piccoli_topo'] },
     { key: 'lepre', label: 'Lepri', stages: ['piccoli_lepre'] },
     { key: 'riccio', label: 'Ricci', stages: ['piccoli_riccio'] },
+    { key: 'scoiattolo', label: 'Scoiattoli', stages: ['piccoli_scoiattolo'] },
+    { key: 'pipistrello', label: 'Pipistrelli', stages: ['piccoli_pipistrello'] },
+    { key: 'marmotta', label: 'Marmotte', stages: ['piccoli_marmotta'] },
+    { key: 'camoscio', label: 'Camosci', stages: ['piccoli_camoscio'] },
     { key: 'volpe', label: 'Volpi', stages: ['piccoli_volpe'] },
     { key: 'capriolo', label: 'Caprioli', stages: ['piccoli_capriolo'] },
     { key: 'lupo', label: 'Lupi', stages: ['piccoli_lupo'] },
@@ -75,11 +87,22 @@ const CENSUS: [string, Row[]][] = [
     { key: 'rondine', label: 'Rondini', stages: ['uova_rondine', 'piccoli_rondine'] },
     { key: 'cicogna', label: 'Cicogne', stages: ['uova_cicogna', 'piccoli_cicogna'] },
     { key: 'corvo', label: 'Corvi', stages: ['uova_corvo', 'piccoli_corvo'] },
+    { key: 'gruccione', label: 'Gruccioni', stages: ['uova_gruccione', 'piccoli_gruccione'] },
     { key: 'allocco', label: 'Allocchi', stages: ['uova_allocco', 'piccoli_allocco'] },
+    { key: 'aquila', label: 'Aquile', stages: ['uova_aquila', 'piccoli_aquila'] },
   ]],
   ['Rettili', [
     { key: 'lucertola', label: 'Lucertole', stages: ['uova_lucertola'] },
     { key: 'biscia', label: 'Bisce', stages: ['uova_biscia'] },
+    { key: 'vipera', label: 'Vipere' },
+  ]],
+  ['Acque', [
+    { key: 'scardola', label: 'Scardole', stages: ['uova_scardola'] },
+    { key: 'trota', label: 'Trote', stages: ['uova_trota'] },
+    { key: 'luccio', label: 'Lucci', stages: ['uova_luccio'] },
+    { key: 'libellula', label: 'Libellule', stages: ['uova_libellula', 'ninfa'] },
+    { key: 'effimera', label: 'Effimere', stages: ['uova_effimera', 'larvetta'] },
+    { key: 'gerride', label: 'Gerridi', stages: ['uova_gerride'] },
   ]],
 ];
 
@@ -144,6 +167,38 @@ const LABELS: Record<keyof Counts, string> = {
   uova_biscia: 'uova di biscia',
   piccoli_lucertola: 'lucertole',
   piccoli_biscia: 'bisce',
+  scardola: 'scardole',
+  uova_scardola: 'uova di scardola',
+  trota: 'trote',
+  uova_trota: 'uova di trota',
+  luccio: 'lucci',
+  uova_luccio: 'uova di luccio',
+  libellula: 'libellule',
+  uova_libellula: 'uova di libellula',
+  ninfa: 'ninfe di libellula',
+  effimera: 'effimere',
+  uova_effimera: 'uova di effimera',
+  larvetta: 'larve di effimera',
+  gerride: 'gerridi',
+  uova_gerride: 'uova di gerride',
+  cavalletta: 'cavallette',
+  uova_cavalletta: 'uova di cavalletta, sotto terra',
+  pipistrello: 'pipistrelli',
+  piccoli_pipistrello: 'piccoli di pipistrello',
+  camoscio: 'camosci',
+  piccoli_camoscio: 'camosci appena nati',
+  marmotta: 'marmotte',
+  piccoli_marmotta: 'marmottini nella tana',
+  aquila: 'aquile',
+  uova_aquila: 'uova di aquila',
+  piccoli_aquila: 'aquilotti',
+  gruccione: 'gruccioni',
+  uova_gruccione: 'uova di gruccione',
+  piccoli_gruccione: 'pulcini di gruccione',
+  vipera: 'vipere',
+  piccoli_vipera: 'vipere',
+  scoiattolo: 'scoiattoli',
+  piccoli_scoiattolo: 'scoiattolini nel nido',
 };
 
 /** Le metamorfosi, dall'uovo all'adulto. */
@@ -167,6 +222,19 @@ const CYCLES: Partial<Record<Kind, (keyof Counts)[]>> = {
   cicogna: ['uova_cicogna', 'piccoli_cicogna', 'cicogna'],
   lucertola: ['uova_lucertola', 'lucertola'],
   biscia: ['uova_biscia', 'biscia'],
+  scardola: ['uova_scardola', 'scardola'],
+  trota: ['uova_trota', 'trota'],
+  luccio: ['uova_luccio', 'luccio'],
+  libellula: ['uova_libellula', 'ninfa', 'libellula'],
+  effimera: ['uova_effimera', 'larvetta', 'effimera'],
+  gerride: ['uova_gerride', 'gerride'],
+  cavalletta: ['uova_cavalletta', 'cavalletta'],
+  pipistrello: ['piccoli_pipistrello', 'pipistrello'],
+  camoscio: ['piccoli_camoscio', 'camoscio'],
+  marmotta: ['piccoli_marmotta', 'marmotta'],
+  aquila: ['uova_aquila', 'piccoli_aquila', 'aquila'],
+  gruccione: ['uova_gruccione', 'piccoli_gruccione', 'gruccione'],
+  scoiattolo: ['piccoli_scoiattolo', 'scoiattolo'],
 };
 /** I quadrupedi si compongono: corpo, zampe, coda. Zampe: due posizioni, lato, altezza; colori lontano e vicino. */
 const QUAD: Partial<Record<string, { cell: number; legs: [number, number]; side: number; low: number; up: number; far: string; near: string; tail?: [number, number, number, number] }>> = {
@@ -174,8 +242,9 @@ const QUAD: Partial<Record<string, { cell: number; legs: [number, number]; side:
   capriolo: { cell: B.deer, legs: [-0.17, 0.13], side: 0.46, low: 0.21, up: -0.06, far: '#70452a', near: '#9e6438' },
   lupo: { cell: B.wolf, legs: [-0.18, 0.17], side: 0.4, low: 0.21, up: -0.03, far: '#544c47', near: '#8c8273', tail: [B.wolfTail, 0.42, -0.36, 0.02] },
   orso: { cell: B.bear, legs: [-0.24, 0.13], side: 0.42, low: 0.25, up: -0.02, far: '#3d261a', near: '#66422e' },
+  camoscio: { cell: M.chamois, legs: [-0.17, 0.13], side: 0.46, low: 0.21, up: -0.06, far: '#3d291c', near: '#61422e' },
 };
-const PLAIN: Partial<Record<string, number>> = { topo: B.mouse, lepre: B.hare, riccio: B.hedgehog, allocco: B.owl, corvo: B.crow, picchio: B.pecker, cicogna: B.stork, rondine: B.swallow };
+const PLAIN: Partial<Record<string, number>> = { topo: B.mouse, lepre: B.hare, riccio: B.hedgehog, allocco: B.owl, corvo: B.crow, picchio: B.pecker, cicogna: B.stork, rondine: B.swallow, marmotta: M.marmot, aquila: M.eagle, gruccione: M.beeEater };
 
 export const stageOf = (a: Animal): keyof Counts => (a.kind === 'uovo' ? `uova_${a.of!}` : dependent(a) ? `piccoli_${a.kind as Beast}` : a.kind);
 
@@ -348,7 +417,7 @@ export class Hud {
     const g = c.getContext('2d')!;
     const k = c.width / WIDE;
     // Il paesaggio cambia piano: si ridisegna due volte al giorno, o se cambia il prato.
-    const land = `${w.code}${Math.floor((w.time / DAY) * 2)}`;
+    const land = `${w.code}${Math.floor((w.time / DAY) * 2)}${[...w.snows].map((v) => Math.round(v * 5))}`;
     if (this.landFor !== land || !this.land) {
       this.landFor = land;
       this.land = el('canvas');
@@ -358,26 +427,36 @@ export class Hud {
       for (let j = 0; j < c.height; j += 2) {
         for (let i = 0; i < c.width; i += 2) {
           const n = w.cell(i / k, j / k);
-          const d = w.pond[n];
+          const { d, level } = w.basin(i / k, j / k);
+          const { karst, stream } = w.acqua;
           const m = w.baseMoist[n] * 26;
-          l.fillStyle = d < w.level ? '#7fa9b4' : d < 1 ? '#b39a6e' : d < 1.06 ? '#5d5238' : `rgb(${204 - m},${206 - m * 0.5},${146 - m})`;
+          const { arid, rock, relief, height } = w.terra;
+          const blend = (a: number[], b: number[], t: number): number[] => a.map((v, q) => v + (b[q] - v) * t);
+          const snow = Math.min(1, w.snowAt(i / k, j / k) * 1.2);
+          const ground = blend(blend(blend(blend([204 - m, 206 - m * 0.5, 146 - m], [214, 211, 184], karst[n] * 0.8), [222, 184, 126], arid[n]), [168, 162, 154], rock[n] * (1 - karst[n])), [246, 249, 252], snow * 0.85);
+          const lamp = 1 + (relief[n] - 0.5) * (height[n] > 0.06 ? 0.9 : 0.3);
+          l.fillStyle = d < level || stream[n] < -0.6 ? (snow > 0.6 ? '#cfdde2' : '#7fa9b4') : d < 1 ? (level < 0.35 ? '#c3c58c' : '#b39a6e') : d < 1.06 ? '#5d5238' : `rgb(${ground.map((v) => Math.min(255, v * lamp)).join(',')})`;
           l.fillRect(i, j, 2, 2);
         }
       }
       for (const t of w.trees) {
         if (t.state === 'tronco' || t.s < 0.15) continue;
         l.beginPath();
-        l.arc(t.x * k, t.y * k, 6.5 * t.s, 0, 7);
-        l.fillStyle = t.state === 'secco' ? '#a08e78' : ['#6f8f4c', '#93a95a', '#4c6e50'][t.sp];
+        l.arc(t.x * k, t.y * k, 4.4 * t.s, 0, 7);
+        l.fillStyle = t.state === 'secco' ? '#a08e78' : ['#6f8f4c', '#93a95a', '#4c6e50', '#7d8a5c'][t.sp];
         l.fill();
         l.strokeStyle = 'rgba(48,36,28,.4)';
         l.stroke();
       }
     }
     g.drawImage(this.land, 0, 0);
-    if (w.snow > 0.05) {
-      g.fillStyle = `rgba(244,247,250,${0.6 * w.snow})`;
-      g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#33282a';
+    for (const s of w.acqua.sites) {
+      if (s.kind !== 'grotta' && s.kind !== 'inghiottitoio') continue;
+      g.beginPath();
+      g.arc(s.x * k, s.y * k, 4, Math.PI, 0);
+      g.closePath();
+      g.fill();
     }
     const dot = (x: number, y: number, r: number, col: string): void => {
       g.beginPath();
@@ -385,11 +464,11 @@ export class Hud {
       g.fillStyle = col;
       g.fill();
       g.strokeStyle = 'rgba(255,250,235,.85)';
-      g.lineWidth = 1.2;
+      g.lineWidth = 0.9;
       g.stroke();
     };
-    for (const n of w.nests) if (n.type === 'alveare') dot(n.x, n.y, 4.5, '#d9a23a');
-    for (const a of w.animals) if (isBeast(a) && !dependent(a)) dot(a.x, a.y, DOT_SIZE[a.kind] ?? 3.8, DOTS[a.kind]);
+    for (const n of w.nests) if (n.type === 'alveare') dot(n.x, n.y, 3.4, '#d9a23a');
+    for (const a of w.animals) if (isBeast(a) && !dependent(a)) dot(a.x, a.y, (DOT_SIZE[a.kind] ?? 3.8) * 0.72, DOTS[a.kind]);
     g.strokeStyle = '#a8321c';
     g.lineWidth = 3;
     g.strokeRect(Math.max(2, v.x0 * k), Math.max(2, v.y0 * k), Math.min(c.width - 2, v.x1 * k) - Math.max(2, v.x0 * k), Math.min(c.height - 2, v.y1 * k) - Math.max(2, v.y0 * k));
@@ -461,6 +540,7 @@ export class Hud {
     const g = c.getContext('2d')!;
     g.clearRect(0, 0, c.width, c.height);
     const young = key.startsWith('piccoli_') && key !== 'piccoli_cinciallegra';
+    if (key.startsWith('uova_') && isAquatic(key.slice(5) as Kind)) return this.put(c, S.spawn, 0.95, '#f0c27a');
     if (key !== 'uova_farfalla' && key !== 'uova_coccinella' && key !== 'uova_ragno' && key !== 'uova_rana' && key.startsWith('uova_')) {
       for (const [x, y] of [[-0.2, 0.08], [0.2, 0.08], [0, -0.14]]) this.put(c, B.egg, 0.52, undefined, x, y);
       return;
@@ -496,6 +576,28 @@ export class Hud {
         break;
       case 'piccoli_cinciallegra':
         for (const x of [-0.2, 0.2]) this.put(c, S.birdBody, 0.56, undefined, x, 0.08, { rot: -0.35, flip: x > 0 });
+        break;
+      case 'scoiattolo':
+      case 'piccoli_scoiattolo':
+        for (const x of young ? [-0.2, 0.2] : [0]) {
+          const k = young ? 0.55 : 0.92;
+          this.put(c, M.squirrelTail, k, undefined, x - (x > 0 ? -0.2 : 0.2) * k, 0, { flip: x > 0 });
+          this.put(c, M.squirrel, k, undefined, x, 0, { flip: x > 0 });
+        }
+        break;
+      case 'pipistrello':
+      case 'piccoli_pipistrello': {
+        const k = young ? 0.6 : 0.95;
+        this.put(c, M.batWing, k * 0.8, undefined, -0.12, -0.16);
+        this.put(c, M.bat, k * 0.8, undefined, 0.02, 0.12);
+        break;
+      }
+      case 'cavalletta':
+        this.put(c, M.hopper, 0.96, css(hsl(0.09, 0.36, 0.6)));
+        break;
+      case 'vipera':
+        for (let i = 20; i > 0; i--) this.put(c, M.viper, 0.28 - i * 0.008, undefined, 0.3 - i * 0.031, -0.08 + Math.sin(i * 0.48) * 0.16 + i * 0.006, { rot: Math.PI / 2 + Math.cos(i * 0.48) * 0.8 });
+        this.put(c, M.viperHead, 0.32, undefined, 0.34, -0.1, { rot: 1.4 });
         break;
       case 'lucertola':
         this.put(c, B.lizardTail, 0.62, undefined, -0.2, 0.2, { rot: 0.8 });
@@ -541,6 +643,34 @@ export class Hud {
       case 'girino':
         this.put(c, S.tail, 0.66, undefined, 0, 0.2);
         this.put(c, S.tadpole, 0.6, undefined, 0, -0.16);
+        break;
+      case 'scardola':
+      case 'trota':
+      case 'luccio': {
+        const rot = 0.9;
+        const [x, y] = [Math.sin(rot), -Math.cos(rot)];
+        this.put(c, S.fishTail, 0.42, { scardola: '#db6642', trota: '#b8995c', luccio: '#9e8a4d' }[key], -x * 0.46, -y * 0.46, { rot });
+        this.put(c, { scardola: S.rudd, trota: S.trout, luccio: S.pike }[key], 0.84, undefined, x * 0.08, y * 0.08, { rot });
+        break;
+      }
+      case 'ninfa':
+        this.put(c, S.nymph, 0.95);
+        break;
+      case 'larvetta':
+        this.put(c, S.larvetta, 0.95);
+        break;
+      case 'libellula':
+        this.put(c, S.dragonWing, 0.62, '#5b7fc4', 0.27, -0.12);
+        this.put(c, S.dragonWing, 0.62, '#5b7fc4', -0.27, -0.12, { flip: true });
+        this.put(c, S.dragonBody, 0.92, '#5f9fd8');
+        break;
+      case 'effimera':
+        this.put(c, S.dragonWing, 0.5, '#efe3bd', 0.22, -0.14);
+        this.put(c, S.dragonWing, 0.5, '#efe3bd', -0.22, -0.14, { flip: true });
+        this.put(c, S.mayfly, 0.96);
+        break;
+      case 'gerride':
+        this.put(c, S.strider, 0.96);
         break;
       case 'rana':
         this.put(c, S.frog, 1);
@@ -924,14 +1054,15 @@ export class Hud {
       const pup = dependent(a);
       const colony = worker || a.kind === 'fuco' || a.kind === 'regina';
       const still = a.kind === 'uovo' || a.kind === 'crisalide' || a.kind === 'pupa';
-      const growing = still || a.kind === 'bruco' || a.kind === 'larva' || a.kind === 'girino';
+      const growing = still || a.kind === 'bruco' || a.kind === 'larva' || a.kind === 'girino' || a.kind === 'ninfa' || a.kind === 'larvetta';
       if (a.kind === 'uovo') rows.push(['Specie', EGGS[a.of!].name], ['Quante', String(a.clutch)]);
       else rows.push(['Specie', ANIMALS[a.kind].name], ['Sesso', worker ? 'operaia' : a.female ? (a.sire ? 'femmina fecondata' : 'femmina') : 'maschio']);
       if (a.kind === 'bruco') rows.push(['Età larvale', `${Math.min(5, Math.floor(a.load * 5) + 1)}ª di 5`]);
       if (beast && !mature(a)) rows.push(['Stadio', pup ? (VERT[a.kind as Beast].bird ? 'nel nido, imbeccato' : 'cucciolo') : 'giovane']);
       if (beast && a.sire && a.load > 0) rows.push([VERT[a.kind as Beast].bird ? 'Uova in arrivo' : 'Gravidanza', bar(a.load)]);
-      if (a.kind === 'ragno' || a.kind === 'rana') rows.push(['Stadio', mature(a) ? (a.female ? 'adulta' : 'adulto') : 'giovane']);
-      if (!still && a.kind !== 'girino' && a.kind !== 'regina' && (a.kind !== 'fuco' || !a.home)) rows.push(['Energia', bar(a.energy)]);
+      if (a.kind === 'ragno' || a.kind === 'rana' || isFish(a.kind)) rows.push(['Stadio', mature(a) ? (a.female ? 'adulta' : 'adulto') : 'giovane']);
+      if (!still && a.kind !== 'girino' && a.kind !== 'ninfa' && a.kind !== 'larvetta' && a.kind !== 'effimera' && a.kind !== 'regina' && (a.kind !== 'fuco' || !a.home)) rows.push(['Energia', bar(a.energy)]);
+      if (a.kind === 'effimera') rows.push(['Si nutre', 'mai: da adulta non ha bocca']);
       if (growing) rows.push(['Sviluppo', bar(a.load)]);
       else rows.push(['Età', `${(a.age / DAY).toFixed(1).replace('.', ',')} giorni`]);
       if (a.mother) rows.push([a.father ? 'Nat' + (a.female ? 'a' : 'o') + ' da' : a.female ? 'Figlia di' : 'Figlio di', a.father ? `${a.mother} e ${a.father}` : a.mother]);
@@ -941,23 +1072,29 @@ export class Hud {
       if (a.inbred >= 0.03) rows.push(['Genitori', a.inbred > 0.2 ? 'parenti strettissimi' : a.inbred > 0.1 ? 'parenti stretti' : 'cugini']);
       if (a.wary) rows.push(['Ha imparato', 'a evitare le coccinelle']);
       if (!colony && !growing && !pup) rows.push(['Figli', String(a.children)]);
-      rows.push(['Generazione', String(a.gen)]);
+      rows.push(['Generazione', String(a.gen)], ['Dove', place(w, a.x, a.y)]);
+      if (onLand(a.kind) && a.kind !== 'uovo') {
+        const { cold, dry } = a.genes;
+        const f = w.stirpe.forme.of(speciesOf(a.kind)).length > 1 ? w.stirpe.forme.member(speciesOf(a.kind), a.genes, w.zone(a.x, a.y)) : undefined;
+        if (f) rows.push([f.split >= 0 ? 'Specie nuova' : 'Varietà', formName(f)]);
+        if (Math.abs(cold - 1) > 0.12 || Math.abs(dry - 1) > 0.12) rows.push(['Fatt' + (a.female ? 'a' : 'o') + ' per', [cold > 1.12 ? 'il freddo' : cold < 0.88 ? 'il caldo' : '', dry > 1.12 ? 'i luoghi aridi' : dry < 0.88 ? 'i luoghi umidi' : ''].filter(Boolean).join(' e ')]);
+      }
       if (a.kind === 'farfalla' || a.kind === 'bruco' || a.kind === 'crisalide') rows.push(['Colore delle ali', tint(a.genes.hue, 0.78, 0.6)]);
     } else if (nest) {
       const bees = nest.type === 'alveare';
       const q = nest.queen;
       const count = (from: number, to: number): string => String(nest.brood.filter((b) => b.age >= from && b.age < to).length);
       const heir = nest.brood.some((b) => b.caste === 'regina');
-      doing.textContent = q ? (w.act > 0.5 ? 'La regina depone' : bees ? 'In glomere: strette attorno alla regina, tremano per scaldarla' : 'Ferme nelle camere più profonde') : heir ? 'Alleva una nuova regina' : nest.orphan ? 'Senza regina' : 'Aspetta il ritorno della regina';
+      doing.textContent = q ? (w.actAt(nest.x, nest.y) > 0.5 ? 'La regina depone' : bees ? 'In glomere: strette attorno alla regina, tremano per scaldarla' : 'Ferme nelle camere più profonde') : heir ? 'Alleva una nuova regina' : nest.orphan ? 'Senza regina' : 'Aspetta il ritorno della regina';
       rows.push(['Regina', q ? `${q.name}, ${Math.floor(q.age / DAY)} giorni` : 'nessuna']);
       rows.push(['Uova', count(0, LARVA_AGE)], ['Larve', count(LARVA_AGE, PUPA_AGE)], ['Pupe', count(PUPA_AGE, 99)], ['Operaie', String(nest.workers)]);
       if (bees) rows.push(['Fuchi', String(nest.drones)]);
       rows.push(['Scorte', bar(nest.food / (bees ? 46 : 24))]);
     } else if (p) {
-      doing.textContent = p.health < 0.35 ? 'Sta appassendo' : p.bloom > 0.5 ? (p.pollinated ? 'Impollinato, prepara i semi' : 'In fiore, aspetta un insetto') : p.size < 0.55 ? 'Germoglio' : w.act < 0.3 ? 'Riposa sotto la brina' : 'Mette foglie';
+      doing.textContent = p.health < 0.35 ? 'Sta appassendo' : p.bloom > 0.5 ? (p.pollinated ? 'Impollinato, prepara i semi' : 'In fiore, aspetta un insetto') : p.size < 0.55 ? 'Germoglio' : w.actAt(p.x, p.y) < 0.3 ? 'Riposa sotto la brina' : 'Mette foglie';
       rows.push(['Salute', bar(p.health)], ['Nettare', bar(p.nectar)], ['Afidi', String(Math.round(p.aphids))]);
       if (p.guards > 0.5) rows.push(['Afidi protetti da', 'formiche']);
-      rows.push(['Generazione', String(p.gen)], ['Colore', tint(p.hue, FLOWERS[p.sp].sat, FLOWERS[p.sp].light)]);
+      rows.push(['Dove', place(w, p.x, p.y)], ['Generazione', String(p.gen)], ['Colore', tint(p.hue, FLOWERS[p.sp].sat, FLOWERS[p.sp].light)]);
     }
     dl.replaceChildren(
       ...rows.flatMap(([k, v]) => {

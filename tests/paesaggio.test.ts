@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { DAY, DT, World, YEAR, hidden, type Animal } from '../src/sim/world.ts';
+import { DAY, DT, MAX_TREES, World, YEAR, hidden, type Animal } from '../src/sim/world.ts';
 import { VERT, type Beast } from '../src/sim/species.ts';
 
 /** Due anni di un prato, guardando migrazioni, carcasse, stagni e tane. */
@@ -80,7 +80,7 @@ describe('alberi e stagni', () => {
       w['updateWood']();
     }
     expect(w.trees.includes(tree)).toBe(false);
-    expect(before).toBeGreaterThan(100);
+    expect(before).toBeGreaterThan(400);
   });
 
   test('il bosco invecchia, ma in quarant’anni si rinnova da solo', () => {
@@ -95,10 +95,10 @@ describe('alberi e stagni', () => {
       if (i % 5 === 0) for (const m of mice) [m.x, m.y] = w.dryPlace();
     }
     const live = w.trees.filter((t) => t.state === 'vivo');
-    expect(live.filter((t) => t.s > 0.5).length).toBeGreaterThan(80);
+    expect(live.filter((t) => t.s > 0.5).length).toBeGreaterThan(300);
     expect(live.some((t) => !old.has(t.id))).toBe(true);
-    expect(new Set(live.map((t) => t.sp)).size).toBe(3);
-    expect(w.trees.length).toBeLessThanOrEqual(230);
+    expect(new Set(live.map((t) => t.sp)).size).toBe(4);
+    expect(w.trees.length).toBeLessThanOrEqual(MAX_TREES);
   });
 
   test('la siccità abbassa gli stagni, la pioggia li riempie', () => {
@@ -147,10 +147,10 @@ describe('consanguineità', () => {
     let healthy = 0;
     for (let i = 0; i < 400; i++) {
       const kid = { ...s1, maxAge: 100, inbred: 0 };
-      if (w.heir(kid, s1.id, s2.id) === false || kid.state === 'debole') weak++;
+      if (w.heir(kid, s1.id, s2.id, s1.genes, s1.genes) === false || kid.state === 'debole') weak++;
       life += kid.maxAge;
       const other = { ...s1, maxAge: 100, inbred: 0 };
-      w.heir(other, a.id, b.id);
+      w.heir(other, a.id, b.id, a.genes, a.genes);
       if (other.state !== 'debole') healthy++;
       expect(other.maxAge).toBe(100);
     }

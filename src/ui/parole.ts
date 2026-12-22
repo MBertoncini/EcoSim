@@ -1,3 +1,7 @@
+import { BIOMES, PEAK } from '../sim/terra.ts';
+import { RIVERS } from '../sim/acqua.ts';
+import { VERT } from '../sim/species.ts';
+import type { World } from '../sim/world.ts';
 import type { Hunter } from '../sim/world.ts';
 
 export const KILLERS: Partial<Record<Hunter, string>> = {
@@ -18,4 +22,48 @@ export const KILLERS: Partial<Record<Hunter, string>> = {
   cicogna: 'da una cicogna',
   lucertola: 'da una lucertola',
   biscia: 'da una biscia',
+  scardola: 'da una scardola',
+  trota: 'da una trota',
+  luccio: 'da un luccio',
+  ninfa: 'da una ninfa di libellula',
+  libellula: 'da una libellula',
+  gerride: 'da un gerride',
+  pipistrello: 'da un pipistrello',
+  aquila: 'da un’aquila',
+  gruccione: 'da un gruccione',
+  vipera: 'dal morso di una vipera',
 };
+
+const POND = { lago: 'Lago', stagno: 'Stagno', quota: 'Laghetto alpino', pozza: 'Pozza della terra arida', temporaneo: 'Lago temporaneo' };
+const state = (flow: number): string => (flow > 1.5 ? 'in piena' : flow > 1 ? 'acque alte' : flow > 0.45 ? 'scorre tranquillo' : flow > 0.16 ? 'in magra' : 'quasi asciutto');
+
+/** Più pesci brucano, meno alghe restano: il colore dell'acqua racconta chi ci vive. */
+const tinge = (g: number): string => (g < 0.12 ? 'acqua trasparente, i pesci hanno finito le alghe' : g < 0.5 ? 'acqua limpida' : g < 0.75 ? 'acqua verdina' : 'acqua verde di alghe');
+
+/** Acqua, grotte e doline raccontano da dove viene e dove va l'acqua. */
+export function water(w: World, x: number, y: number): string {
+  const k = w.cell(x, y);
+  const s = w.site(x, y, 8);
+  if (s?.kind === 'inghiottitoio') return 'Inghiottitoio: il torrente sparisce nel calcare. Riemerge alla risorgiva, più a valle';
+  if (s?.kind === 'risorgiva') return `Risorgiva: l’acqua torna alla luce dopo un viaggio sottoterra. La falda è al ${Math.round(w.aquifer * 100)}%`;
+  if (s?.kind === 'sorgente') return 'Sorgente del torrente, alimentata dalla neve dei monti';
+  if (s?.kind === 'grotta') {
+    const dens = w.fauna.dens.filter((d) => Math.hypot(d.x - s.x, d.y - s.y) < 3);
+    const bats = dens.filter((d) => d.kind === 'pipistrello').length;
+    const guests = dens.filter((d) => d.kind !== 'pipistrello').map((d) => VERT[d.kind].article);
+    if (bats) guests.push(bats === 1 ? 'un pipistrello' : `${bats} pipistrelli`);
+    return guests.length ? `Grotta: ci ${dens.length > 1 ? 'abitano' : 'abita'} ${guests.join(' e ')}` : 'Grotta: per ora è vuota';
+  }
+  const { d, level, pond, index } = w.basin(x, y);
+  if (d < level) return `${POND[pond.kind]}, ${tinge(w.algae[index])}`;
+  if (w.acqua.stream[k] < 0.4) return `${RIVERS[w.acqua.run[k]]}, ${state(w.flows[w.acqua.run[k]])}`;
+  if (pond.kind === 'temporaneo' && d < 1) return 'Fondo del lago temporaneo: quando la falda sale torna sott’acqua';
+  if (w.acqua.doline[k] > 0.1) return 'Dolina: una conca nel calcare, più fresca e umida dell’altopiano';
+  return '';
+}
+
+/** Dove si trova un punto: ambiente, quota e temperatura di adesso. */
+export function place(w: World, x: number, y: number): string {
+  const k = w.cell(x, y);
+  return `${water(w, x, y) || BIOMES[w.biome(x, y)]}, ${Math.round((w.terra.height[k] * PEAK) / 10) * 10} m, ${Math.round(w.tempAt(x, y))} °C`;
+}

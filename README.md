@@ -1,6 +1,6 @@
 # EcoSim
 
-Un prato vivo nel browser, con il suo bosco e i suoi stagni. Fiori, insetti e vertebrati nascono, si cercano, si mangiano ed evolvono, disegnati come una tavola naturalistica che ha preso vita.
+Un prato vivo nel browser, con la sua foresta, le montagne, una terra arida, un altopiano carsico, il lago e i suoi torrenti. Fiori, insetti e vertebrati nascono, si cercano, si mangiano ed evolvono, disegnati come una tavola naturalistica che ha preso vita.
 
 Ogni immagine e ogni suono è generato dal codice: nel progetto non ci sono file grafici né audio.
 
@@ -24,6 +24,7 @@ Il sito è su https://mbertoncini.github.io/EcoSim/. `npm run pubblica` lo aggio
 | Guardare dentro nidi, tane e rifugi | `R` |
 | Aprire il quaderno dell'evoluzione | `E` |
 | Salvare, riaprire o cominciare un prato | `P` |
+| Sapere ambiente, quota e temperatura di un posto | clicca sul terreno libero |
 | Conoscere e seguire un animale | clicca su di lui, o sulla sua specie nel censimento |
 | Pausa e velocità | `spazio`, `1`, `2`, `3` |
 | Nascondere l'interfaccia | `H` |
@@ -37,10 +38,10 @@ Il prato si salva da solo nel browser, una volta al minuto e quando lasci la pag
 
 ## Chi vive nel prato
 
-- **Fiori**: sei specie, ognuna con il suo suolo e il suo periodo di fioritura. Senza impollinatori fanno pochissimi semi. Il trifoglio arricchisce il terreno.
+- **Fiori**: otto specie, dalla lavanda della terra arida alla genziana dei pascoli alti, ognuna con il suo suolo e il suo periodo di fioritura. Senza impollinatori fanno pochissimi semi. Il trifoglio arricchisce il terreno.
 - **Api**: portano nettare all'alveare, si segnalano i fiori migliori. La regina depone, la covata passa da uovo a larva a pupa. Quando la colonia è forte la vecchia regina sciama e l'erede esce per il volo nuziale, dove i fuchi la aspettano. In autunno i fuchi vengono scacciati.
 - **Farfalle**: uovo, bruco in cinque età, crisalide, adulto. Maschi più accesi, femmine più grandi. Il colore delle ali si eredita, e le cinciallegre vedono meglio chi stona con i fiori vicini.
-- **Afidi, coccinelle, formiche**: le coccinelle mangiano gli afidi, e le loro larve ancora di più: se restano a digiuno divorano le sorelle. Le formiche proteggono gli afidi in cambio di melata e razziano uova e larve incustodite.
+- **Afidi, coccinelle, formiche**: le coccinelle mangiano gli afidi, e le loro larve ancora di più: se restano a digiuno divorano le sorelle. L'odore delle piante attaccate le richiama da lontano; quando gli afidi scarseggiano ripiegano sul polline. Le formiche proteggono gli afidi in cambio di melata e razziano uova e larve incustodite.
 - **Ragni**: tessono tra i fiori più frequentati e crescono muta dopo muta. Il maschio attraversa il prato per una femmina, e a volte ne diventa il pasto. Le uova svernano in un bozzolo di seta.
 - **Rane**: uova nello stagno, girini, ranocchi. Cacciano con la lingua lungo la riva e imparano a evitare le coccinelle, che sono amare.
 - **Cinciallegre**: vivono in coppia nei cavi degli alberi. La femmina cova, poi entrambi portano bruchi e farfalle ai pulcini.
@@ -48,22 +49,57 @@ Il prato si salva da solo nel browser, una volta al minuto e quando lasci la pag
 - **Lepri**: brucano, soprattutto trifoglio, e fuggono a zigzag.
 - **Ricci**: setacciano l'erba di notte.
 - **Volpi e allocchi**: la volpe si avvicina di soppiatto e scatta, l'allocco piomba dai rami senza rumore.
-- **Caprioli**: brucano foglie e germogli, e così frenano il bosco giovane. Fuggono dai lupi.
-- **Lupi**: un branco con una sola tana, che caccia insieme e ulula al crepuscolo.
+- **Caprioli**: brucano foglie e germogli, e dove si fermano il bosco giovane non avanza. Metà di quelli che vivono vicino ai monti passa l’estate in quota e scende prima della neve. Fuggono dai lupi.
+- **Lupi**: uno o due branchi, ognuno con la sua tana, che cacciano insieme e ululano al crepuscolo.
 - **Orsi**: mangiano quasi tutto, saccheggiano gli alveari e scacciano chiunque da una carcassa. In inverno dormono, ed è allora che nascono i piccoli.
 - **Corvi**: trovano le carcasse dall'alto prima degli altri.
 - **Picchi rossi**: scavano il nido nei tronchi morti; i cavi abbandonati servono alle cinciallegre.
 - **Rondini riparie e cicogne**: arrivano in primavera e in autunno partono per l'Africa. Non tutte tornano, ma chi torna è proprio chi era partito.
 - **Lucertole e bisce**: vivono al ritmo del sole. La lucertola può lasciare la coda al predatore, la biscia si finge morta.
+- **Scardole**: vanno in banco e brucano le alghe. Dove sono tante l'acqua resta limpida.
+- **Trote**: tengono la corrente nei torrenti e saltano per prendere le effimere. In autunno risalgono dal lago per deporre nella ghiaia, e l'orso le aspetta.
+- **Lucci**: immobili tra le canne, scattano su scardole, piccole trote e rane.
+- **Libellule**: la ninfa caccia sul fondo per mesi, poi si arrampica, cambia pelle e vola. Maschio blu, femmina bronzo.
+- **Effimere**: le larve raschiano alghe dai sassi, poi in certe mattine tiepide escono tutte insieme. Da adulte vivono circa un giorno e non mangiano.
+- **Gerridi**: pattinano sull'acqua e in inverno si riparano tra le foglie della riva.
+- **Pipistrelli**: dormono tutti insieme nelle grotte e di notte cacciano effimere, cavallette e moscerini. Si accoppiano in autunno, ma il solo piccolo dell’anno nasce dopo il letargo.
+- **Camosci**: pascolano in branco tra pascoli alti e pareti. Inseguiti dai lupi salgono sulla roccia nuda, dove nessuno li raggiunge.
+- **Marmotte**: vivono in colonia nei pascoli alpini. Il fischio di una sola fa sparire sotto terra anche chi non ha visto il pericolo. Dormono da metà autunno alla primavera.
+- **Aquile**: poche coppie, con il nido sulle rocce. Volteggiano senza battere le ali e prendono marmotte, lepri, scoiattoli e piccoli camosci.
+- **Gruccioni**: tornano dall’Africa in primavera e scavano cunicoli nella terra arida. Mangiano cavallette, api e perfino calabroni asiatici.
+- **Vipere**: stanno tra i sassi della terra arida e dell’altopiano. Non depongono uova: i piccoli nascono già formati.
+- **Scoiattoli**: vivono sugli alberi e in autunno nascondono ghiande e pigne. Quelle dimenticate diventano querce e abeti.
+- **Cavallette**: saltano via quando qualcosa si avvicina e aprono ali azzurre. Al gelo muoiono tutte: restano le uova, sotto terra, fino a primavera.
 - **Calabrone asiatico** (*Vespa velutina*): arriva solo se lo introduci tu, e staziona davanti agli alveari.
 
 Il maschio cerca e corteggia, la femmina sceglie: preferisce chi è in forze, grande e agile. I piccoli ereditano i geni di entrambi i genitori, tranne i fuchi, che hanno solo la madre. Il censimento mostra ogni stadio di vita, e nel diario «Chi mangia chi» conta le catture osservate.
 
 I mammiferi portano avanti la gravidanza e allattano, gli uccelli covano e imbeccano. Quando il territorio è pieno i giovani partono; se una specie perde un sesso, prima o poi arriva qualcuno da oltre il bosco.
 
+## Il territorio
+
+La mappa misura 1200 per 800 e nasce dal codice del prato: le proporzioni si somigliano, i dettagli e il lato delle montagne cambiano.
+
+- **Quota**: le vette arrivano intorno ai 2400 metri. Salendo la temperatura scende fino a 15 gradi sotto quella di pianura, e ognuno risponde al clima del punto in cui si trova.
+- **Montagne**: rocce e ghiaioni in cima, poi pascoli alpini, poi abeti. Sopra il limite degli alberi il bosco non sale. D’estate la neve resta solo in alto, d’inverno scende verso valle: mentre in basso piove, in quota nevica.
+- **Foresta**: copre circa un quarto della mappa, con querce e betulle in basso e abeti in alto.
+- **Terra arida**: poca acqua, suolo magro, giorni caldi e notti fredde. Ci crescono lavanda, papaveri e ginepri, attorno a una sola pozza.
+- **Altopiano carsico**: erba magra tra lastre di calcare, doline fresche e umide, grotte dove si rifugiano orsi, lupi, volpi e colonie di pipistrelli.
+- **Fatica**: chi cammina rallenta in salita e nella neve; con il gelo i vertebrati consumano di più. Chi vaga evita i posti ostili e cerca il clima a cui è adatto.
+
+## L’acqua
+
+- **Il torrente** nasce tra le nevi, passa dal laghetto alpino e si getta nel lago. La portata segue pioggia e disgelo: in piena copre le sponde e lascia limo fertile, nella siccità si riduce a un filo.
+- **Il guado**: chi cammina attraversa i corsi d’acqua più lentamente. In piena passano solo caprioli, camosci, lupi e orsi, gli altri aspettano sulla sponda.
+- **Il fiume sotterraneo**: un ramo del torrente sparisce in un inghiottitoio. L’acqua riempie la falda e riemerge più a valle, alla risorgiva, che scorre anche quando non piove.
+- **Il lago temporaneo**: quando la falda è piena l’acqua risale sull’altopiano e il prato torna lago; quando cala si svuota e sul fondo rispuntano i fiori.
+- **La sete**: caprioli, volpi, lupi e orsi vanno a bere all’acqua più vicina, e lì prede e predatori si incontrano. Con la neve non serve.
+- **Le alghe** crescono con luce e tepore e tingono l’acqua di verde. Le tengono a bada scardole e larve, che a loro volta finiscono a lucci e trote: chi caccia in cima decide il colore del lago.
+- Un clic su acqua, grotte e doline racconta che cosa sono e in che stato si trovano.
+
 ## Il paesaggio
 
-- **Alberi**: nascono dalle ghiande che i topi dimenticano e dai semi portati dal vento, crescono, invecchiano, muoiono in piedi e cadono, a volte per una tempesta. Il tronco a terra marcisce e nella radura torna la luce. Chi abitava nell'albero perde il nido.
+- **Alberi**: nascono dalle ghiande che topi e scoiattoli dimenticano e dai semi portati dal vento, crescono, invecchiano, muoiono in piedi e cadono, a volte per una tempesta. Il tronco a terra marcisce e nella radura torna la luce. Chi abitava nell'albero perde il nido.
 - **Stagni**: si abbassano con la siccità e scoprono il fango, si riempiono con la pioggia.
 - **Carcasse**: un animale grande che muore sfama lupi, orsi, volpi, corvi e formiche; poi restano le ossa, e la terra intorno diventa più fertile.
 
@@ -75,9 +111,21 @@ In un prato isolato, prima o poi sono tutti cugini. I vertebrati evitano di soli
 
 ## L'evoluzione
 
-Ogni animale ha quattro geni: colore, taglia, velocità e sensi. Il quaderno (`E`) mostra come cambiano negli anni e, per le farfalle, mette i colori delle ali accanto a quelli dei fiori aperti. La pagina «Famiglia» disegna nonni, genitori e figli di un animale; ci si arriva anche dal suo cartellino.
+Ogni animale ha sei geni: colore, taglia, velocità, sensi, resistenza al freddo e resistenza alla sete. Nessuno è gratis: corpi grandi, veloci, attenti o ben protetti consumano di più, e chi è fatto per il gelo soffre prima il caldo. Sui monti e nella terra arida vince chi in pianura sarebbe svantaggiato. Chi è adatto al freddo è più scuro, chi è adatto alla sete ha il colore della sabbia.
 
-La selezione qui è vera ma lenta. Misurata su dodici mondi di quattro anni, la velocità delle farfalle cresce in media di circa il 4%, e in tutti e dodici le farfalle prese dalle cinciallegre stonavano con i fiori più di quelle in vita. In un prato solo, un tratto che si sposta di poco può essere un caso. Gli antenati morti da più di otto anni vengono dimenticati.
+Il quaderno (`E`) mostra come cambiano negli anni e, per le farfalle, mette i colori delle ali accanto a quelli dei fiori aperti. La pagina «Famiglia» disegna nonni, genitori e figli di un animale; ci si arriva anche dal suo cartellino.
+
+### Varietà e specie nuove
+
+Chi si accoppia preferisce chi gli somiglia, e i figli di genitori troppo diversi a volte non nascono. Così una popolazione può staccarsi dalle altre. La pagina «Specie» mostra i geni di ogni animale, dove vive e le forme nate finora.
+
+- **Varietà**: chi vive sui monti o nella terra arida è diventato stabilmente diverso da chi vive in pianura.
+- **Specie**: la varietà non si accoppia quasi più con le altre, e gli animali a metà strada sono spariti. Prende un nome scientifico suo.
+- **Fine**: una varietà piccola può estinguersi, o rimescolarsi con le altre.
+
+Le forme sono osservate, non decise: il programma misura le popolazioni e non spinge nessuno a separarsi. Su dodici mondi di sette anni sono nate 33 varietà, almeno una per mondo, e circa metà c’era ancora alla fine. Solo tre sono diventate specie, e una si è poi rimescolata: può succedere, ma non bisogna aspettarselo. Sono popolazioni piccole, quindi il caso conta molto. Gli animali che vivono o nascono in acqua non formano varietà.
+
+La selezione qui è vera ma lenta. Misurata su dodici mondi di sette anni, la velocità delle farfalle cresce in media di circa il 9%, e in undici su dodici le farfalle prese dalle cinciallegre stonavano con i fiori più di quelle in vita. In un prato solo, un tratto che si sposta di poco può essere un caso. Gli antenati morti da più di otto anni vengono dimenticati.
 
 ## L'inverno
 
@@ -89,7 +137,9 @@ Nessuno sparisce: ognuno ha il suo rifugio, e con `R` lo vedi.
 - Le farfalle adulte restano immobili sui tronchi, tra l'edera; le crisalidi aspettano sugli steli, i bruchi sotto le foglie secche.
 - I ragni stanno sotto la corteccia, le loro uova nel bozzolo.
 - Le rane riposano sul fondo dello stagno, i ricci e gli orsi vanno in letargo, lucertole e bisce scendono sotto terra.
-- Rondini e cicogne sono in Africa.
+- I pesci stanno sul fondo, dove l'acqua non gela; le ninfe aspettano nel fango, i gerridi tra le foglie secche.
+- I pipistrelli dormono appesi nelle grotte, le marmotte in fondo alla tana, le vipere tra i sassi. Delle cavallette restano solo le uova.
+- Rondini, cicogne e gruccioni sono in Africa.
 - Gli altri vertebrati restano attivi. Chi cammina lascia le orme sulla neve.
 
 Il gelo si porta via una parte degli insetti; i calabroni muoiono tutti.
@@ -99,9 +149,15 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 ## Struttura
 
 - `src/sim/`: l'ecosistema, senza grafica e deterministico
+- `src/sim/terra.ts`: rilievo, clima e ambienti, ricavati dal codice del prato
+- `src/sim/acqua.ts`: torrenti, lago, falda, doline e grotte
+- `src/sim/pesci.ts`: alghe, pesci e insetti acquatici
+- `src/sim/cavallette.ts`: la vita delle cavallette
+- `src/sim/geni.ts`: cosa fanno i geni al corpo, quanto costano e chi si sceglie
+- `src/sim/forme.ts`: varietà e specie nuove, riconosciute osservando le popolazioni
 - `src/render/`: WebGL 2, shader e figure disegnate a codice
 - `src/sim/memoria.ts`: lo stato completo di un mondo, casualità compresa; se una modifica rende illeggibili i vecchi salvataggi va aumentato `SAVE`
 - `src/ui/`: interfaccia, suoni e archivio
-- `tests/`: dodici mondi simulati per quattro anni, più interventi, ereditarietà, cicli vitali, vertebrati, inverno, migrazioni, paesaggio, consanguineità, evoluzione e salvataggio (`npm test`)
+- `tests/`: dodici mondi simulati per quattro anni, più territorio, acqua, pesci, specie dei monti e delle grotte, interventi, ereditarietà, cicli vitali, vertebrati, inverno, migrazioni, paesaggio, consanguineità, evoluzione, adattamento e salvataggio (`npm test`)
 - `scripts/bilancio.ts`: andamento delle popolazioni da terminale (`npm run bilancio -- 5 alfa beta`)
 - `legacy/`: la prima versione in Python e pygame, del 2025

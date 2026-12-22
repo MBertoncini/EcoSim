@@ -1,9 +1,13 @@
 import { Rng, hashCode, makeNoise } from '../sim/rng.ts';
 import { isBeast } from '../sim/fauna.ts';
 import { ANIMALS, FLOWERS, VERT, type Beast } from '../sim/species.ts';
+import { onLand } from '../sim/geni.ts';
+import { girth, isAquatic, isFish } from '../sim/pesci.ts';
 import { hidden, mature, CELL, YEAR, GH, GW, H, W, World, type Animal, type Corpse, type Tree } from '../sim/world.ts';
 import { BLUR_FS, GROUND_FS, GROUND_VS, PERSP, POST_FS, QUAD_VS, SPRITE_FS, SPRITE_VS } from './shaders.ts';
 import { B } from './bosco.ts';
+import { M } from './monti.ts';
+import { HOPPER_ADULT } from '../sim/cavallette.ts';
 import { S, drawAtlas } from './sprites.ts';
 
 const STRIDE = 16;
@@ -51,7 +55,7 @@ interface Program {
 
 /** Lista di figure da disegnare, crescente e riutilizzata a ogni fotogramma. */
 class Batch {
-  data = new Float32Array(4096 * STRIDE);
+  data = new Float32Array(32 * STRIDE);
   n = 0;
   room(count: number): void {
     if ((this.n + count) * STRIDE <= this.data.length) return;
@@ -76,10 +80,11 @@ const WEB = new Set(['in agguato', 'avvolge la preda', 'valuta un pretendente'])
 export const SIZE: Record<Beast, number> = {
   cinciallegra: 5.6, topo: 5.4, lepre: 11, riccio: 7, volpe: 17, allocco: 9,
   capriolo: 21, lupo: 20, orso: 27, corvo: 8, picchio: 5.6, rondine: 5.6, cicogna: 15, lucertola: 3.4, biscia: 6,
+  pipistrello: 4.6, camoscio: 18, marmotta: 7, aquila: 14, gruccione: 7, vipera: 5, scoiattolo: 7.4,
 };
 /** Orme: distanza tra una e l'altra, e grandezza. */
-const PRINT: Partial<Record<Beast, [number, number]>> = { topo: [1.4, 0.9], lepre: [3.4, 1.7], riccio: [1.4, 0.9], volpe: [2.6, 1.9], capriolo: [3, 1.7], lupo: [3.2, 2.5], orso: [4, 4] };
-const PELT: Partial<Record<Beast, RGB>> = { lupo: [0.95, 1, 1.05], volpe: [1.3, 0.95, 0.72], orso: [0.72, 0.68, 0.64], lepre: [1.1, 1.1, 1], riccio: [0.7, 0.7, 0.65], cicogna: [1.7, 2, 2.4] };
+const PRINT: Partial<Record<Beast, [number, number]>> = { topo: [1.4, 0.9], lepre: [3.4, 1.7], riccio: [1.4, 0.9], volpe: [2.6, 1.9], capriolo: [3, 1.7], lupo: [3.2, 2.5], orso: [4, 4], camoscio: [2.8, 1.6], scoiattolo: [2.6, 1.1] };
+const PELT: Partial<Record<Beast, RGB>> = { lupo: [0.95, 1, 1.05], volpe: [1.3, 0.95, 0.72], orso: [0.72, 0.68, 0.64], lepre: [1.1, 1.1, 1], riccio: [0.7, 0.7, 0.65], cicogna: [1.7, 2, 2.4], camoscio: [0.8, 0.78, 0.75], marmotta: [1, 1, 0.9], aquila: [0.6, 0.55, 0.5] };
 /** Quanto le cime sporgono oltre il margine alto del prato, in unità di terreno. */
 export const HEADROOM = 48;
 const TREE_H = 44;
@@ -95,6 +100,9 @@ export interface Lens {
 const WHITE: RGB = [1, 1, 1];
 const BLACK: RGB = [0.04, 0.05, 0.08];
 
+/** Un piccolo appeso accanto alla madre è grande la metà. */
+const dependentSize = (a: Animal): number => (isBeast(a) && a.age < VERT[a.kind].wean ? 0.55 : 1);
+
 export class Renderer {
   readonly atlas = drawAtlas();
   readonly cam: Camera = { x: W / 2, y: H / 2, zoom: 8 };
@@ -105,12 +113,13 @@ export class Renderer {
   xray = false;
   private season = 0;
   lenses: Lens[] = [];
+  /** Tinta del corpo di chi si sta disegnando, secondo i suoi geni. */
+  private tone: RGB | null = null;
   private flips = new Map<number, number>();
   private prints: { x: number; y: number; s: number; r: number }[] = [];
   private lastPrint = new Map<number, [number, number]>();
-  /** La stessa erba con meno ciuffi, più grandi: da lontano basta. */
-  private farGrass = new Float32Array(0);
-  private farStart = new Int32Array(NROWS + 1);
+  /** L'erba a tre distanze: più si è lontani, meno ciuffi e più grandi. */
+  private lawns: { data: Float32Array; start: Int32Array }[] = [];
   private gl: WebGL2RenderingContext;
   private ground: Program;
   private sprite: Program;
@@ -124,6 +133,10 @@ export class Renderer {
   private fieldTex: WebGLTexture;
   private field = new Uint8Array(GW * GH * 4);
   private fieldTick = -999;
+  private fieldTime = 0;
+  private terraTex: WebGLTexture;
+  private acquaTex: WebGLTexture;
+  private suoloTex: WebGLTexture;
   private scene: Target | null = null;
   private bloomA: Target | null = null;
   private bloomB: Target | null = null;
@@ -133,8 +146,6 @@ export class Renderer {
   private shade = new Batch();
   private top = new Batch();
   private out = new Batch();
-  private grass = new Float32Array(0);
-  private grassStart = new Int32Array(NROWS + 1);
   private dirs = new Map<number, number>();
   private flies: { x: number; y: number; p: number }[] = [];
 
@@ -179,9 +190,14 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 5);
 
     this.fieldTex = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D, this.fieldTex);
-    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
-    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+    this.terraTex = gl.createTexture()!;
+    this.acquaTex = gl.createTexture()!;
+    this.suoloTex = gl.createTexture()!;
+    for (const tex of [this.fieldTex, this.terraTex, this.acquaTex, this.suoloTex]) {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+      for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+    }
   }
 
   // ---------------------------------------------------------- infrastruttura
@@ -261,6 +277,34 @@ export class Renderer {
   setWorld(world: World): void {
     const r = new Rng(hashCode(`erba-${world.code}`));
     const noise = makeNoise(hashCode(world.code) ^ 77);
+    const { height, arid, rock, relief, heat } = world.terra;
+    const paint = new Uint8Array(GW * GH * 4);
+    for (let k = 0; k < GW * GH; k++) {
+      paint[k * 4] = height[k] * 255;
+      paint[k * 4 + 1] = relief[k] * 255;
+      paint[k * 4 + 2] = arid[k] * 255;
+      paint[k * 4 + 3] = rock[k] * 255;
+    }
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, this.terraTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, GW, GH, 0, gl.RGBA, gl.UNSIGNED_BYTE, paint);
+    const { stream, run, fx, fy, karst, doline, sites } = world.acqua;
+    const paint2 = new Uint8Array(GW * GH * 4);
+    for (let k = 0; k < GW * GH; k++) {
+      const { index, pond } = world.basin(((k % GW) + 0.5) * CELL, (Math.floor(k / GW) + 0.5) * CELL);
+      paint[k * 4] = Math.min(255, Math.max(0, ((stream[k] + 6) / 16) * 255));
+      paint[k * 4 + 1] = (fx[k] * 0.5 + 0.5) * 255;
+      paint[k * 4 + 2] = (fy[k] * 0.5 + 0.5) * 255;
+      paint[k * 4 + 3] = karst[k] * 255;
+      paint2[k * 4] = index * 32;
+      paint2[k * 4 + 1] = run[k] * 127.5;
+      paint2[k * 4 + 2] = doline[k] * 255;
+      paint2[k * 4 + 3] = pond.kind === 'temporaneo' ? 255 : 0;
+    }
+    for (const [tex, data] of [[this.acquaTex, paint], [this.suoloTex, paint2]] as const) {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, GW, GH, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    }
     const items: { row: number; x: number; v: number[] }[] = [];
     const put = (x: number, y: number, cell: number, w: number, h: number, sway: number, kind: number, c: RGB, z = 0): void => {
       items.push({ row: Math.min(NROWS - 1, Math.max(0, Math.floor(y / ROW))), x, v: [x, y, z, cell, w, h, 0.5, 0.02, 0, sway, kind, 0, ...c, 1] });
@@ -274,30 +318,39 @@ export class Renderer {
         const e = Math.min(gx, gy * 1.1, W - gx, (H - gy) * 1.1);
         const m = world.baseMoist[k];
         const clump = noise(gx * 0.09, gy * 0.12);
-        if (pond < 1.1 || e < 6 + r.range(0, 6)) continue;
-        if (!r.chance((clump * 1.15 - 0.12) * (1 - 0.6 * world.shade[k]))) continue;
-        const h = (1.15 + clump * 1.5 + m * 0.8) * r.range(0.75, 1.25);
+        if (pond < 1.1 || stream[k] < 1.1 || e < 6 + r.range(0, 6)) continue;
+        if (!r.chance((clump * 1.15 - 0.12) * (1 - 0.6 * world.shade[k]) * (1 - 0.62 * arid[k]) * (1 - 1.5 * rock[k]))) continue;
+        // In quota l'erba resta bassa.
+        const h = (1.15 + clump * 1.5 + m * 0.8) * r.range(0.75, 1.25) * (1 - 0.45 * smooth(0.35, 0.6, height[k]));
         const spiky = r.chance(0.06) && clump > 0.45;
         const g = sat(m * 1.05 + r.gauss() * 0.1);
-        const c = mix3([0.93, 0.87, 0.5], [0.55, 0.76, 0.38], g).map((v) => v * r.range(0.9, 1.1)) as RGB;
+        const c = mix3(mix3([0.93, 0.87, 0.5], [0.55, 0.76, 0.38], g), [1, 0.88, 0.58], arid[k] * 0.8).map((v) => v * r.range(0.9, 1.1)) as RGB;
         put(gx, gy, S.grass + (spiky ? r.int(5, 7) : r.int(0, 4)), h * (spiky ? 1.5 : 1.25), h * (spiky ? 1.75 : 1), 1, 1, c);
       }
     }
-    for (let i = 0; i < 5200; i++) {
+    for (let i = 0; i < 21000; i++) {
       const x = r.range(8, W - 8);
       const y = r.range(8, H - 8);
       const pond = world.pond[world.cell(x, y)];
-      if (pond > 0.94 && pond < 1.1 && r.chance(0.4)) {
+      if (pond > 0.94 && pond < 1.1 && heat[world.cell(x, y)] > -4 && world.basin(x, y).pond.kind !== 'temporaneo' && stream[world.cell(x, y)] > 1.5 && r.chance(0.4)) {
         const h = r.range(5, 8);
         put(x, y, S.reed + r.int(0, 1), h * 0.8, h, 0.55, 0, [1, 1, 1]);
       }
     }
-    for (let i = 0; i < 330; i++) {
+    for (let i = 0; i < 1300; i++) {
       const x = r.range(12, W - 12);
       const y = r.range(12, H - 12);
       if (world.pond[world.cell(x, y)] < 1.15 || world.nests.some((n) => Math.hypot(n.x - x, n.y - y) < 7)) continue;
-      const wood = world.shade[world.cell(x, y)] > 0.15;
+      const k = world.cell(x, y);
+      if (rock[k] > 0.3 || stream[k] < 1.2) continue;
+      const wood = world.shade[k] > 0.15;
       const t = r.next();
+      if (arid[k] > 0.45) {
+        const s = r.range(2.6, 6);
+        if (t < 0.4) put(x, y, S.rock + r.int(0, 1), s, s * 0.8, 0, 0, [1.12, 0.92, 0.72]);
+        else put(x, y, S.bush, s * 1.1, s, 0.25, 0, WHITE);
+        continue;
+      }
       if (!wood && r.chance(0.35)) continue;
       if (t < (wood ? 0.15 : 0.6)) {
         const s = r.range(1.8, 4.6);
@@ -307,17 +360,56 @@ export class Renderer {
         put(x, y, S.fern, s, s, 0.4, 0, [0.95, 1, 0.9]);
       } else put(x, y, S.mushroom, 1.9, 1.9, 0, 0, WHITE);
     }
+    // Sassi nell'alveo, più fitti dove l'acqua corre ripida.
+    for (let i = 0; i < 90000; i++) {
+      const x = r.range(8, W - 8);
+      const y = r.range(8, H - 6);
+      const k = world.cell(x, y);
+      if (stream[k] > 0.9 || stream[k] < -2.4 || world.pond[k] < 1.1 || !r.chance(0.22 + Math.min(0.5, height[k] * 1.4))) continue;
+      const s = r.range(0.7, 2.3);
+      put(x, y, S.rock + r.int(0, 1), s, s * 0.75, 0, 0, karst[k] > 0.4 ? [1.1, 1.1, 1.07] : [0.86, 0.87, 0.9]);
+    }
+    // Macigni di calcare sull'altopiano e sull'orlo delle doline.
+    for (let i = 0; i < 9000; i++) {
+      const x = r.range(12, W - 12);
+      const y = r.range(12, H - 8);
+      const k = world.cell(x, y);
+      const rim = doline[k] > 0.02 && doline[k] < 0.4;
+      if (karst[k] < 0.4 || world.pond[k] < 1.15 || stream[k] < 1.5 || !r.chance(rim ? 0.6 : 0.12 + rock[k] * 0.7)) continue;
+      const s = r.range(1.6, rim ? 4 : 5.4);
+      put(x, y, S.rock + r.int(0, 1), s, s * 0.72, 0, 0, [1.17, 1.16, 1.11]);
+    }
+    for (const s of sites) {
+      if (s.kind === 'inghiottitoio') put(s.x, s.y + 3, S.sink, 15, 13, 0, 0, WHITE);
+      else if (s.kind === 'sorgente') for (let i = 0; i < 6; i++) put(s.x + r.gauss() * 3, s.y - 1 + r.gauss(), S.rock + (i % 2), r.range(2.5, 5), r.range(2.4, 4), 0, 0, WHITE);
+      else {
+        const size = s.kind === 'grotta' ? 25 : 17;
+        put(s.x, s.y, S.cave, size * (r.chance(0.5) ? -1 : 1), size * 0.62, 0, 0.3, WHITE);
+        for (let i = 0; i < 5; i++) put(s.x + (i % 2 ? 1 : -1) * r.range(0.3, 0.56) * size, s.y + r.range(0.2, 1.6), S.rock + (i % 2), r.range(2.4, 4.6), r.range(2, 3.6), 0, 0, [1.12, 1.11, 1.07]);
+      }
+    }
+    for (let i = 0; i < 9000; i++) {
+      const x = r.range(12, W - 12);
+      const y = r.range(12, H - 8);
+      const k = world.cell(x, y);
+      if (world.pond[k] < 1.2 || stream[k] < 1.5 || karst[k] > 0.4 || !r.chance(rock[k] * 0.28)) continue;
+      const big = r.chance(0.35) && rock[k] > 0.6;
+      const s = big ? r.range(11, 24) : r.range(2.4, 6);
+      const c: RGB = [r.range(0.92, 1.05), r.range(0.92, 1.02), r.range(0.92, 1.04)];
+      put(x, y, big ? B.crag + r.int(0, 1) * 2 : S.rock + r.int(0, 1), s * (big && r.chance(0.5) ? -1 : 1), s * (big ? 0.9 : 0.85), 0, 0, c);
+    }
     this.lilies = [];
-    for (let i = 0; i < 1500 && this.lilies.length < 64; i++) {
+    for (let i = 0; i < 6000 && this.lilies.length < 190; i++) {
       const x = r.range(8, W - 8);
       const y = r.range(8, H - 8);
       const d = world.pond[world.cell(x, y)];
-      if (d < 0.82 && d > 0.3 && !this.lilies.some((l) => Math.hypot(l.x - x, l.y - y) < 3)) {
+      if (d < 0.82 && d > 0.3 && heat[world.cell(x, y)] > -4 && world.basin(x, y).pond.kind !== 'temporaneo' && stream[world.cell(x, y)] > 1 && !this.lilies.some((l) => Math.hypot(l.x - x, l.y - y) < 3)) {
         this.lilies.push({ x, y, s: r.range(1.8, 3.4), rot: r.range(-0.5, 0.5), flower: r.chance(0.35) });
       }
     }
     items.sort((a, b) => a.row - b.row || a.x - b.x);
-    const bake = (list: typeof items, start: Int32Array, k: number): Float32Array<ArrayBuffer> => {
+    const bake = (list: typeof items, k: number): { data: Float32Array; start: Int32Array } => {
+      const start = new Int32Array(NROWS + 1);
       const data = new Float32Array(list.length * STRIDE);
       list.forEach((it, i) => {
         data.set(it.v, i * STRIDE);
@@ -327,21 +419,23 @@ export class Renderer {
       start.fill(list.length);
       for (let i = list.length - 1; i >= 0; i--) start[list[i].row] = i;
       for (let n = NROWS - 1; n >= 0; n--) start[n] = Math.min(start[n], start[n + 1]);
-      return data;
+      return { data, start };
     };
-    this.grass = bake(items, this.grassStart, 1);
-    this.farGrass = bake(items.filter((it, i) => it.v[3] >= 48 || i % 4 === 0), this.farStart, 1.35);
+    this.lawns = [bake(items, 1), bake(items.filter((it, i) => it.v[3] >= 48 || i % 4 === 0), 1.35), bake(items.filter((it, i) => it.v[3] >= 1000 || i % 20 === 0), 2.1)];
     this.prints = [];
     this.lastPrint.clear();
     this.flips.clear();
-    this.flies = Array.from({ length: 900 }, () => ({ x: r.range(12, W - 12), y: r.range(12, H - 12), p: r.range(0, 100) }));
+    this.flies = Array.from({ length: 3400 }, () => ({ x: r.range(12, W - 12), y: r.range(12, H - 12), p: r.range(0, 100) })).filter((f) => heat[world.cell(f.x, f.y)] > -3 && arid[world.cell(f.x, f.y)] < 0.4);
     this.fieldTick = -999;
     this.dirs.clear();
   }
   private lilies: { x: number; y: number; s: number; rot: number; flower: boolean }[] = [];
 
   private uploadField(w: World): void {
-    if (Math.abs(w.tick - this.fieldTick) < 10) return;
+    // Ad alta velocità bastano cinque aggiornamenti al secondo.
+    const t = performance.now();
+    if (Math.abs(w.tick - this.fieldTick) < 10 || (this.fieldTick > 0 && t - this.fieldTime < 200)) return;
+    this.fieldTime = t;
     this.fieldTick = w.tick;
     for (let k = 0; k < GW * GH; k++) {
       let poison = 0;
@@ -352,7 +446,7 @@ export class Renderer {
       }
       this.field[k * 4] = w.wet[k] * 255;
       this.field[k * 4 + 1] = w.soil[k] * 255;
-      this.field[k * 4 + 2] = Math.min(255, w.pond[k] * 127.5);
+      this.field[k * 4 + 2] = Math.min(255, Math.max(0, w.pond[k] * 127.5));
       this.field[k * 4 + 3] = poison * 255;
     }
     const gl = this.gl;
@@ -372,6 +466,7 @@ export class Renderer {
     const [x0, y0] = this.toWorld(0, 0);
     const [x1, y1] = this.toWorld(this.width, this.height);
     const zoom = this.cam.zoom;
+    const temp = w.tempAt(this.cam.x, this.cam.y);
     const visible = (x: number, y: number, m = 6): boolean => x > x0 - m && x < x1 + m && y > y0 - m && y < y1 + m * 2.6;
 
     for (const l of this.lilies) {
@@ -381,7 +476,7 @@ export class Renderer {
       this.flat.add(l.x, l.y, bob, S.lily, l.s, l.s, 0.5, 0.5, l.rot, 0, 0, 0, mix3(WHITE, [0.8, 0.65, 0.4], cold), 1);
       if (l.flower && w.act > 0.6) this.row(l.y).add(l.x, l.y, bob, S.lilyFlower, l.s * 0.75, l.s * 0.75, 0.5, 0.2, 0, 0, 0, 0, WHITE, 1);
     }
-    if (w.rain > 0 && w.temp >= 4) {
+    if (w.rain > 0 && temp >= 4) {
       for (let i = 0; i < 340; i++) {
         const t = now * 1.1 + i * 0.37;
         const c = Math.floor(t);
@@ -404,7 +499,7 @@ export class Renderer {
     this.wood(w, x0, y0, x1, y1);
     this.plants(w, visible, zoom, now);
     for (const c of w.corpses) {
-      if (!visible(c.x, c.y, 14) || c.kind === 'girino') continue;
+      if (!visible(c.x, c.y, 14) || c.kind === 'girino' || c.kind === 'larvetta') continue;
       if (c.full) this.carcass(c);
       else this.body(this.row(c.y + 0.8), c.kind, c.x, c.y, 0.1, 2.4, 0.8, 1, sat(1 - c.t / 45) * 0.8, now, 0, 0, false);
     }
@@ -438,7 +533,7 @@ export class Renderer {
       }
     }
     if (w.rain > 0) {
-      const snow = w.temp < 4;
+      const snow = temp < 4;
       const fade = sat(w.rain) * (snow ? 0.9 : 0.42);
       for (let i = 0; i < (snow ? 260 : 330); i++) {
         const v = snow ? 0.09 + (i % 7) * 0.012 : 1.5 + (i % 7) * 0.13;
@@ -453,29 +548,31 @@ export class Renderer {
   }
 
   private plants(w: World, visible: (x: number, y: number, m?: number) => boolean, zoom: number, now: number): void {
-    const cold = sat(1 - w.act);
+    const tiny = zoom < 3.4;
     // Da lontano le corolle sono un po' più grandi, così il prato resta fiorito a ogni distanza.
-    const far = 1.18 + 0.55 * (1 - smooth(7, 26, zoom));
+    const far = 1.18 + 0.55 * (1 - smooth(7, 26, zoom)) + 0.7 * (1 - smooth(1.5, 5, zoom));
     for (const p of w.plants) {
       if (!visible(p.x, p.y, 8)) continue;
       const f = FLOWERS[p.sp];
       const top = w.plantTop(p);
       const b = this.row(p.y);
       const weak = sat(1 - p.health * 1.7);
+      const cold = sat(1 - w.actAt(p.x, p.y));
+      if (tiny && p.bloom <= 0.12) continue;
       const green = mix3(WHITE, [1.02, 0.78, 0.5], Math.max(cold * 0.85, weak));
       const sw = top * (p.sp === 4 ? 0.95 : 0.85);
-      b.add(p.x, p.y, 0, S.stem + p.sp, sw, top, 0.5, 0.015, 0, 1, 0, 0, green, 1);
+      if (!tiny) b.add(p.x, p.y, 0, S.stem + p.sp, sw, top, 0.5, 0.015, 0, 1, 0, 0, green, 1);
       if (zoom > 6) this.shade.add(p.x, p.y, 0, S.stem + p.sp, sw, top, 0.5, 0.015, 0, 1, 0, 0, WHITE, 1);
       if (p.bloom > 0.12) {
         const s = f.head * far * (0.75 + 0.25 * p.tall) * (0.35 + 0.65 * smooth(0.1, 0.7, p.bloom));
         const c = hsl(p.hue, f.sat, f.light);
         const pale = Math.max(...c);
         const tint = mix3([c[0] / pale, c[1] / pale, c[2] / pale], c, 0.45);
-        const rot = Math.sin(p.id * 3.7) * (p.sp === 4 ? 0.12 : 0.5);
-        const squash = p.sp === 4 ? 1.05 : 0.8;
-        const ay = p.sp === 4 ? 0.32 : 0.5;
+        const rot = Math.sin(p.id * 3.7) * (p.sp === 4 || p.sp === 7 ? 0.12 : 0.5);
+        const squash = p.sp === 7 ? 1.35 : p.sp === 4 ? 1.05 : 0.8;
+        const ay = p.sp === 4 || p.sp === 7 ? 0.32 : 0.5;
         b.add(p.x, p.y, top, S.petals + p.sp, s, s * squash, 0.5, ay, rot, 1, 0, 0, mix3(tint, [0.75, 0.6, 0.45], weak * 0.6), 1);
-        b.add(p.x, p.y, top, S.heart + p.sp, s, s * squash, 0.5, ay, rot, 1, 0, 0, WHITE, 1);
+        if (!tiny) b.add(p.x, p.y, top, S.heart + p.sp, s, s * squash, 0.5, ay, rot, 1, 0, 0, WHITE, 1);
         if (zoom > 6) this.shade.add(p.x, p.y, top, S.petals + p.sp, s, s * 0.8, 0.5, 0.5, rot, 1, 0, 0, WHITE, 1);
       } else if (p.size > 0.5) {
         const over = (w.yearPhase - f.bloom[0] + 1) % 1 < 0.6;
@@ -510,9 +607,17 @@ export class Renderer {
     let grown = 1;
     if (a.kind === 'ragno') grown = (0.4 + 0.12 * Math.min(5, Math.floor(a.age / 22))) * (a.female ? 1 : 0.72);
     else if (a.kind === 'rana') grown = (0.42 + 0.58 * sat(a.age / 170)) * (a.female ? 1 : 0.86);
-    const wet = (a.kind === 'rana' || a.kind === 'girino') && w.isWater(x, y);
+    else if (a.kind === 'cavalletta') grown = 0.4 + 0.6 * sat(a.age / HOPPER_ADULT);
+    else if (info.fins) grown = girth(a);
+    const wet = info.fins ? z < 0.3 : (a.kind === 'rana' || a.kind === 'girino' || a.kind === 'gerride') && w.isWater(x, y);
     // Chi cammina è disegnato appena sopra l'erba davanti a sé, altrimenti sparirebbe.
     const lift = z < 0.6 ? 1.1 : 0.35;
+    // Pesci: un'ombra sul fondo; dove uno salta o un gerride scatta, l'acqua si increspa.
+    if (info.fins && wet && isFish(a.kind)) this.flat.add(x + 0.5, y + 1.1, 0, S.shadow, 2.6 * grown, 1.5 * grown, 0.5, 0.5, 0, 0, 0, 0, BLACK, 0.2);
+    if ((info.fins && z >= 0.3) || (a.kind === 'gerride' && a.moving && wet)) {
+      const t = (now * 1.6 + a.id * 0.37) % 1;
+      this.flat.add(x, y, 0, S.ring, 1.4 + t * 2.6, (1.4 + t * 2.6) * PERSP, 0.5, 0.5, 0, 0, 0, 0, WHITE, 0.45 * (1 - t));
+    }
     if (z > 0.6 || flying) this.flat.add(x + z * 0.25, y, 0, S.shadow, 1.6, 0.8, 0.5, 0.5, 0, 0, 0, 0, BLACK, 0.34 / (1 + z * 0.12));
     if (a.kind === 'ragno' && (WEB.has(a.state) || (a.female && a.partner))) {
       this.row(y).add(x, y, 2.6, S.web, 5, 5, 0.5, 0.5, a.id, 0.3, 0, 0.25, WHITE, 0.72);
@@ -533,7 +638,9 @@ export class Renderer {
     }
     // In acqua si disegna sotto la vegetazione; d'inverno si intravede appena sul fondo.
     const deep = a.state.startsWith('sverna') ? 0.4 : 0.92;
+    this.coat(a);
     this.body(wet ? this.flat : this.row(y + lift), a.kind, x, y, z, climb && !info.flies ? -Math.PI / 2 : dir, a.genes.size * grown, a.genes.hue, wet ? deep : 1, now, a.id, a.load, a.moving && (a.kind !== 'rana' || z > 0.15 || wet), a.female);
+    this.tone = null;
   }
 
   /** Prima la pelliccia, poi solo ossa, infine più niente. */
@@ -550,8 +657,12 @@ export class Renderer {
 
   private eggs(a: Animal, x: number, y: number, z: number, now: number): void {
     const s = 0.75 + 0.06 * a.clutch;
-    if (a.of === 'rana') this.flat.add(x, y, 0, S.spawn, s * 2.1 + 0.1 * Math.sin(now + a.id), s * 1.6, 0.5, 0.5, a.id, 0, 0, 0, WHITE, 0.95);
-    else if (a.of === 'lucertola' || a.of === 'biscia') {
+    if (isAquatic(a.of!)) {
+      // Uova minute sul fondo o tra le piante: ambra quelle dei pesci, bianche quelle degli insetti.
+      const k = a.of === 'libellula' || a.of === 'effimera' || a.of === 'gerride' ? 0.45 : 0.75;
+      this.flat.add(x, y, 0, S.spawn, s * k * 1.4, s * k, 0.5, 0.5, a.id, 0, 0, 0, k > 0.5 ? [1, 0.78, 0.45] : WHITE, 0.75);
+    } else if (a.of === 'rana') this.flat.add(x, y, 0, S.spawn, s * 2.1 + 0.1 * Math.sin(now + a.id), s * 1.6, 0.5, 0.5, a.id, 0, 0, 0, WHITE, 0.95);
+    else if (a.of === 'lucertola' || a.of === 'biscia' || a.of === 'cavalletta') {
       // Mezze sepolte nella terra.
       for (let i = 0; i < Math.min(6, a.clutch); i++) this.row(y + 0.3).add(x + Math.cos(i * 2.4 + a.id) * 0.7, y, Math.sin(i * 2.4 + a.id) * 0.3 - 0.1, B.egg, 0.75, 0.95, 0.5, 0.3, i * 2.4, 0, 0, 0, WHITE, 1);
     } else {
@@ -560,13 +671,26 @@ export class Renderer {
     }
   }
 
+  /** Chi è fatto per il freddo è più scuro e scalda prima al sole; chi è fatto per l'arido ha il colore della sabbia. */
+  private coat(a: Animal): void {
+    const cold = onLand(a.kind) ? a.genes.cold - 1 : 0;
+    const dry = onLand(a.kind) ? a.genes.dry - 1 : 0;
+    const dark = 1 - 0.75 * Math.max(-0.2, Math.min(0.5, cold));
+    const sand = Math.max(-0.2, Math.min(0.5, dry));
+    this.tone = Math.abs(cold) + Math.abs(dry) < 0.05 ? null : [dark * (1 + 0.2 * sand), dark * (1 + 0.32 * sand), dark * (1 + 0.45 * sand) + 0.04 * (1 - dark)];
+  }
+  private dye(c: RGB): RGB {
+    const t = this.tone;
+    return t ? [c[0] * t[0], c[1] * t[1], c[2] * t[2]] : c;
+  }
+
   /** Compone un insetto dalle sue parti. Visto dall'alto, come in una teca entomologica. */
   private body(b: Batch, kind: Animal['kind'], x: number, y: number, z: number, dir: number, size: number, hue: number, alpha: number, now: number, id: number, load: number, moving: boolean, female = false): void {
     const vx = Math.cos(dir);
     const vy = -Math.sin(dir) * PERSP;
     const rot = Math.atan2(-vx, vy);
     const on = z > 0.8 ? 0.5 : 0;
-    const part = (cell: number, w: number, h: number, ax: number, ay: number, r = rot, c: RGB = WHITE, a = alpha, dx = 0, dz = 0): void => b.add(x + dx, y, z + dz, cell, w, h, ax, ay, r, on, 0, 0, c, a);
+    const part = (cell: number, w: number, h: number, ax: number, ay: number, r = rot, c: RGB = WHITE, a = alpha, dx = 0, dz = 0): void => b.add(x + dx, y, z + dz, cell, w, h, ax, ay, r, on, 0, 0, this.dye(c), a);
     switch (kind) {
       case 'ape':
       case 'fuco':
@@ -628,6 +752,56 @@ export class Renderer {
         else part(S.tadpole, s, s, 0.5, 0.5);
         break;
       }
+      case 'scardola':
+      case 'trota':
+      case 'luccio': {
+        const s = { scardola: 3.4, trota: 4.3, luccio: 7.6 }[kind] * size;
+        const beat = Math.sin(now * (moving ? 9 : 2.6) + id) * (moving ? 0.36 : 0.14);
+        const c: RGB = z > 0.3 ? WHITE : [0.78, 0.9, 0.9];
+        const fin: RGB = kind === 'scardola' ? [0.86, 0.4, 0.26] : kind === 'trota' ? [0.72, 0.6, 0.36] : [0.62, 0.54, 0.3];
+        const r = rot - beat * 0.16;
+        const [bx, by] = [Math.sin(r), -Math.cos(r)];
+        part(S.fishTail, s * 0.42, s * 0.36, 0.5, 0.95, rot + beat, fin, alpha, bx * s * 0.44, by * s * 0.44);
+        part({ scardola: S.rudd, trota: S.trout, luccio: S.pike }[kind], s, s, 0.5, 0.5, r, c);
+        break;
+      }
+      case 'ninfa': {
+        const s = (0.7 + 0.9 * load) * size;
+        part(S.nymph, s, s, 0.5, 0.5, rot, [0.86, 0.94, 0.9]);
+        break;
+      }
+      case 'larvetta': {
+        const s = (0.6 + 0.6 * load) * size;
+        part(S.larvetta, s, s, 0.5, 0.5, rot + (moving ? Math.sin(now * 12 + id) * 0.15 : 0), [0.86, 0.94, 0.9]);
+        break;
+      }
+      case 'libellula': {
+        const s = 2.7 * size;
+        // Il maschio è blu metallico, la femmina verde bronzo con le ali fumé.
+        const wing = female ? hsl(0.09 + (hue - 0.5) * 0.03, 0.42, 0.6) : hsl(0.6 + (hue - 0.5) * 0.06, 0.62, 0.5);
+        const f = moving ? 0.82 + 0.18 * Math.sin(now * 46 + id) : 0.94;
+        part(S.dragonWing, s * 0.72 * f, s * 0.72, 0.03, 0.5, rot, wing, alpha * (moving ? 0.78 : 0.92), vx * s * 0.17, vy * s * 0.17);
+        part(S.dragonWing, -s * 0.72 * f, s * 0.72, 0.03, 0.5, rot, wing, alpha * (moving ? 0.78 : 0.92), vx * s * 0.17, vy * s * 0.17);
+        part(S.dragonBody, s, s, 0.5, 0.5, rot, female ? [0.55, 0.72, 0.42] : [0.36, 0.62, 0.86]);
+        break;
+      }
+      case 'effimera': {
+        const s = 1.7 * size;
+        const f = moving ? 0.55 + 0.45 * Math.abs(Math.sin(now * 14 + id)) : 0.9;
+        for (const q of [1, -1]) part(S.dragonWing, s * 0.5 * f * q, s * 0.62, 0.03, 0.5, rot, [1, 0.96, 0.84], alpha * 0.8, vx * s * 0.16, vy * s * 0.16);
+        part(S.mayfly, s, s, 0.5, 0.5);
+        break;
+      }
+      case 'cavalletta': {
+        // In volo apre ali azzurre che a terra non si vedono.
+        const s = 1.9 * size;
+        if (z > 0.3) for (const q of [1, -1]) part(S.dragonWing, s * 0.62 * q, s * 0.8, 0.03, 0.5, rot, [0.45, 0.68, 0.95], alpha * 0.85);
+        part(M.hopper, s, s, 0.5, 0.5, rot, hsl(0.09 + (hue - 0.5) * 0.09, 0.36, 0.6));
+        break;
+      }
+      case 'gerride':
+        part(S.strider, 1.9 * size, 1.9 * size, 0.5, 0.5);
+        break;
       case 'rana':
         part(moving ? S.frogLeap : S.frog, 3.7 * size, 3.7 * size, 0.5, 0.5);
         break;
@@ -667,7 +841,7 @@ export class Renderer {
         continue;
       }
       const dead = t.state === 'secco';
-      const bark: RGB = dead ? (t.sp === 2 ? [1, 0.72, 0.5] : [0.92, 0.9, 0.88]) : t.sp === 1 ? [0.84, 0.84, 0.82] : WHITE;
+      const bark: RGB = dead ? (t.sp >= 2 ? [1, 0.72, 0.5] : [0.92, 0.9, 0.88]) : t.sp === 1 ? [0.84, 0.84, 0.82] : WHITE;
       const lag = ((t.id * 0.618) % 1) * 0.25;
       this.flat.add(t.x, t.y, 0, S.shadow, 34 * t.s, 19 * t.s, 0.5, 0.5, 0, 0, 0, 0, BLACK, 0.4);
       // Da vicino le chiome che coprono il centro della scena diventano trasparenti.
@@ -675,12 +849,12 @@ export class Renderer {
       const over = dy > -3 ? smooth(24, 9, Math.abs(t.x - this.cam.x)) * smooth(h + 14, h - 6, dy) : 0;
       const alpha = 1 - 0.86 * over * near;
       const row = this.row(t.y);
-      const cell = t.sp === 2 ? B.fir : B.tree + t.sp * 2;
-      row.add(t.x, t.y, 0, cell, h * (t.sp === 2 ? 0.82 : 1), h, 0.5, 0.018, 0, 0.02, 0.3, 0, bark, Math.max(alpha, t.sp === 2 ? 0 : 0.32));
+      const cell = t.sp === 3 ? B.juniper : t.sp === 2 ? B.fir : B.tree + t.sp * 2;
+      row.add(t.x, t.y, 0, cell, h * (t.sp === 2 ? 0.82 : 1), h, 0.5, 0.018, 0, 0.02, 0.3, 0, bark, Math.max(alpha, t.sp >= 2 ? 0 : 0.32));
       this.shade.add(t.x, t.y, 0, cell, h * (t.sp === 2 ? 0.82 : 1), h, 0.5, 0.018, 0, 0.02, 0, 0, WHITE, 0.7);
       const base = (t.sp === 1 ? 6.6 : 9.6) * t.s;
-      row.add(t.x, t.y, 0, B.trunk + t.sp * 2, base * 0.94, base * 1.5, 0.5, 0.012, 0, 0, 0.3, 0.02, bark, 1);
-      if (t.sp === 2 || dead) continue;
+      if (t.sp < 3) row.add(t.x, t.y, 0, B.trunk + t.sp * 2, base * 0.94, base * 1.5, 0.5, 0.012, 0, 0, 0.3, 0.02, bark, 1);
+      if (t.sp >= 2 || dead) continue;
       const leaves = smooth(0.12 + lag, 0.75 + lag, phase) * (1 - smooth(2.5 + lag, 3.05 + lag, phase)) * (1 - 0.45 * smooth(0.85, 1, t.age / t.maxAge));
       if (leaves < 0.03) continue;
       const green: RGB = t.sp === 1 ? [0.72, 0.86, 0.42] : [0.5, 0.68, 0.34];
@@ -699,15 +873,21 @@ export class Renderer {
       }
     }
     for (const d of w.fauna.dens) {
+      if (w.site(d.x, d.y, 3)) continue;
       if (d.x < x0 - 6 || d.x > x1 + 6 || d.y < y0 - 6 || d.y > y1 + 50) continue;
       switch (d.kind) {
         case 'cicogna':
+        case 'aquila':
+        case 'scoiattolo':
         case 'corvo': {
-          const s = d.kind === 'cicogna' ? 9 : 6;
-          (d.kind === 'cicogna' ? this.top : this.row(d.y + 0.5)).add(d.x, d.y, d.z, B.nest, s, s, 0.5, 0.33, 0, 0, 0, 0.02, WHITE, 1);
+          const s = { cicogna: 9, aquila: 9, corvo: 6, scoiattolo: 4.4 }[d.kind];
+          // L'aquila nidifica su uno spuntone di roccia.
+          if (d.kind === 'aquila') this.row(d.y).add(d.x, d.y, 0, B.crag, 17, 15, 0.5, 0.04, 0, 0, 0, 0, WHITE, 1);
+          (d.kind === 'cicogna' || d.kind === 'aquila' ? this.top : this.row(d.y + 0.5)).add(d.x, d.y, d.z, B.nest, s, s, 0.5, 0.33, 0, 0, 0, 0.02, WHITE, 1);
           break;
         }
         case 'rondine':
+        case 'gruccione':
           this.row(d.y).add(d.x, d.y, 0.6, B.hole, 1.3, 1.1, 0.5, 0.5, 0, 0, 0, 0.02, WHITE, 1);
           break;
         case 'cinciallegra':
@@ -720,11 +900,16 @@ export class Renderer {
         case 'lucertola':
           this.row(d.y).add(d.x, d.y, 0, S.rock + (d.id % 2), 3, 2.5, 0.5, 0.04, 0, 0, 0, 0, WHITE, 1);
           break;
+        case 'vipera':
+          this.row(d.y).add(d.x, d.y, 0, S.rock + (d.id % 2), 4, 3.2, 0.5, 0.04, 0, 0, 0, 0, WHITE, 1);
+          break;
         case 'lepre':
         case 'capriolo':
+        case 'camoscio':
+        case 'pipistrello':
           break;
         default: {
-          const s = { volpe: 11, lupo: 14, orso: 19, riccio: 8, biscia: 3, topo: 3.6 }[d.kind];
+          const s = { volpe: 11, lupo: 14, orso: 19, riccio: 8, biscia: 3, topo: 3.6, marmotta: 5.6 }[d.kind];
           this.row(d.y).add(d.x, d.y, 0, d.kind === 'riccio' ? B.leaves : B.burrow, s, s, 0.5, 0.04, 0, 0, 0, 0, WHITE, 1);
         }
       }
@@ -746,13 +931,13 @@ export class Renderer {
 
   /** Sulla neve restano le orme di chi non dorme. */
   private footprints(w: World, visible: (x: number, y: number, m?: number) => boolean): void {
-    if (w.snow < 0.08) {
+    if (w.snows[w.snows.length - 1] < 0.08) {
       this.prints.length = 0;
       return;
     }
-    if (w.snow > 0.25) {
+    {
       for (const a of w.animals) {
-        if (!isBeast(a) || !PRINT[a.kind] || !a.moving || hidden(a) || w.isWater(a.x, a.y)) continue;
+        if (!isBeast(a) || !PRINT[a.kind] || !a.moving || hidden(a) || w.isWater(a.x, a.y) || w.snowAt(a.x, a.y) < 0.25) continue;
         const last = this.lastPrint.get(a.id);
         const [step, wide] = PRINT[a.kind]!;
         if (last && Math.hypot(last[0] - a.x, last[1] - a.y) < step) continue;
@@ -762,9 +947,10 @@ export class Renderer {
       }
       if (this.prints.length > 2600) this.prints.splice(0, this.prints.length - 2600);
     }
-    const fade = smooth(0.08, 0.4, w.snow);
     this.prints.forEach((p, i) => {
-      if (visible(p.x, p.y)) this.flat.add(p.x, p.y, 0, B.print, p.s, p.s * 0.75, 0.5, 0.5, p.r, 0, 0, 0.02, [0.27, 0.35, 0.52], 0.85 * fade * sat((i + 2600 - this.prints.length) / 500));
+      if (!visible(p.x, p.y)) return;
+      const fade = smooth(0.08, 0.4, w.snowAt(p.x, p.y));
+      if (fade > 0) this.flat.add(p.x, p.y, 0, B.print, p.s, p.s * 0.75, 0.5, 0.5, p.r, 0, 0, 0.02, [0.27, 0.35, 0.52], 0.85 * fade * sat((i + 2600 - this.prints.length) / 500));
     });
   }
 
@@ -788,15 +974,17 @@ export class Renderer {
     const c = Math.cos(a.dir);
     if (Math.abs(c) > 0.25) this.flips.set(a.id, Math.sign(c));
     // Gli uccelli in quota passano sopra a tutto.
-    const cling = a.kind === 'picchio' && !a.moving;
+    const cling = (a.kind === 'picchio' || (a.kind === 'scoiattolo' && z > 3)) && !a.moving;
     const flip = cling ? (a.id % 2 ? -1 : 1) : this.flips.get(a.id) ?? 1;
+    this.coat(a);
     this.drawBeast(z > 6 ? this.top : this.row(y + 0.6), a.kind, x, y, z, flip, a.genes.size * grown, a.moving, now, a.id, a.state, a);
+    this.tone = null;
   }
 
   /** Un vertebrato di fianco, con zampe e ali che si muovono. */
   private drawBeast(b: Batch, kind: Beast, x: number, y: number, z: number, f: number, k: number, moving: boolean, now: number, id: number, state: string, a: Animal): void {
     const s = SIZE[kind] * k;
-    const part = (cell: number, dx: number, dz: number, w: number, h: number, ax: number, ay: number, rot = 0, c: RGB = WHITE): void => b.add(x + dx * f, y, z + dz, cell, w * f, h, ax, ay, rot * f, 0, 0, 0.02, c, 1);
+    const part = (cell: number, dx: number, dz: number, w: number, h: number, ax: number, ay: number, rot = 0, c: RGB = WHITE): void => b.add(x + dx * f, y, z + dz, cell, w * f, h, ax, ay, rot * f, 0, 0, 0.02, this.dye(c), 1);
     const run = state === 'fugge' || state === 'scatta' || state.startsWith('insegue');
     const eats = state.startsWith('bruca') || state === 'mangia una carcassa' || state.startsWith('scava') || state.startsWith('cerca bacche') || state.startsWith('fa scorta');
     /** Quattro zampe che si alternano a coppie; al galoppo il corpo si alza. */
@@ -882,8 +1070,47 @@ export class Renderer {
         if (moving && z > 1.2) flapper(() => part(B.storkFly, 0, 0, s, s, 0.5, 0.48), B.storkWing, 0.1, s, s, state === 'parte verso sud' ? 1.2 : 3.6, WHITE);
         else part(B.stork, 0, moving ? Math.abs(Math.sin(now * 4 + id)) * 0.25 : 0, s, s, 0.5, 0.03, state === 'affonda il becco' ? -0.35 : state.startsWith('batte') ? Math.sin(now * 14) * 0.06 : moving ? Math.sin(now * 4 + id) * 0.04 : 0);
         break;
+      case 'camoscio':
+        quad(M.chamois, [142, 318], 0.5, 0.29, 0.04, [0.24, 0.16, 0.11], [0.38, 0.26, 0.18]);
+        break;
+      case 'marmotta': {
+        const up = !moving && (state === 'fa la sentinella' || state === 'esplora');
+        const pace = now * (run ? 19 : 9) + id;
+        part(up ? M.marmotUp : M.marmot, 0, moving ? Math.abs(Math.sin(pace)) * (run ? 0.8 : 0.25) : 0, s, s, 0.5, 0.05, moving ? Math.sin(pace) * 0.06 : 0);
+        break;
+      }
+      case 'scoiattolo': {
+        const climb = !moving && z > 3;
+        const hop = moving ? Math.abs(Math.sin(now * 9 + id)) * 1.1 : 0;
+        const lean = climb ? 1.15 : moving ? -0.12 : 0;
+        part(M.squirrelTail, -0.12 * s, hop + 0.06 * s, s * 0.95, s * 0.95, 0.72, 0.06, lean + (moving ? 0.85 : 0) + Math.sin(now * 2.2 + id) * 0.07);
+        part(M.squirrel, 0, hop, s, s, 0.5, 0.06, lean);
+        break;
+      }
+      case 'aquila': {
+        if (!moving) {
+          part(M.eagle, 0, 0, s * 0.8, s * 0.8, 0.5, 0.06);
+          break;
+        }
+        const soars = state === 'volteggia sopra le cime';
+        // In termica le ali restano distese; in picchiata si chiudono.
+        flapper(() => part(M.eagleFly, 0, 0, s, s, 0.5, 0.5, state === 'scende in picchiata' ? -0.5 : 0), M.eagleWing, 0.1, s, s * 1.05, soars ? 0.7 : 3.2, WHITE);
+        break;
+      }
+      case 'gruccione':
+        if (!moving) part(M.beeEater, 0, 0, s, s, 0.5, 0.2, Math.sin(now * 2 + id) * 0.04);
+        else flapper(() => part(M.beeEaterFly, 0, 0, s, s, 0.5, 0.5, Math.sin(now * 1.5 + id) * 0.12), M.beeEaterWing, 0, s * 0.85, s * 0.9, Math.sin(now * 1.2 + id * 2) > -0.1 ? 14 : 0.8, WHITE);
+        break;
+      case 'pipistrello':
+        if (!moving) {
+          // Appeso a testa in giù, avvolto nelle ali.
+          part(M.bat, 0, 0, s * 0.9, s * 0.9, 0.5, 0.5, -Math.PI / 2 + Math.sin(now * 1.1 + id) * 0.05);
+          part(M.batWing, 0.05 * s, 0.32 * s, s * 0.55, s * 0.8, 0.5, 0.06, Math.PI);
+        } else flapper(() => part(M.bat, 0, 0, s * 0.8, s * 0.8, 0.5, 0.5, Math.sin(now * 3 + id) * 0.2), M.batWing, 0.1, s, s * 1.05, 17, [1.15, 1.1, 1.1]);
+        break;
       case 'lucertola':
       case 'biscia':
+      case 'vipera':
         this.reptile(b, kind, x, y, z, k, moving, now, a);
         break;
       case 'cinciallegra': {
@@ -904,7 +1131,7 @@ export class Renderer {
   }
 
   /** I rettili si vedono dall'alto, aderenti al suolo. */
-  private reptile(b: Batch, kind: 'lucertola' | 'biscia', x: number, y: number, z: number, k: number, moving: boolean, now: number, a: Animal): void {
+  private reptile(b: Batch, kind: 'lucertola' | 'biscia' | 'vipera', x: number, y: number, z: number, k: number, moving: boolean, now: number, a: Animal): void {
     const lift = z + 0.35;
     const c = Math.cos(a.dir);
     const sn = Math.sin(a.dir);
@@ -918,8 +1145,9 @@ export class Renderer {
       return;
     }
     const sham = a.state === 'si finge morta';
-    const n = 17;
-    const step = 0.56 * k;
+    const viper = kind === 'vipera';
+    const n = viper ? 12 : 17;
+    const step = (viper ? 0.62 : 0.56) * k;
     const pts: [number, number][] = [];
     for (let i = 0; i < n; i++) {
       if (moving || sham) {
@@ -934,11 +1162,11 @@ export class Renderer {
       }
     }
     for (let i = n - 1; i > 0; i--) {
-      const w = 0.92 * k * Math.min(1, 0.3 + (n - i) * 0.12) * (i < 3 ? 0.86 : 1);
-      b.add(x + pts[i][0], y, lift + pts[i][1], B.snake, w, w, 0.5, 0.5, Math.atan2(pts[i - 1][1] - pts[i][1], pts[i - 1][0] - pts[i][0]), 0, 0, 0.02, sham ? [1.7, 1.7, 1.6] : WHITE, 1);
+      const w = (viper ? 1.15 : 0.92) * k * Math.min(1, 0.3 + (n - i) * 0.12) * (i < 3 ? 0.86 : 1);
+      b.add(x + pts[i][0], y, lift + pts[i][1], viper ? M.viper : B.snake, w, w, 0.5, 0.5, Math.atan2(pts[i - 1][1] - pts[i][1], pts[i - 1][0] - pts[i][0]), 0, 0, 0.02, sham ? [1.7, 1.7, 1.6] : WHITE, 1);
     }
     const h = Math.atan2(pts[1][0] - pts[0][0], pts[0][1] - pts[1][1]);
-    b.add(x + pts[0][0], y, lift + pts[0][1], B.snakeHead, 1.15 * k, 1.35 * k, 0.5, 0.4, h, 0, 0, 0.02, WHITE, 1);
+    b.add(x + pts[0][0], y, lift + pts[0][1], viper ? M.viperHead : B.snakeHead, 1.15 * k, 1.35 * k, 0.5, 0.4, h, 0, 0, 0.02, WHITE, 1);
   }
 
   /** Dentro nidi, tane e rifugi: tutti se richiesto, altrimenti solo quello di chi stai seguendo. */
@@ -961,9 +1189,17 @@ export class Renderer {
       if (chosen && ids.includes(chosen.id)) this.top.add(x, y, z, S.ring, r * 2.35, r * 2.35, 0.5, 0.5, 0, 0, 0, 1, [0.78, 0.2, 0.12], 0.95);
     };
     const guests = new Map<number, Animal[]>();
+    const roosts = new Map<string, Animal[]>();
     for (const a of w.animals) {
       if (!hidden(a) || !(this.xray || a === chosen || (chosen && isBeast(chosen) && a.home === chosen.home))) continue;
-      if (a.home && w.fauna.den(a.home)) {
+      if (a.kind === 'pipistrello') {
+        // Una lente sola per tutta la colonia.
+        const s = w.site(a.x, a.y, 5);
+        const key = s ? `${s.x}` : `${a.id}`;
+        const list = roosts.get(key);
+        if (list) list.push(a);
+        else roosts.set(key, [a]);
+      } else if (a.home && w.fauna.den(a.home)) {
         const list = guests.get(a.home);
         if (list) list.push(a);
         else guests.set(a.home, [a]);
@@ -972,6 +1208,21 @@ export class Renderer {
         open(a.x, a.y, 1.4, r, [a.id]);
         this.body(this.top, a.kind, a.x, a.y, 1.4, 0.4, r * (a.kind === 'bruco' ? 0.85 : 0.8), a.genes.hue, 1, now * 0.15, a.id, a.load, false, a.female);
       }
+    }
+    for (const list of roosts.values()) {
+      const s = w.site(list[0].x, list[0].y, 5) ?? list[0];
+      const r = Math.max(6.5, 27 / zoom);
+      if (!visible(s.x, s.y, r + 10)) continue;
+      // In alto, per non coprire chi dorme sul pavimento della stessa grotta.
+      const z = r * 1.9 + 3;
+      open(s.x, s.y, z, r, list.map((a) => a.id));
+      const cols = Math.min(9, Math.ceil(Math.sqrt(list.length * 1.8)));
+      const k = Math.min(1.25, 4 / cols) * (r / 6.5);
+      list.forEach((a, i) => {
+        const row = Math.floor(i / cols);
+        const px = s.x + ((i % cols) - (Math.min(cols, list.length - row * cols) - 1) / 2) * ((r * 1.5) / cols) + Math.sin(a.id) * 0.1 * r * 0.5;
+        this.drawBeast(this.top, 'pipistrello', px, s.y, z + r * 0.45 - row * 2.5 * k, a.id % 2 ? 1 : -1, k * (dependentSize(a)), false, now, a.id, 'dorme', a);
+      });
     }
     for (const [home, list] of guests) {
       const d = w.fauna.den(home)!;
@@ -1003,7 +1254,7 @@ export class Renderer {
       const k = r / (hive ? 3.3 : 2.4);
       open(n.x, n.y, z, r, [], n.id);
       // D'inverno le api formano il glomere: strette attorno alla regina, tremano per scaldarsi.
-      const cold = w.act < 0.3;
+      const cold = w.actAt(n.x, n.y) < 0.3;
       const count = Math.min(26, Math.max(3, Math.round(n.workers * 0.7)));
       const kind = hive ? 'ape' : 'formica';
       for (let i = 0; i < count; i++) {
@@ -1049,7 +1300,7 @@ export class Renderer {
     const night = 1 - smooth(-0.3, 0.12, sun);
     const golden = smooth(-0.22, 0.06, sun) * (1 - smooth(0.14, 0.62, sun));
     const wet = w.rain > 0 ? sat(w.rain) : 0;
-    let light = mix3([0.37, 0.47, 0.78], [1.03, 1.01, 0.96], day);
+    let light = mix3([0.4, 0.48, 0.66], [1.03, 1.01, 0.96], day);
     light = mix3(light, [1.1, 0.83, 0.63], golden * 0.78 * (1 - wet));
     light = mix3(light, mix3([0.3, 0.38, 0.6], [0.76, 0.81, 0.86], day), wet * 0.75);
     const phase = w.yearPhase * 4;
@@ -1070,14 +1321,22 @@ export class Renderer {
     const g = this.ground;
     gl.useProgram(g.p);
     gl.bindVertexArray(this.quad);
+    this.bind(1, this.terraTex);
+    gl.uniform1i(g.u.uTerra, 1);
     this.bind(0, this.fieldTex);
     gl.uniform1i(g.u.uField, 0);
+    gl.uniform1fv(g.u['uSnows[0]'], w.snows);
     gl.uniform2f(g.u.uCam, cam.x, cam.y);
     gl.uniform2f(g.u.uHalf, halfX, halfY / PERSP);
     gl.uniform2f(g.u.uSize, W, H);
     gl.uniform4f(g.u.uSeason, season[0], season[1], season[2], season[3]);
-    gl.uniform1f(g.u.uSnow, w.snow);
-    gl.uniform1f(g.u.uLevel, w.level);
+    this.bind(2, this.acquaTex);
+    gl.uniform1i(g.u.uAcqua, 2);
+    this.bind(3, this.suoloTex);
+    gl.uniform1i(g.u.uSuolo, 3);
+    gl.uniform1fv(g.u['uLevels[0]'], w.levels);
+    gl.uniform1fv(g.u['uBrims[0]'], w.brims);
+    gl.uniform1fv(g.u['uAlgae[0]'], w.algae);
     const sky = mix3(mix3([0.1, 0.14, 0.3], [0.62, 0.78, 0.88], day), [0.98, 0.68, 0.46], golden * 0.8);
     gl.uniform3f(g.u.uSky, ...sky);
     gl.uniform1f(g.u.uNight, night);
@@ -1098,7 +1357,9 @@ export class Renderer {
     gl.uniform1f(s.u.uTime, now);
     gl.uniform1f(s.u.uWind, 0.75 + wet * 0.9);
     gl.uniform4f(s.u.uSeason, season[0], season[1], season[2], season[3]);
-    gl.uniform1f(s.u.uSnow, w.snow);
+    gl.uniform1fv(s.u['uSnows[0]'], w.snows);
+    gl.uniform1i(s.u.uTerra, 1);
+    gl.uniform2f(s.u.uSize, W, H);
     gl.uniform3f(s.u.uLight, ...light);
     gl.uniform1f(s.u.uClouds, clouds);
     const rim = golden * (1 - wet) * 0.42;
@@ -1121,13 +1382,11 @@ export class Renderer {
     out.n = 0;
     const r0 = Math.max(0, Math.floor((y0 - 1) / ROW));
     const r1 = Math.min(NROWS - 1, Math.floor((y1 + HEADROOM * 1.6) / ROW));
-    const lastGrass = Math.floor((y1 + 16) / ROW);
-    const far = cam.zoom < 6.5;
-    const gr = far ? this.farGrass : this.grass;
-    const start = far ? this.farStart : this.grassStart;
+    const lastGrass = Math.floor((y1 + 36) / ROW);
+    const { data: gr, start } = this.lawns[cam.zoom < 2.8 ? 2 : cam.zoom < 6.5 ? 1 : 0];
     for (let r = r0; r <= r1; r++) {
-      const a = r > lastGrass ? 0 : this.lower(gr, start[r], start[r + 1], x0 - 4);
-      const b = r > lastGrass ? 0 : this.lower(gr, a, start[r + 1], x1 + 4);
+      const a = r > lastGrass ? 0 : this.lower(gr, start[r], start[r + 1], x0 - 12);
+      const b = r > lastGrass ? 0 : this.lower(gr, a, start[r + 1], x1 + 12);
       if (b > a) {
         out.room(b - a);
         out.data.set(gr.subarray(a * STRIDE, b * STRIDE), out.n * STRIDE);

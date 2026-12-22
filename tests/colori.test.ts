@@ -1,19 +1,12 @@
 import { expect, test } from 'vitest';
-import { World, YEAR } from '../src/sim/world.ts';
-import { run } from './helpers.ts';
+import { misura } from './helpers.ts';
 
-function mismatch(code: string) {
-  const w = new World(code);
-  run(w, 2 * YEAR);
-  return w.stirpe.mismatch;
-}
-
-test('le cince prendono soprattutto le farfalle che stonano con i fiori', () => {
+test('le cince prendono soprattutto le farfalle che stonano con i fiori', async () => {
   let eaten = 0;
   let alive = 0;
-  for (const m of ['gamma', 'alfa', 'beta'].map(mismatch)) {
-    eaten += m.eaten / m.n;
-    alive += m.alive / m.n;
+  for (const m of await misura('colori', ['gamma', 'alfa', 'beta'])) {
+    eaten += m.eaten;
+    alive += m.alive;
   }
   expect(eaten).toBeGreaterThan(alive);
-});
+}, 300000);

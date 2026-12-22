@@ -31,6 +31,8 @@ export const B = {
   moss: big(26),
   carcass: big(27),
   bones: big(28),
+  crag: big(29), // 29-30
+  juniper: big(31),
   leg: 84,
   burrow: 85,
   leaves: 86,
@@ -165,6 +167,62 @@ function trees(at: At): void {
       fur(c, r, 80, [256 - w, y - 60, 256 + w, y + 10], Math.PI / 2, 13, ['rgba(20,45,28,.45)', 'rgba(150,185,130,.35)'], 1.6);
     }
   });
+  // Il ginepro: contorto, basso, verde grigio.
+  at(B.juniper, (c, r) => {
+    const list: Limb[] = [];
+    for (const s of [-1, 0, 1]) branch(list, r, 256 + s * 8, 470, -Math.PI / 2 + s * 0.5, 110, 20, false);
+    limbs(c, list, false);
+    shape(c, [214, 506], [232, 480, 236, 450, 234, 420], [250, 410, 262, 410, 278, 420], [276, 450, 284, 482, 304, 506]);
+    wash(c, '#75604a', 'rgba(30,18,8,.35)', 0.8, 2);
+    for (const [x, y, rx, ry] of [[160, 300, 100, 74], [350, 290, 104, 78], [256, 190, 124, 96], [200, 240, 92, 76], [320, 226, 96, 76]]) {
+      for (let i = 0; i < 150; i++) {
+        const a = r.range(0, TAU);
+        const d = Math.sqrt(r.next());
+        const g = Math.round(92 + 46 * (1 - y / 512) - 34 * Math.sin(a) * d + r.gauss() * 9);
+        leaf(c, x + Math.cos(a) * d * rx, y + Math.sin(a) * d * ry, r.range(16, 30), r.range(-1.3, 1.3), 9, `rgb(${Math.round(g * 0.72)},${g + 12},${Math.round(g * 0.74)})`);
+      }
+    }
+  });
+  // Guglie di roccia, con la faccia in ombra a destra.
+  for (let v = 0; v < 2; v++) {
+    at(B.crag + v * 2, (c, r) => {
+      const tips: Pt[] = v ? [[96, 300], [180, 170], [290, 230], [400, 330]] : [[120, 250], [230, 60], [320, 160], [410, 290]];
+      tips.forEach(([x, y], i) => {
+        const w = i === 1 ? 130 : 96;
+        c.beginPath();
+        c.moveTo(x - w, 500);
+        for (const [dx, k] of [[-0.62, 0.45], [-0.34, 0.16], [-0.1, 0.02], [0.08, 0], [0.3, 0.2], [0.52, 0.42], [0.74, 0.72]]) c.lineTo(x + dx * w + r.gauss() * 6, y + (500 - y) * k + r.gauss() * 7);
+        c.lineTo(x + w, 500);
+        c.closePath();
+        const g = c.createLinearGradient(x - w, y, x + w, 500);
+        g.addColorStop(0, '#dcd6ca');
+        g.addColorStop(0.5, '#a39d95');
+        g.addColorStop(1, '#6f6b6b');
+        wash(c, g, 'rgba(30,30,45,.22)', 0.75, 3);
+        c.save();
+        c.clip();
+        for (let k = 0; k < 60; k++) {
+          const px = x + r.range(0, w);
+          const py = r.range(y + 20, 500);
+          c.beginPath();
+          c.moveTo(px, py);
+          c.lineTo(px + 14, py + 34);
+          c.strokeStyle = `${INK}.26)`;
+          c.lineWidth = 2;
+          c.stroke();
+        }
+        c.restore();
+      });
+      // Il piede si perde nel ghiaione.
+      c.globalCompositeOperation = 'destination-out';
+      const g = c.createLinearGradient(0, 440, 0, 508);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(1, 'rgba(0,0,0,1)');
+      c.fillStyle = g;
+      c.fillRect(0, 440, 512, 72);
+      c.globalCompositeOperation = 'source-over';
+    });
+  }
   at(B.crown, (c, r) => {
     // Chiara: il colore lo mette la stagione.
     for (let i = 0; i < 520; i++) {

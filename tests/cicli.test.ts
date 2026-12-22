@@ -32,7 +32,7 @@ describe('cicli vitali', () => {
   const { w, changes, born, dead, known } = observe('gamma', YEAR * 2);
 
   test('la metamorfosi attraversa ogni stadio, nell’ordine giusto', () => {
-    expect([...changes].sort()).toEqual(['bruco>crisalide', 'crisalide>farfalla', 'girino>rana', 'larva>pupa', 'pupa>coccinella']);
+    expect([...changes].sort()).toEqual(['bruco>crisalide', 'crisalide>farfalla', 'girino>rana', 'larva>pupa', 'larvetta>effimera', 'ninfa>libellula', 'pupa>coccinella']);
   });
 
   test('i piccoli nascono solo da uova, deposte da una madre fecondata da un padre', () => {

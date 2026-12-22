@@ -1,19 +1,23 @@
 import { css, hsl } from '../render/renderer.ts';
 import { ANIMALS, SEASONS, type Kind } from '../sim/species.ts';
-import { HUES, TRAITS, speciesOf, type Kin, type Sample, type Trait } from '../sim/stirpe.ts';
-import { DAY, SEASON, YEAR, type World } from '../sim/world.ts';
+import { latin, title as formName, type Form } from '../sim/forme.ts';
+import { onLand } from '../sim/geni.ts';
+import { HUES, speciesOf, traitsOf, type Kin, type Sample, type Trait } from '../sim/stirpe.ts';
+import { DAY, GH, GW, H, SEASON, W, YEAR, type World } from '../sim/world.ts';
 import { KILLERS } from './parole.ts';
 
-const SPECIES: Kind[] = ['farfalla', 'coccinella', 'ragno', 'ape', 'formica', 'rana', 'cinciallegra', 'topo', 'lepre', 'riccio', 'volpe', 'allocco', 'capriolo', 'lupo', 'orso', 'corvo', 'picchio', 'rondine', 'cicogna', 'lucertola', 'biscia'];
-const NAMES: Record<Trait, string> = { size: 'Taglia', speed: 'Velocità', sense: 'Sensi' };
+const SPECIES: Kind[] = ['farfalla', 'coccinella', 'ragno', 'ape', 'formica', 'rana', 'cinciallegra', 'topo', 'lepre', 'riccio', 'volpe', 'allocco', 'capriolo', 'lupo', 'orso', 'corvo', 'picchio', 'rondine', 'cicogna', 'lucertola', 'biscia', 'scardola', 'trota', 'luccio', 'libellula', 'effimera', 'gerride', 'cavalletta', 'pipistrello', 'camoscio', 'marmotta', 'aquila', 'gruccione', 'vipera', 'scoiattolo'];
+const NAMES: Record<Trait, string> = { size: 'Taglia', speed: 'Velocità', sense: 'Sensi', cold: 'Difesa dal freddo', dry: 'Difesa dalla sete' };
+/** Una tinta per forma, sempre nello stesso ordine: si distinguono anche per chi confonde rosso e verde. */
+const FORM_INK = ['#3f7fb5', '#d0702c', '#8a5aa6', '#7d8c2c'];
 
 /** Cosa rende e cosa costa un gene: solo ciò che nel modello succede davvero. */
 const WHY: Partial<Record<Kind, string>> = {
   farfalla: 'Le veloci sfuggono più spesso alle cince e sono corteggiatori preferiti, ma grandi e veloci consumano di più.',
   coccinella: 'Le femmine preferiscono maschi grandi e veloci. Sensi migliori trovano gli afidi da più lontano.',
   ragno: 'Un ragno grande piace di più, ma ha bisogno di più prede.',
-  ape: 'Si riproduce solo la regina: conta come se la cava l’intera colonia.',
-  formica: 'Si riproduce solo la regina: conta come se la cava l’intera colonia.',
+  ape: 'Si riproduce solo la regina: i suoi geni decidono quanto consuma e quanto regge il freddo l’intera colonia.',
+  formica: 'Si riproduce solo la regina: i suoi geni decidono quanto consuma e quanto regge il freddo l’intera colonia.',
   rana: 'Sensi migliori allungano la portata della lingua.',
   cinciallegra: 'Sensi migliori scoprono le prede da più lontano.',
   topo: 'I veloci sfuggono più spesso a volpi e allocchi.',
@@ -30,6 +34,20 @@ const WHY: Partial<Record<Kind, string>> = {
   cicogna: 'Il viaggio in Africa ne porta via una su sei, senza guardare ai geni.',
   lucertola: 'Le veloci sfuggono più spesso. Chi viene presa può ancora lasciare la coda.',
   biscia: 'Sensi migliori scoprono le prede da più lontano.',
+  scardola: 'Le veloci sfuggono più spesso al luccio, sensi migliori lo notano prima.',
+  trota: 'Le veloci raggiungono le prede e sfuggono più spesso; le grandi consumano di più.',
+  luccio: 'Sono pochi: qui il caso pesa molto. Sensi migliori scoprono le prede da più lontano.',
+  libellula: 'Sensi migliori fanno trovare prima prede e femmine.',
+  effimera: 'Vivono da adulte un giorno: chi trova una compagna per prima lascia figli.',
+  gerride: 'Le femmine preferiscono i maschi grandi e veloci.',
+  cavalletta: 'Sensi migliori la fanno saltare via prima. Una generazione all’anno.',
+  pipistrello: 'Un solo piccolo all’anno: la selezione è lentissima e il caso pesa molto.',
+  camoscio: 'I veloci raggiungono le rocce prima dei lupi, sensi migliori li notano prima.',
+  marmotta: 'Sensi migliori vedono prima l’aquila, e il fischio salva anche le parenti vicine.',
+  aquila: 'Sono pochissime: qui decide quasi solo il caso.',
+  gruccione: 'Il viaggio in Africa ne porta via uno su sei, senza guardare ai geni.',
+  vipera: 'Sensi migliori scoprono le prede da più lontano.',
+  scoiattolo: 'I veloci arrivano al tronco prima della volpe.',
 };
 
 type Draw = (c: HTMLCanvasElement, key: Kind, hue?: number) => void;
@@ -54,6 +72,9 @@ export class Evoluzione {
   private kind: Kind = 'farfalla';
   private focus = 0;
   private table = false;
+  private paint: (() => void) | null = null;
+  private painted = -1;
+  private chart: { code: string; pic: HTMLCanvasElement } | null = null;
   private drawn = '';
   private world: World | null = null;
 
@@ -67,7 +88,7 @@ export class Evoluzione {
     this.box.setAttribute('aria-label', 'Evoluzione');
     const head = el('header');
     const nav = el('div', 'schede');
-    ['Geni', 'Famiglia'].forEach((name, i) => {
+    ['Geni', 'Famiglia', 'Specie'].forEach((name, i) => {
       const b = el('button', '', name);
       b.onclick = () => {
         this.page = i;
@@ -111,13 +132,14 @@ export class Evoluzione {
     if (this.box.hidden) return;
     this.tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === this.page)));
     if (this.page === 0) this.genes(w);
+    else if (this.page === 2) this.species(w);
     else this.tree(w);
   }
 
   private picker(w: World, choose: (k: Kind) => void): HTMLElement {
     const row = el('div', 'scelta');
     for (const k of SPECIES) {
-      if (!w.stirpe.series.has(k) || (this.page === 1 && (k === 'ape' || k === 'formica'))) continue;
+      if (!w.stirpe.series.has(k) || (this.page === 1 && (k === 'ape' || k === 'formica')) || (this.page === 2 && (!onLand(k) || k === 'ape' || k === 'formica'))) continue;
       const b = el('button');
       b.title = ANIMALS[k].plural;
       b.setAttribute('aria-label', ANIMALS[k].plural);
@@ -165,7 +187,7 @@ export class Evoluzione {
       if (this.kind === 'farfalla') this.body.append(...this.wings(w, list));
       this.body.append(this.traits(list));
     }
-    this.body.append(el('p', 'nota', WHY[this.kind] ?? ''), el('p', 'nota lieve', 'Ogni nascita rimescola i geni dei genitori e aggiunge piccole mutazioni. In un solo prato il caso pesa quanto la selezione: un tratto che sale o scende di poco non prova nulla.'));
+    this.body.append(el('p', 'nota', WHY[this.kind] ?? ''), el('p', 'nota lieve', 'Ogni nascita rimescola i geni dei genitori e aggiunge piccole mutazioni. Nessun gene è gratis: corpi grandi, veloci, attenti o ben protetti consumano di più, e chi è fatto per il freddo soffre prima il caldo. In un solo prato il caso pesa quanto la selezione: un tratto che sale o scende di poco non prova nulla.'));
     this.box.scrollTop = scroll;
   }
 
@@ -304,7 +326,7 @@ export class Evoluzione {
     let lo = 1;
     let hi = 1;
     for (const s of list) {
-      for (const t of TRAITS) {
+      for (const t of traitsOf(this.kind)) {
         lo = Math.min(lo, s[t][1]);
         hi = Math.max(hi, s[t][2]);
       }
@@ -315,7 +337,7 @@ export class Evoluzione {
     const left = 38;
     const right = 10;
     const leaf = this.ink('--leaf');
-    for (const t of TRAITS) {
+    for (const t of traitsOf(this.kind)) {
       const first = list[0][t][0];
       const last = list.at(-1)![t][0];
       const change = Math.round((last / first - 1) * 100);
@@ -380,7 +402,7 @@ export class Evoluzione {
   private rows(list: Sample[]): HTMLElement {
     const t = el('table');
     const head = el('tr');
-    for (const h of ['Stagione', 'In vita', 'Generazione', ...TRAITS.map((k) => NAMES[k]), ...(this.kind === 'farfalla' ? ['Ali più comuni'] : [])]) head.append(el('th', '', h));
+    for (const h of ['Stagione', 'In vita', 'Generazione', ...traitsOf(this.kind).map((k) => NAMES[k]), ...(this.kind === 'farfalla' ? ['Ali più comuni'] : [])]) head.append(el('th', '', h));
     t.append(head);
     let seen = -1;
     for (const s of list) {
@@ -388,12 +410,169 @@ export class Evoluzione {
       if (q === seen) continue;
       seen = q;
       const r = el('tr');
-      const cells = [when(s.time), String(s.n), String(s.gen), ...TRAITS.map((k) => pct(s[k][0]))];
+      const cells = [when(s.time), String(s.n), String(s.gen), ...traitsOf(this.kind).map((k) => pct(s[k][0]))];
       if (s.hues) cells.push(tone(s.hues.indexOf(Math.max(...s.hues))));
       for (const v of cells) r.append(el('td', '', v));
       t.append(r);
     }
     return t;
+  }
+
+  // ---------------------------------------------------------------- specie
+
+  /** Quanto si somigliano gli animali di una specie, dove vivono, e se qualcuno sta prendendo un'altra strada. */
+  private species(w: World): void {
+    if (!onLand(this.kind) || this.kind === 'ape' || this.kind === 'formica') this.kind = 'farfalla';
+    const { forme } = w.stirpe;
+    const now = forme.of(this.kind);
+    const past = forme.all.filter((f) => f.kind === this.kind && f.ended >= 0);
+    const key = `${w.code}s${this.kind}${this.body.clientWidth}${document.body.className}${forme.all.map((f) => `${f.id}${f.split}${f.ended}`).join()}`;
+    if (key !== this.drawn) {
+      this.drawn = key;
+      this.tip.hidden = true;
+      this.painted = -1;
+      const title = el('div', 'titolo');
+      const count = el('p');
+      title.append(el('h2', '', ANIMALS[this.kind].plural), count);
+      const full = this.body.clientWidth;
+      const wide = full < 560 ? full : Math.floor((full - 24) / 2);
+      const [cloud, g] = this.board(wide, Math.round((wide * 2) / 3) + 26, 'Ogni punto è un animale: a destra chi regge il freddo, in alto chi regge la sete');
+      const [map, m] = this.board(wide, Math.round((wide * 2) / 3), 'Dove vivono gli animali di questa specie');
+      const pair = el('div', 'coppia');
+      for (const [name, c] of [['Quanto si somigliano', cloud], ['Dove vivono', map]] as const) {
+        const box = el('div');
+        box.append(el('h3', '', name), c);
+        pair.append(box);
+      }
+      const cards = el('div', 'forme');
+      const lines: [Form, HTMLElement][] = [];
+      if (now.length > 1) now.forEach((f, i) => {
+        const card = el('div', 'forma');
+        const c = el('canvas');
+        c.width = c.height = 88;
+        this.figure(c, this.kind, this.kind === 'farfalla' ? this.hueOf(w, f) : undefined);
+        const t = el('div');
+        const name = el('b', '', `${ANIMALS[this.kind].name} ${formName(f)}`);
+        const dot = el('i', 'punto');
+        dot.style.background = FORM_INK[i % 4];
+        name.prepend(dot);
+        const line = el('span');
+        t.append(name, el('em', '', latin(f)), el('span', '', f.split >= 0 ? `specie a sé, ${when(f.split)}` : `varietà, ${when(f.born)}`), line);
+        card.append(c, t);
+        cards.append(card);
+        lines.push([f, line]);
+      });
+      else cards.append(el('p', 'nota', 'Per ora è una specie sola: i suoi geni formano un’unica nuvola. Se chi vive sui monti o nella terra arida si adatta abbastanza, qui compare una varietà.'));
+      this.body.replaceChildren(this.picker(w, () => {}), title, pair, cards);
+      if (past.length) this.body.append(el('p', 'nota', `In passato: ${past.map((f) => `«${formName(f)}», ${f.end} (${when(f.ended)})`).join('; ')}.`));
+      const others = forme.all.filter((f) => f.kind !== this.kind && f.ended < 0);
+      if (others.length) this.body.append(el('p', 'nota', `Si stanno dividendo anche: ${[...new Set(others.map((f) => ANIMALS[f.kind].plural.toLowerCase()))].join(', ')}.`));
+      this.body.append(el('p', 'nota lieve', 'Una varietà diventa specie quando quasi nessuno si accoppia fuori dal suo gruppo e gli animali con geni a metà strada sono spariti. I nomi scientifici nuovi sono inventati. I figli di genitori troppo diversi a volte non nascono.'));
+      this.paint = () => {
+        const list = w.animals.filter((a) => !a.dead && a.kind !== 'uovo' && speciesOf(a.kind) === this.kind);
+        count.textContent = `${list.length} in vita, ${now.length > 1 ? `${now.length} forme` : 'una sola forma'}`;
+        const ink = (f: Form | undefined): string => (now.length > 1 && f ? FORM_INK[now.indexOf(f) % 4] : this.ink('--leaf'));
+        const tally = new Map<Form, number>();
+        const h = Math.round((wide * 2) / 3);
+        g.clearRect(0, 0, wide, h + 26);
+        const x = (v: number): number => 8 + ((v - 0.55) / 1.1) * (wide - 16);
+        const y = (v: number): number => h - 6 - ((v - 0.55) / 1.1) * (h - 12);
+        g.strokeStyle = this.ink('--line');
+        g.strokeRect(0.5, 0.5, wide - 1, h - 1);
+        g.setLineDash([4, 4]);
+        g.beginPath();
+        g.moveTo(x(1), 0);
+        g.lineTo(x(1), h);
+        g.moveTo(0, y(1));
+        g.lineTo(wide, y(1));
+        g.stroke();
+        g.setLineDash([]);
+        m.drawImage(this.land(w), 0, 0, wide, h);
+        for (const a of list) {
+          const f = now.length > 1 ? forme.member(this.kind, a.genes, w.zone(a.x, a.y)) : undefined;
+          if (f) tally.set(f, (tally.get(f) ?? 0) + 1);
+          g.fillStyle = ink(f);
+          // La cartina resta chiara anche di notte.
+          m.fillStyle = now.length > 1 ? g.fillStyle : '#4d6b34';
+          g.globalAlpha = 0.75;
+          g.beginPath();
+          g.arc(x(a.genes.cold), y(a.genes.dry), 2.6, 0, 7);
+          g.fill();
+          m.strokeStyle = '#fffaf0';
+          m.lineWidth = 1;
+          m.beginPath();
+          m.arc((a.x / W) * wide, (a.y / H) * h, 3, 0, 7);
+          m.fill();
+          m.stroke();
+        }
+        g.globalAlpha = 1;
+        g.fillStyle = this.ink('--ink-2');
+        g.textAlign = 'left';
+        g.fillText('ama il caldo', 2, h + 17);
+        g.fillText('regge la sete ↑', 6, 17);
+        g.textAlign = 'right';
+        g.fillText('regge il freddo →', wide - 2, h + 17);
+        for (const [f, line] of lines) {
+          const all = f.pure + f.mixed;
+          line.textContent = `${tally.get(f) ?? 0} in vita${all >= 5 ? `, ${pct(f.mixed / all)} di accoppiamenti con altre forme` : ''}`;
+        }
+      };
+    }
+    // I punti si muovono, i pulsanti no: si ridisegna solo il necessario.
+    if (Math.abs(w.time - this.painted) < 1) return;
+    this.painted = w.time;
+    this.paint?.();
+  }
+
+  private board(width: number, height: number, label: string): [HTMLCanvasElement, CanvasRenderingContext2D] {
+    const c = el('canvas');
+    c.setAttribute('role', 'img');
+    c.setAttribute('aria-label', label);
+    const d = Math.min(2, window.devicePixelRatio || 1);
+    c.width = width * d;
+    c.height = height * d;
+    c.style.width = `${width}px`;
+    c.style.height = `${height}px`;
+    const g = c.getContext('2d')!;
+    g.scale(d, d);
+    g.font = '500 13px "Alegreya Sans", sans-serif';
+    return [c, g];
+  }
+
+  /** Il colore d'ali più comune in una forma. */
+  private hueOf(w: World, f: Form): number {
+    let [sx, sy] = [0, 0];
+    for (const a of w.animals) {
+      if (speciesOf(a.kind) !== f.kind || w.stirpe.forme.member(f.kind, a.genes, w.zone(a.x, a.y)) !== f) continue;
+      sx += Math.cos(a.genes.hue * Math.PI * 2);
+      sy += Math.sin(a.genes.hue * Math.PI * 2);
+    }
+    return (Math.atan2(sy, sx) / (Math.PI * 2) + 1) % 1;
+  }
+
+  /** Una cartina pallida del prato: monti, terra arida, boschi e acqua. Si disegna una volta sola. */
+  private land(w: World): HTMLCanvasElement {
+    if (this.chart?.code === w.code) return this.chart.pic;
+    const pic = el('canvas');
+    pic.width = GW;
+    pic.height = GH;
+    const g = pic.getContext('2d')!;
+    const img = g.createImageData(GW, GH);
+    const { height, arid, forest, relief } = w.terra;
+    const blend = (a: number[], b: number[], k: number): number[] => a.map((v, i) => v + (b[i] - v) * Math.min(1, Math.max(0, k)));
+    for (let k = 0; k < GW * GH; k++) {
+      let c = blend([214, 219, 178], [178, 193, 150], forest[k]);
+      c = blend(c, [230, 206, 160], arid[k]);
+      c = blend(c, [196, 190, 182], (height[k] - 0.3) * 1.8);
+      c = blend(c, [246, 244, 240], (height[k] - 0.75) * 3);
+      if (w.pond[k] < 1 || w.acqua.stream[k] < 0.4) c = [158, 190, 205];
+      const s = 0.8 + relief[k] * 0.4;
+      for (let i = 0; i < 3; i++) img.data[k * 4 + i] = c[i] * s;
+      img.data[k * 4 + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    this.chart = { code: w.code, pic };
+    return pic;
   }
 
   // -------------------------------------------------------------- famiglia
@@ -489,7 +668,7 @@ export class Evoluzione {
       ? `in vita, ${days(w.time - k.born)}`
       : k.fate === 'predato'
         ? `pres${o} ${KILLERS[k.killer!] ?? ''}`
-        : ({ vecchiaia: 'morte naturale', fame: 'mort' + o + ' di fame', gelo: 'mort' + o + ' di freddo', partito: 'partit' + o + ' altrove', veleno: 'uccis' + o + ' dal pesticida', debole: 'troppo debole: genitori parenti', caduto: 'cadut' + o + ' con il suo albero', disperso: 'non è tornat' + o + ' dal viaggio' } as Record<string, string>)[k.fate] ?? 'non c’è più';
+        : ({ vecchiaia: 'morte naturale', fame: 'mort' + o + ' di fame', gelo: 'mort' + o + ' di freddo', partito: 'partit' + o + ' altrove', veleno: 'uccis' + o + ' dal pesticida', debole: 'troppo debole: genitori parenti', sete: 'mort' + o + ' di sete', ibrido: 'mai nat' + o + ': genitori troppo diversi', caduto: 'cadut' + o + ' con il suo albero', disperso: 'non è tornat' + o + ' dal viaggio' } as Record<string, string>)[k.fate] ?? 'non c’è più';
     b.classList.toggle('vivo', k.died < 0);
     const kids = k.kids.length;
     b.append(c, el('b', '', `${k.name} ${k.female ? '♀' : '♂'}`), el('span', '', fate), el('span', '', kids ? `${kids} ${kids === 1 ? 'figlio' : 'figli'}` : 'nessun figlio'));

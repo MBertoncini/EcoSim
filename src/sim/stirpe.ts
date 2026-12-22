@@ -1,15 +1,20 @@
+import { Forme, type Zone } from './forme.ts';
+import { onLand } from './geni.ts';
 import type { Kind } from './species.ts';
 import { YEAR, hueDist, type Animal, type Genes, type Hunter, type World } from './world.ts';
 
 /** Gli stadi di vita di una specie condividono gli stessi geni: si contano insieme. */
-const ADULT: Partial<Record<Kind, Kind>> = { bruco: 'farfalla', crisalide: 'farfalla', larva: 'coccinella', pupa: 'coccinella', girino: 'rana' };
+const ADULT: Partial<Record<Kind, Kind>> = { bruco: 'farfalla', crisalide: 'farfalla', larva: 'coccinella', pupa: 'coccinella', girino: 'rana', ninfa: 'libellula', larvetta: 'effimera' };
 export const speciesOf = (k: Kind): Kind => ADULT[k] ?? k;
 /** Nelle colonie si riproduce solo la regina: niente alberi genealogici per le operaie. */
 const COLONY = new Set<Kind>(['ape', 'fuco', 'regina', 'formica', 'vespa', 'uovo']);
 
-export const TRAITS = ['size', 'speed', 'sense'] as const;
+export const TRAITS = ['size', 'speed', 'sense', 'cold', 'dry'] as const;
 export type Trait = (typeof TRAITS)[number];
 export const HUES = 24;
+
+/** I tratti che contano per una specie: chi vive in acqua non conosce né gelo né sete. */
+export const traitsOf = (k: Kind): readonly Trait[] => (onLand(k) ? TRAITS : TRAITS.slice(0, 3));
 
 /** Media, decimo e novantesimo percentile. */
 export type Spread = [number, number, number];
@@ -20,6 +25,8 @@ export interface Sample {
   size: Spread;
   speed: Spread;
   sense: Spread;
+  cold: Spread;
+  dry: Spread;
   /** Quante farfalle per ciascuna di 24 tonalità. */
   hues: number[] | null;
   /** Nello stesso momento, le tonalità dei fiori aperti. */
@@ -53,6 +60,9 @@ export class Stirpe {
   series = new Map<Kind, Sample[]>();
   /** Piccoli nati troppo deboli perché figli di parenti. */
   frail = 0;
+  /** Non nati perché figli di genitori troppo diversi. */
+  hybrids = 0;
+  readonly forme = new Forme();
   /** Quanto stonano con i fiori le farfalle prese dalle cince, e quelle in vita negli stessi momenti. */
   mismatch = { eaten: 0, alive: 0, sq: 0, n: 0 };
   /** Quando il prato si è svegliato. */
@@ -71,6 +81,12 @@ export class Stirpe {
       if (!COLONY.has(list[i].kind)) this.enroll(list[i], w.time);
     }
     if (w.tick % this.every === 1) this.sample(w);
+    if (w.tick % 200 === 101) for (const [kind, g] of this.groups(w)) {
+      if (COLONY.has(kind)) continue;
+      const homes: Record<Zone, Animal[]> = { piano: [], monti: [], arido: [] };
+      for (const a of g) homes[w.zone(a.x, a.y)].push(a);
+      this.forme.check(kind, homes, w.time, (text) => w.note(text, 'nascita'));
+    }
     if (w.tick % 4800 === 0) for (const [id, k] of this.kin) if (k.died >= 0 && w.time - k.died > 8 * YEAR) this.kin.delete(id);
   }
 
@@ -173,7 +189,7 @@ export class Stirpe {
     return best;
   }
 
-  private sample(w: World): void {
+  private groups(w: World): Map<Kind, Animal[]> {
     const groups = new Map<Kind, Animal[]>();
     for (const a of w.animals) {
       if (a.dead || a.kind === 'uovo' || a.kind === 'fuco' || a.kind === 'regina' || a.kind === 'vespa') continue;
@@ -182,7 +198,11 @@ export class Stirpe {
       if (g) g.push(a);
       else groups.set(k, [a]);
     }
-    for (const [kind, g] of groups) {
+    return groups;
+  }
+
+  private sample(w: World): void {
+    for (const [kind, g] of this.groups(w)) {
       const spread = (t: Trait): Spread => {
         const v = g.map((a) => a.genes[t]).sort((p, q) => p - q);
         const at = (q: number): number => v[Math.round(q * (v.length - 1))];
@@ -197,7 +217,7 @@ export class Stirpe {
         for (const p of w.plants) if (p.bloom > 0.4) flowers[Math.floor(p.hue * HUES) % HUES]++;
       }
       const list = this.series.get(kind) ?? [];
-      list.push({ time: w.time, n: g.length, gen: g.reduce((m, a) => Math.max(m, a.gen), 0), size: spread('size'), speed: spread('speed'), sense: spread('sense'), hues, flowers });
+      list.push({ time: w.time, n: g.length, gen: g.reduce((m, a) => Math.max(m, a.gen), 0), size: spread('size'), speed: spread('speed'), sense: spread('sense'), cold: spread('cold'), dry: spread('dry'), hues, flowers });
       this.series.set(kind, list);
     }
     // Quando la storia si allunga si dirada, ma l'inizio resta sempre.

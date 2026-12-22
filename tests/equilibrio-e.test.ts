@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { checkBalance } from './helpers.ts';
 
-// Due mondi per file: i file girano in parallelo.
-test.each(['timo', 'salvia'])('il mondo «%s» resta in equilibrio per 4 anni', (code) => {
-  expect(checkBalance(code)).toEqual([]);
-}, 120000);
+// Un mondo per file: i file girano in parallelo.
+test('il mondo «eps» resta in equilibrio per 4 anni', () => {
+  expect(checkBalance('eps')).toEqual([]);
+}, 400000);

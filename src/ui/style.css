@@ -59,11 +59,11 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 .carta canvas { width: 204px; height: 136px; display: block; cursor: crosshair; touch-action: none; }
 
 /* Censimento */
-.censimento .schede { display: flex; justify-content: space-between; gap: 6px; padding: 2px 6px 5px; border-bottom: 1px solid var(--line); }
-.censimento .schede button { font: italic 400 16px/1.2 var(--title); color: var(--ink-2); padding: 2px 0; }
+.censimento .schede { display: flex; justify-content: space-between; gap: 4px; padding: 2px 4px 5px; border-bottom: 1px solid var(--line); }
+.censimento .schede button { font: italic 400 14px/1.3 var(--title); color: var(--ink-2); padding: 2px 0; }
 .censimento .schede button:hover { background: none; color: var(--ink); }
 .censimento .schede [aria-pressed='true'] { color: var(--ink); box-shadow: 0 2px 0 var(--red); }
-.censimento { top: 18px; right: 18px; width: 236px; padding: 6px; }
+.censimento { top: 18px; right: 18px; width: 242px; padding: 6px; }
 .censimento .specie { position: relative; }
 .censimento .specie + .specie { border-top: 1px solid var(--line); }
 .censimento .capo { display: grid; grid-template-columns: 34px 1fr auto; column-gap: 8px; align-items: center; width: 100%; padding: 3px 8px 3px 4px; text-align: left; border-radius: 2px; }
@@ -136,6 +136,15 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 .quaderno .lettura p { margin: 0 0 2px; opacity: .8; }
 .quaderno .lettura b { margin-right: 6px; }
 .quaderno .tratti { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.quaderno .coppia { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.quaderno .coppia canvas { display: block; border-radius: 2px; }
+.quaderno .forme { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px; margin-top: 14px; }
+.quaderno .forme > .nota { grid-column: 1 / -1; margin: 0; }
+.quaderno .forma { display: flex; gap: 12px; align-items: center; }
+.quaderno .forma canvas { width: 44px; height: 44px; flex: none; }
+.quaderno .forma div { display: flex; flex-direction: column; line-height: 1.3; }
+.quaderno .forma span { color: var(--ink-2); font-size: 14px; }
+.quaderno .punto { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 7px; }
 .quaderno .nota { margin: 10px 0 0; max-width: 72ch; }
 .quaderno .prova { font: italic 400 18px/1.3 var(--title); }
 .quaderno .lieve { color: var(--ink-2); font-size: 14px; }
@@ -159,10 +168,11 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 .albero .vivo span:first-of-type { color: var(--leaf); }
 .albero .scelta-ora { border-color: var(--red); }
 .albero .scelta-ora canvas { width: 64px; height: 64px; }
-.notte .quaderno .scelta canvas, .notte .albero canvas { background: #efe5cf; border-radius: 50%; }
+.notte .quaderno .scelta canvas, .notte .forma canvas, .notte .albero canvas { background: #efe5cf; border-radius: 50%; }
 @media (max-width: 760px) {
   .quaderno { top: 8px; width: calc(100vw - 16px); max-height: calc(100vh - 100px); padding: 10px 14px 14px; }
   .quaderno .tratti { grid-template-columns: 1fr; gap: 0; }
+  .quaderno .coppia, .quaderno .forme { grid-template-columns: 1fr; gap: 8px; }
   .quaderno .titolo { flex-wrap: wrap; gap: 4px 12px; }
   .albero .persona { min-width: 0; flex: 1 1 0; padding: 4px 2px; font-size: 13px; }
   .albero .rango { gap: 5px; }

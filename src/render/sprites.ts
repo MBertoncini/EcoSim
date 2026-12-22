@@ -1,6 +1,7 @@
 import { Rng } from '../sim/rng.ts';
 import { drawBeasts } from './bestie.ts';
 import { drawWood } from './bosco.ts';
+import { drawHighlands } from './monti.ts';
 
 /**
  * L'atlante delle figure: ogni pianta e insetto è disegnato qui, a inchiostro e acquerello.
@@ -12,9 +13,22 @@ export const ROWS = 16;
 
 export const S = {
   grass: 0, // 0-7
-  stem: 8, // 8-13, una per fiore
-  petals: 16, // 16-21
-  heart: 24, // 24-29
+  stem: 101, // 101-108, una per fiore
+  petals: 16, // 16-23
+  heart: 24, // 24-31
+  bush: 109,
+  cave: 110,
+  sink: 111,
+  rudd: 112,
+  trout: 113,
+  pike: 114,
+  fishTail: 115,
+  nymph: 116,
+  dragonBody: 117,
+  dragonWing: 118,
+  mayfly: 119,
+  larvetta: 120,
+  strider: 121,
   bud: 14,
   seed: 15,
   wing: 32,
@@ -166,7 +180,7 @@ function grass(c: Ctx, r: Rng, v: number): void {
 }
 
 function stem(c: Ctx, r: Rng, sp: number): void {
-  const greens = ['#7f9a5a', '#6f9150', '#8aa07a', '#6a9a52', '#5f9058', '#76905a'];
+  const greens = ['#7f9a5a', '#6f9150', '#8aa07a', '#6a9a52', '#5f9058', '#76905a', '#5a8a50', '#8f9f86'];
   const g = greens[sp];
   c.lineCap = 'round';
   if (sp === 4) {
@@ -220,6 +234,11 @@ function stem(c: Ctx, r: Rng, sp: number): void {
         c.stroke();
       }
     }
+  } else if (sp === 6) {
+    // Una rosetta di foglie lucide, rasoterra.
+    for (let i = 0; i < 9; i++) leaf(c, 128, 250, 92, (i - 4) * 0.36, 26, g);
+  } else if (sp === 7) {
+    for (let i = 0; i < 16; i++) leaf(c, 128 + (i % 4) * 3 - 5, 252 - i * 6, 84 - i * 2, (i % 2 ? 1 : -1) * (0.7 - i * 0.03), 5, g);
   } else if (sp === 5) {
     for (let i = 0; i < 11; i++) leaf(c, 128, 246 - i * 19, 48 - i * 2, (i % 2 ? 1 : -1) * 0.95, 8, g);
   }
@@ -356,6 +375,24 @@ function petals(c: Ctx, r: Rng, sp: number): void {
     fall(118, 116, 108, 32, 1.25, '#f2f2f2');
     fall(138, 116, 108, 32, -1.25, '#f2f2f2');
     fall(128, 118, 120, 40, 0, '#ffffff');
+  } else if (sp === 6) {
+    petalRing(c, 5, 12, 62, 17, r, 0.72, 0.3);
+    c.save();
+    c.translate(128, 128);
+    c.rotate(TAU / 10);
+    c.translate(-128, -128);
+    petalRing(c, 5, 8, 104, 46, r, 1, 0.34);
+    c.restore();
+  } else if (sp === 7) {
+    // Una spiga: verticilli di fiorellini, più fitti in cima.
+    for (let i = 0; i < 9; i++) {
+      const y = 226 - i * 24;
+      for (let k = 0; k < 6; k++) {
+        const s = 170 + ((i * 7 + k * 31) % 80);
+        blob(c, 128 + (k - 2.5) * (12 - i * 0.7), y - (k % 2) * 8, 10, 13, (k - 2.5) * 0.25);
+        wash(c, `rgb(${s},${s},${s})`, 'rgba(40,0,60,.14)', 0.4, 1.3);
+      }
+    }
   } else {
     petalRing(c, 26, 20, 88, 8.5, r, 0.88);
     petalRing(c, 24, 20, 78, 8, r, 1);
@@ -409,6 +446,16 @@ function heart(c: Ctx, r: Rng, sp: number): void {
     dots(34, 20, ['#3e2768', '#6c479c', '#c9a7e4'], 2.8);
   } else if (sp === 3) {
     dots(16, 16, ['rgba(255,240,250,.8)', 'rgba(255,220,240,.6)'], 3);
+  } else if (sp === 6) {
+    blob(c, 128, 128, 17, 17);
+    wash(c, '#24306b', 'rgba(0,0,30,.4)', 0.5, 1.5);
+    dots(12, 13, ['#e9edc4', '#9fb6d8'], 3);
+  } else if (sp === 7) {
+    for (let i = 0; i < 8; i++) {
+      blob(c, 122 + (i % 2) * 14, 214 - i * 24, 3, 4);
+      c.fillStyle = 'rgba(245,235,255,.7)';
+      c.fill();
+    }
   } else {
     blob(c, 128, 138, 7, 22);
     wash(c, '#c66f10', 'rgba(90,30,0,.4)', 0.6, 1.5);
@@ -924,6 +971,274 @@ function stages(at: (i: number, fn: (c: Ctx, r: Rng) => void) => void): void {
       c.stroke();
     }
   });
+  // Pesci visti dall'alto, muso in su: il corpo e la coda sono separati, così la coda può battere.
+  const fishBody = (c: Ctx, wide: number, nose: number, back: [string, string, string], fin: string, at0: number): Path2D => {
+    for (const s of [1, -1]) {
+      c.beginPath();
+      c.moveTo(128 + s * wide * 0.8, at0);
+      c.quadraticCurveTo(128 + s * (wide + 44), at0 + 6, 128 + s * (wide + 34), at0 + 40);
+      c.quadraticCurveTo(128 + s * (wide + 8), at0 + 34, 128 + s * wide * 0.8, at0 + 18);
+      c.closePath();
+      wash(c, fin, 'rgba(60,20,10,.25)', 0.5, 2);
+    }
+    const p = new Path2D();
+    p.moveTo(128, 12);
+    p.bezierCurveTo(128 + nose, 14, 128 + wide, 60, 128 + wide, 108);
+    p.bezierCurveTo(128 + wide, 168, 140, 206, 135, 246);
+    p.lineTo(121, 246);
+    p.bezierCurveTo(116, 206, 128 - wide, 168, 128 - wide, 108);
+    p.bezierCurveTo(128 - wide, 60, 128 - nose, 14, 128, 12);
+    p.closePath();
+    const g = c.createLinearGradient(128 - wide, 0, 128 + wide, 0);
+    g.addColorStop(0, back[0]);
+    g.addColorStop(0.28, back[1]);
+    g.addColorStop(0.5, back[2]);
+    g.addColorStop(0.72, back[1]);
+    g.addColorStop(1, back[0]);
+    c.fillStyle = g;
+    c.fill(p);
+    c.strokeStyle = `${INK}.75)`;
+    c.lineWidth = 3.5;
+    c.stroke(p);
+    return p;
+  };
+  const fishEyes = (c: Ctx, dx: number, y: number, col: string): void => {
+    for (const s of [1, -1]) {
+      blob(c, 128 + s * dx, y, 7, 9);
+      c.fillStyle = col;
+      c.fill();
+      blob(c, 128 + s * (dx + 1), y, 4, 5);
+      c.fillStyle = '#14110e';
+      c.fill();
+    }
+  };
+  at(S.rudd, (c) => {
+    const p = fishBody(c, 38, 26, ['#e2c877', '#a8994f', '#5f6a3a'], '#d4532f', 78);
+    c.save();
+    c.clip(p);
+    // Scaglie
+    c.strokeStyle = 'rgba(50,45,20,.35)';
+    c.lineWidth = 2;
+    for (let j = 0; j < 13; j++) for (let i = -4; i <= 4; i++) {
+      c.beginPath();
+      c.arc(128 + i * 11 + (j % 2 ? 5.5 : 0), 74 + j * 12, 7, 0.2, Math.PI - 0.2);
+      c.stroke();
+    }
+    c.restore();
+    c.beginPath();
+    c.moveTo(128, 112);
+    c.quadraticCurveTo(136, 136, 128, 160);
+    c.quadraticCurveTo(121, 136, 128, 112);
+    wash(c, '#c65a36', 'rgba(60,20,10,.3)', 0.6, 2);
+    fishEyes(c, 24, 48, '#e2832c');
+  });
+  at(S.trout, (c, r) => {
+    const p = fishBody(c, 32, 22, ['#d8bd7c', '#9c8a4d', '#4e5531'], '#c69a55', 74);
+    c.save();
+    c.clip(p);
+    for (let i = 0; i < 44; i++) {
+      const x = 128 + r.range(-31, 31);
+      const y = r.range(44, 220);
+      const red = Math.abs(x - 128) > 17 && r.chance(0.6);
+      if (red) {
+        blob(c, x, y, 7, 7);
+        c.fillStyle = 'rgba(240,222,180,.8)';
+        c.fill();
+      }
+      blob(c, x, y, red ? 4 : 3.6, red ? 4 : 3.6);
+      c.fillStyle = red ? '#c33a22' : '#221d16';
+      c.fill();
+    }
+    c.restore();
+    fishEyes(c, 20, 44, '#d9b25a');
+  });
+  at(S.pike, (c, r) => {
+    const p = fishBody(c, 22, 12, ['#cfc886', '#7f8a48', '#3f5230'], '#b98a4a', 86);
+    c.save();
+    c.clip(p);
+    for (let j = 0; j < 17; j++) for (const s of [1, -1]) {
+      blob(c, 128 + s * r.range(8, 19), 78 + j * 10, r.range(3, 5), r.range(2, 3.4), s * 0.5);
+      c.fillStyle = 'rgba(226,220,150,.8)';
+      c.fill();
+    }
+    c.restore();
+    // Muso piatto, a becco d'anatra
+    c.strokeStyle = `${INK}.45)`;
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(121, 22);
+    c.quadraticCurveTo(128, 50, 135, 22);
+    c.stroke();
+    fishEyes(c, 11, 62, '#e0c04a');
+  });
+  at(S.fishTail, (c) => {
+    c.beginPath();
+    c.moveTo(119, 8);
+    c.bezierCurveTo(122, 70, 104, 130, 62, 226);
+    c.quadraticCurveTo(112, 206, 128, 170);
+    c.quadraticCurveTo(144, 206, 194, 226);
+    c.bezierCurveTo(152, 130, 134, 70, 137, 8);
+    c.closePath();
+    wash(c, '#efe9dc', 'rgba(40,30,10,.3)', 0.7, 4);
+    c.strokeStyle = 'rgba(60,40,20,.35)';
+    c.lineWidth = 2.4;
+    for (const x of [80, 98, 158, 176]) {
+      c.beginPath();
+      c.moveTo(128 + (x - 128) * 0.15, 70);
+      c.lineTo(x, 200);
+      c.stroke();
+    }
+  });
+  at(S.nymph, (c) => {
+    legs(c, [[16, 100, 62, 76, 84, 50], [18, 118, 70, 124, 92, 152], [16, 136, 60, 164, 70, 204]], 6, '#4b3d24');
+    antennae(c, 50, 14, 22, 30, 16, 4, '#4b3d24');
+    for (const [dx, a] of [[0, 0], [22, 0.3], [-22, -0.3]] as const) {
+      blob(c, 128 + dx * 0.7, 226, 6, 24, -a);
+      wash(c, '#8d7b48', 'rgba(0,0,0,.25)', 0.7, 2.4);
+    }
+    blob(c, 128, 164, 17, 50);
+    wash(c, '#8a7743', 'rgba(40,25,0,.4)', 0.85, 3.4);
+    for (let i = 0; i < 6; i++) {
+      c.beginPath();
+      c.moveTo(113, 130 + i * 13);
+      c.quadraticCurveTo(128, 136 + i * 13, 143, 130 + i * 13);
+      c.strokeStyle = 'rgba(50,35,12,.6)';
+      c.lineWidth = 3;
+      c.stroke();
+    }
+    for (const s of [1, -1]) {
+      blob(c, 128 + s * 11, 132, 7, 26, -s * 0.12);
+      wash(c, '#5f5230', 'rgba(0,0,0,.3)', 0.7, 2);
+    }
+    blob(c, 128, 100, 19, 21);
+    wash(c, '#7c6a3b', 'rgba(40,25,0,.4)', 0.85, 3);
+    blob(c, 128, 66, 23, 16);
+    wash(c, '#80703f', 'rgba(40,25,0,.4)', 0.85, 3);
+    fishEyes(c, 18, 62, '#2f2a1a');
+  });
+  // Corpo e ali della libellula restano chiari: il colore lo dà il sesso.
+  at(S.dragonBody, (c) => {
+    legs(c, [[10, 78, 28, 62, 36, 44], [10, 90, 34, 96, 44, 116]], 4, '#22201f');
+    blob(c, 128, 172, 7.5, 74);
+    wash(c, '#dfe8ea', 'rgba(0,10,30,.45)', 0.85, 3);
+    for (let i = 0; i < 9; i++) {
+      c.beginPath();
+      c.moveTo(121, 116 + i * 14);
+      c.lineTo(135, 116 + i * 14);
+      c.strokeStyle = 'rgba(10,15,25,.6)';
+      c.lineWidth = 2.6;
+      c.stroke();
+    }
+    blob(c, 128, 84, 15, 25);
+    wash(c, '#e6eef0', 'rgba(0,10,30,.5)', 0.9, 3.2);
+    blob(c, 128, 52, 14, 9);
+    wash(c, '#cfd8da', 'rgba(0,0,0,.4)', 0.85, 2.6);
+    fishEyes(c, 17, 50, '#3a2320');
+  });
+  at(S.dragonWing, (c) => {
+    for (const [rot, len] of [[-0.2, 226], [0.2, 206]] as const) {
+      c.save();
+      c.translate(8, 128);
+      c.rotate(rot);
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.bezierCurveTo(60, -20, 150, -40, len, -14);
+      c.bezierCurveTo(len + 12, 6, len - 40, 30, 120, 26);
+      c.bezierCurveTo(70, 22, 30, 8, 0, 0);
+      c.closePath();
+      c.fillStyle = 'rgba(236,240,246,.86)';
+      c.fill();
+      c.strokeStyle = 'rgba(20,20,40,.75)';
+      c.lineWidth = 2.6;
+      c.stroke();
+      c.clip();
+      c.lineWidth = 1.3;
+      c.strokeStyle = 'rgba(20,20,40,.42)';
+      for (let i = 0; i < 6; i++) {
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.quadraticCurveTo(110, -36 + i * 13, len, -26 + i * 10);
+        c.stroke();
+      }
+      for (let i = 2; i < 17; i++) {
+        c.beginPath();
+        c.moveTo(i * 13, -36);
+        c.lineTo(i * 13 + 5, 32);
+        c.stroke();
+      }
+      c.restore();
+    }
+  });
+  at(S.mayfly, (c) => {
+    c.strokeStyle = 'rgba(70,55,35,.9)';
+    c.lineWidth = 2.6;
+    for (const x of [-34, 0, 34]) {
+      c.beginPath();
+      c.moveTo(128, 168);
+      c.quadraticCurveTo(128 + x * 0.4, 210, 128 + x, 252);
+      c.stroke();
+    }
+    legs(c, [[8, 88, 18, 60, 22, 30]], 3.4, '#4a3a26');
+    blob(c, 128, 136, 8.5, 42);
+    wash(c, '#e8d9a4', 'rgba(80,50,10,.4)', 0.8, 2.6);
+    for (let i = 0; i < 6; i++) {
+      blob(c, 128, 112 + i * 11, 6, 2);
+      c.fillStyle = 'rgba(80,45,20,.55)';
+      c.fill();
+    }
+    blob(c, 128, 86, 11, 17);
+    wash(c, '#a08a55', 'rgba(60,35,5,.4)', 0.85, 2.6);
+    blob(c, 128, 64, 10, 8);
+    wash(c, '#5a4630', 'rgba(0,0,0,.4)', 0.85, 2);
+  });
+  at(S.larvetta, (c) => {
+    c.strokeStyle = 'rgba(80,60,30,.9)';
+    c.lineWidth = 4;
+    for (const x of [-30, 0, 30]) {
+      c.beginPath();
+      c.moveTo(128, 186);
+      c.quadraticCurveTo(128 + x * 0.5, 214, 128 + x, 246);
+      c.stroke();
+    }
+    legs(c, [[14, 88, 48, 66, 58, 42], [14, 100, 52, 104, 64, 126]], 5, '#6d5630');
+    // Branchie piumate lungo i fianchi
+    for (let i = 0; i < 6; i++) for (const s of [1, -1]) {
+      blob(c, 128 + s * 26, 122 + i * 11, 15, 4.5, -s * 0.5);
+      c.fillStyle = 'rgba(196,160,130,.85)';
+      c.fill();
+    }
+    blob(c, 128, 142, 14, 52);
+    wash(c, '#c9b076', 'rgba(80,50,10,.4)', 0.8, 3);
+    blob(c, 128, 88, 18, 20);
+    wash(c, '#a98f54', 'rgba(80,50,10,.4)', 0.8, 3);
+    blob(c, 128, 60, 15, 12);
+    wash(c, '#9a8049', 'rgba(80,50,10,.4)', 0.8, 2.6);
+    fishEyes(c, 11, 56, '#2a2016');
+  });
+  at(S.strider, (c) => {
+    c.strokeStyle = '#2b241d';
+    c.lineWidth = 5;
+    for (const s of [1, -1]) {
+      for (const [y, kx, ky, fx, fy] of [[112, 60, 84, 112, 30], [122, 58, 170, 108, 232]] as const) {
+        c.beginPath();
+        c.moveTo(128 + s * 8, y);
+        c.quadraticCurveTo(128 + s * kx, ky, 128 + s * fx, fy);
+        c.stroke();
+        // La fossetta sull'acqua sotto ogni zampa
+        blob(c, 128 + s * (fx - 2), fy, 13, 8);
+        c.fillStyle = 'rgba(235,245,245,.4)';
+        c.fill();
+      }
+      c.beginPath();
+      c.moveTo(128 + s * 7, 92);
+      c.quadraticCurveTo(128 + s * 24, 74, 128 + s * 18, 50);
+      c.stroke();
+    }
+    blob(c, 128, 132, 11, 54);
+    wash(c, '#5e4c38', 'rgba(0,0,0,.45)', 0.9, 3);
+    blob(c, 128, 72, 9, 10);
+    wash(c, '#4a3a2a', 'rgba(0,0,0,.4)', 0.9, 2.4);
+  });
   at(S.tadpole, (c) => {
     blob(c, 128, 128, 66, 84);
     const g = c.createRadialGradient(108, 96, 6, 128, 128, 92);
@@ -1387,11 +1702,101 @@ export function drawAtlas(): HTMLCanvasElement {
     c.restore();
   };
   for (let v = 0; v < 8; v++) at(S.grass + v, (k, r) => grass(k, r, v));
-  for (let sp = 0; sp < 6; sp++) {
+  for (let sp = 0; sp < 8; sp++) {
     at(S.stem + sp, (k, r) => stem(k, r, sp));
     at(S.petals + sp, (k, r) => petals(k, r, sp));
     at(S.heart + sp, (k, r) => heart(k, r, sp));
   }
+  // Imbocco di grotta: uno sperone di calcare a strati, storto, con una bocca bassa e scura.
+  at(S.cave, (k, r) => {
+    const top: [number, number][] = [[4, 250], [10, 196], [30, 186], [38, 132], [66, 120], [78, 66], [112, 44], [136, 58], [158, 34], [186, 74], [204, 80], [212, 138], [236, 156], [240, 206], [252, 250]];
+    const rock = (): void => {
+      k.beginPath();
+      for (const [x, y] of top) k.lineTo(x, y);
+      k.closePath();
+    };
+    rock();
+    const g = k.createLinearGradient(30, 40, 236, 230);
+    g.addColorStop(0, '#e9e4d6');
+    g.addColorStop(0.5, '#aaa498');
+    g.addColorStop(1, '#6b6763');
+    wash(k, g, 'rgba(30,30,40,.25)', 0.8, 2.6);
+    k.save();
+    rock();
+    k.clip();
+    // Strati inclinati e fratture.
+    for (let i = 0; i < 12; i++) {
+      const y = 40 + i * 21;
+      k.beginPath();
+      k.moveTo(-4, y + 22);
+      for (let x = 20; x <= 260; x += 24) k.lineTo(x, y + 22 - x * 0.12 + r.gauss() * 3.4);
+      k.strokeStyle = `${INK}${r.range(0.2, 0.42)})`;
+      k.lineWidth = r.range(1.2, 2.6);
+      k.stroke();
+    }
+    for (let i = 0; i < 46; i++) {
+      const x = r.range(130, 250);
+      const y = r.range(70, 246);
+      k.beginPath();
+      k.moveTo(x, y);
+      k.lineTo(x + 13, y + 26);
+      k.strokeStyle = `${INK}.2)`;
+      k.lineWidth = 1.5;
+      k.stroke();
+    }
+    // Muschio sui ripiani.
+    for (let i = 0; i < 60; i++) {
+      const [x, y] = top[r.int(1, top.length - 2)];
+      blob(k, x + r.gauss() * 13, y + r.range(0, 13), r.range(3, 8), r.range(2, 5));
+      k.fillStyle = r.pick(['rgba(104,128,62,.6)', 'rgba(130,146,78,.55)', 'rgba(82,106,56,.55)']);
+      k.fill();
+    }
+    k.restore();
+    k.beginPath();
+    k.moveTo(62, 254);
+    for (const [x, y] of [[66, 214], [84, 182], [100, 172], [116, 150], [140, 156], [160, 172], [172, 200], [184, 214], [190, 254]]) k.lineTo(x, y);
+    k.closePath();
+    const d = k.createLinearGradient(0, 150, 0, 254);
+    d.addColorStop(0, '#0d0a0d');
+    d.addColorStop(0.65, '#231d20');
+    d.addColorStop(1, '#4b423c');
+    wash(k, d, 'rgba(0,0,0,.45)', 0.85, 3);
+  });
+  // Inghiottitoio: una bocca nel calcare vista dall'alto, dove l'acqua gira e scende.
+  at(S.sink, (k, r) => {
+    blob(k, 128, 178, 92, 54);
+    wash(k, '#5b6d70', 'rgba(0,0,0,.35)', 0.7, 2.4);
+    blob(k, 128, 184, 62, 34);
+    wash(k, '#141114', 'rgba(0,0,0,.5)', 0.8, 2);
+    for (let i = 0; i < 16; i++) {
+      const a = r.range(0, TAU);
+      k.beginPath();
+      k.ellipse(128, 181, 66 + (i % 5) * 6, 37 + (i % 5) * 4, 0, a, a + r.range(0.4, 1.1));
+      k.strokeStyle = 'rgba(232,242,242,.65)';
+      k.lineWidth = 2;
+      k.stroke();
+    }
+    for (let i = 0; i < 34; i++) {
+      const a = r.range(0, TAU);
+      const far = r.range(0.88, 1.12);
+      blob(k, 128 + Math.cos(a) * 102 * far, 178 + Math.sin(a) * 60 * far, r.range(8, 21), r.range(6, 14), r.range(-0.5, 0.5));
+      wash(k, r.pick(['#d9d3c5', '#b5afa2', '#9a958b']), 'rgba(30,30,40,.2)', 0.65, 1.6);
+    }
+  });
+  // Cuscino spinoso della terra arida.
+  at(S.bush, (k, r) => {
+    for (let i = 0; i < 90; i++) {
+      const a = -Math.PI / 2 + r.gauss() * 0.62;
+      const l = r.range(70, 170) * (1 - Math.abs(a + Math.PI / 2) * 0.22);
+      k.beginPath();
+      k.moveTo(128 + r.gauss() * 16, 250);
+      k.quadraticCurveTo(128 + Math.cos(a) * l * 0.5, 250 + Math.sin(a) * l * 0.7, 128 + Math.cos(a) * l * 1.1, 250 + Math.sin(a) * l);
+      k.strokeStyle = r.pick(['#6d5a3c', '#8d7a4e', '#a39a63', '#7f8a56']);
+      k.lineWidth = r.range(1.6, 3.4);
+      k.stroke();
+      leaf(k, 128 + Math.cos(a) * l * 1.1, 250 + Math.sin(a) * l, 17, r.range(-1.4, 1.4), 7, r.pick(['#a5ab72', '#8e9a62', '#c0b67c']));
+    }
+  });
   at(S.bud, (k) => {
     leaf(k, 128, 200, 128, 0, 46, '#f0f0f0');
     leaf(k, 120, 206, 92, -0.24, 28, '#7f9a5a');
@@ -1413,6 +1818,7 @@ export function drawAtlas(): HTMLCanvasElement {
   light(at);
   drawWood(at);
   drawBeasts(at);
+  drawHighlands(at);
   return canvas;
 }
 

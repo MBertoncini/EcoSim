@@ -12,7 +12,7 @@ import { SAVE, restore, snapshot } from './sim/memoria.ts';
 import { Archivio, Turno, fromFile, toFile, type Meta } from './ui/archivio.ts';
 import { season } from './ui/raccolta.ts';
 import { Ambience } from './ui/audio.ts';
-import { KILLERS } from './ui/parole.ts';
+import { KILLERS, place } from './ui/parole.ts';
 import { Hud, stageOf, type Tool } from './ui/hud.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#prato')!;
@@ -45,6 +45,7 @@ function farewell(a: Animal): string {
   if (a.state === 'predato') return a.kind === 'uovo' ? `${who} sono state mangiate ${KILLERS[a.killer!] ?? ''}` : `${who} è stat${o} catturat${o} ${KILLERS[a.killer!] ?? ''}`;
   const why: Record<string, string> = {
     vecchiaia: 'ha vissuto fino in fondo',
+    sete: 'è morto di sete',
     fame: 'non ha trovato cibo',
     gelo: 'il freddo è stato troppo',
     freddo: 'il freddo è stato troppo',
@@ -53,6 +54,7 @@ function farewell(a: Animal): string {
     rivale: 'nell’alveare c’è già una regina',
     debole: 'i genitori erano parenti stretti, ed era troppo debole',
     caduto: 'il suo albero è caduto',
+    secca: 'l’acqua si è ritirata troppo in fretta',
   };
   return `${who} non c’è più: ${why[a.state] ?? 'addio'}`;
 }
@@ -154,7 +156,7 @@ async function start(): Promise<void> {
       // Non si riesce a leggere, ma non lo si sovrascrive: potrebbe tornare utile.
       console.error(err);
       w = undefined;
-      why = past ? 'Salvato quando il prato era più piccolo: qui riparte da capo e non si salva. In «Prati» puoi ricominciarlo' : 'Il salvataggio non si legge: questo prato è ripartito da capo e non si salva';
+      why = past ? 'Salvato con una versione precedente del territorio: qui riparte da capo e non si salva. In «Prati» puoi ricominciarlo' : 'Il salvataggio non si legge: questo prato è ripartito da capo e non si salva';
     }
     if (mine !== opening) return;
     blocked = why;
@@ -338,9 +340,12 @@ async function start(): Promise<void> {
       const wide = t.state === 'tronco' ? 14 * t.s : 1.5 + 2.5 * t.s;
       if (Math.abs(tx - sx) < Math.max(10, wide * cam.zoom) && sy < ty + 8 && sy > ty - Math.max(20, (t.state === 'tronco' ? 6 : 40 * t.s) * cam.zoom) && (!tree || t.y > tree.y)) tree = t;
     }
-    if (!tree) return;
-    const name = ['Quercia', 'Betulla', 'Abete'][tree.sp];
-    const o = tree.sp === 2 ? 'o' : 'a';
+    if (!tree) {
+      if (world.inside(x, y, 6)) hud.toast(place(world, x, y));
+      return;
+    }
+    const name = ['Quercia', 'Betulla', 'Abete', 'Ginepro'][tree.sp];
+    const o = tree.sp >= 2 ? 'o' : 'a';
     const years = Math.floor(tree.age / YEAR);
     const homes = [...new Set(world.fauna.dens.filter((d) => d.tree === tree!.id).map((d) => ANIMALS[d.kind].name.toLowerCase()))];
     const age = years < 1 ? 'nat' + o + ' da meno di un anno' : `${years} ${years === 1 ? 'anno' : 'anni'}`;
