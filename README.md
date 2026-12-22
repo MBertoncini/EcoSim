@@ -13,6 +13,8 @@ npm run dev
 
 Poi apri http://localhost:5183. `npm run build` crea in `dist/` un sito statico pubblicabile ovunque.
 
+Il sito è su https://mbertoncini.github.io/EcoSim/. `npm run pubblica` lo aggiorna dal commit corrente, tramite il ramo `gh-pages`.
+
 ## Comandi
 
 | Azione | Come |

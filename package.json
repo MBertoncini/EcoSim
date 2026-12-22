@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "pubblica": "npm run build && node scripts/pubblica.mjs",
     "bilancio": "node --experimental-strip-types --no-warnings scripts/bilancio.ts"
   },
   "devDependencies": {
