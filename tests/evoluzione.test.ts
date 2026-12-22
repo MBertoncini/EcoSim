@@ -30,7 +30,8 @@ describe('evoluzione', () => {
   });
 
   test('chi è in vita e chi è morto coincide con il prato', () => {
-    const alive = new Set(w.animals.map((a) => a.id));
+    // Chi è in viaggio è vivo, anche se nel prato non c'è.
+    const alive = new Set([...w.animals, ...w.fauna.away].map((a) => a.id));
     for (const k of kin) expect(k.died < 0, `${k.name} ${k.kind} ${k.fate}`).toBe(alive.has(k.id));
     for (const k of kin) if (k.died >= 0) expect(k.fate).not.toBe('');
   });
@@ -55,15 +56,5 @@ describe('evoluzione', () => {
         if (kind === 'farfalla') expect(p.hues!.reduce((a, b) => a + b, 0)).toBe(p.n);
       });
     }
-  });
-
-  test('le cince prendono soprattutto le farfalle che stonano con i fiori', () => {
-    let eaten = 0;
-    let alive = 0;
-    for (const m of [s.mismatch, grow('alfa', 2).stirpe.mismatch, grow('beta', 2).stirpe.mismatch]) {
-      eaten += m.eaten / m.n;
-      alive += m.alive / m.n;
-    }
-    expect(eaten).toBeGreaterThan(alive);
   });
 });

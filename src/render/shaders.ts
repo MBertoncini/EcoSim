@@ -25,7 +25,7 @@ export const GROUND_FS = `#version 300 es
 precision highp float;
 in vec2 vWorld; out vec4 o;
 uniform sampler2D uField; uniform vec2 uSize; uniform vec4 uSeason; uniform float uSnow; uniform float uRain;
-uniform vec3 uSky; uniform float uNight; uniform float uZoom;
+uniform vec3 uSky; uniform float uNight; uniform float uLevel;
 ${COMMON}${LIGHT}
 void main(){
   vec2 w=vWorld;
@@ -34,7 +34,7 @@ void main(){
   vec4 f=texture(uField,w/uSize);
   float n=fbm(w*.09), n2=fbm(w*.26+40.);
   float wet=f.r, soil=f.g;
-  float d=f.b*2.+(n2-.5)*.10;
+  float bed=f.b*2.+(n2-.5)*.10, d=bed/uLevel;
   // Prato: velature sovrapposte, dall'ocra secco al verde umido
   vec3 dry=vec3(.80,.70,.44), mid=vec3(.56,.64,.33), lush=vec3(.33,.49,.27);
   float g=clamp(wet*.95+soil*.35+(n-.5)*.7-.12,0.,1.);
@@ -62,6 +62,10 @@ void main(){
   if(uSnow>.45) water=mix(water,vec3(.80,.87,.90)*(.93+.1*n2),smoothstep(.45,.9,uSnow)*.85);
   float shore=1.-smoothstep(1.-px,1.+px,d);
   vec3 mud=mix(meadow,vec3(.45,.36,.24),smoothstep(1.13,1.,d)*.55*(1.-uSnow));
+  // Dove l'acqua si è ritirata resta il fango, che asciugando si crepa.
+  float bare=smoothstep(1.03,.96,bed)*(1.-uSnow);
+  float crack=smoothstep(.10,.02,abs(noise(w*1.5)-.5))*.35;
+  mud=mix(mud,vec3(.60,.50,.36)*(.88+.18*n2-crack)*mix(1.,.72,smoothstep(1.14,1.,d)),bare);
   vec3 col=mix(mud,water,shore);
   col=mix(col,vec3(.16,.13,.1),(1.-smoothstep(px,px*2.,abs(d-1.)))*.5);
   // Oltre il margine il prato si scioglie nella carta

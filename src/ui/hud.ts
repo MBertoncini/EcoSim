@@ -31,7 +31,11 @@ export interface View {
   y1: number;
 }
 
-const DOTS: Record<Beast, string> = { cinciallegra: '#e2c52c', topo: '#8a5a35', lepre: '#5b3a1e', riccio: '#231a15', volpe: '#d2491c', allocco: '#7a4fa0' };
+const DOTS: Record<Beast, string> = {
+  cinciallegra: '#e2c52c', topo: '#8a5a35', lepre: '#5b3a1e', riccio: '#231a15', volpe: '#d2491c', allocco: '#7a4fa0',
+  capriolo: '#b9743c', lupo: '#5d6672', orso: '#3d2415', corvo: '#15151b', picchio: '#c93226', rondine: '#6f8fb8', cicogna: '#fbf8ef', lucertola: '#7f9a2e', biscia: '#3f5a3a',
+};
+const DOT_SIZE: Partial<Record<Beast, number>> = { volpe: 5, lupo: 5.6, orso: 7, capriolo: 4.6, topo: 2.6, lucertola: 2.2, rondine: 2.6, cicogna: 5 };
 
 const HINTS: Record<Tool, string> = {
   osserva: '',
@@ -53,16 +57,29 @@ const CENSUS: [string, Row[]][] = [
     { key: 'coccinella', label: 'Coccinelle', stages: ['uova_coccinella', 'larva', 'pupa'] },
     { key: 'formica', label: 'Formiche', stages: ['covata_formica'] },
     { key: 'ragno', label: 'Ragni', stages: ['uova_ragno'] },
+    { key: 'rana', label: 'Rane', stages: ['uova_rana', 'girino'] },
     { key: 'vespa', label: 'Calabroni' },
   ]],
-  ['Vertebrati', [
-    { key: 'rana', label: 'Rane', stages: ['uova_rana', 'girino'] },
-    { key: 'cinciallegra', label: 'Cinciallegre', stages: ['uova_cinciallegra', 'piccoli_cinciallegra'] },
+  ['Mammiferi', [
     { key: 'topo', label: 'Topi selvatici', stages: ['piccoli_topo'] },
     { key: 'lepre', label: 'Lepri', stages: ['piccoli_lepre'] },
     { key: 'riccio', label: 'Ricci', stages: ['piccoli_riccio'] },
     { key: 'volpe', label: 'Volpi', stages: ['piccoli_volpe'] },
+    { key: 'capriolo', label: 'Caprioli', stages: ['piccoli_capriolo'] },
+    { key: 'lupo', label: 'Lupi', stages: ['piccoli_lupo'] },
+    { key: 'orso', label: 'Orsi', stages: ['piccoli_orso'] },
+  ]],
+  ['Uccelli', [
+    { key: 'cinciallegra', label: 'Cinciallegre', stages: ['uova_cinciallegra', 'piccoli_cinciallegra'] },
+    { key: 'picchio', label: 'Picchi rossi', stages: ['uova_picchio', 'piccoli_picchio'] },
+    { key: 'rondine', label: 'Rondini', stages: ['uova_rondine', 'piccoli_rondine'] },
+    { key: 'cicogna', label: 'Cicogne', stages: ['uova_cicogna', 'piccoli_cicogna'] },
+    { key: 'corvo', label: 'Corvi', stages: ['uova_corvo', 'piccoli_corvo'] },
     { key: 'allocco', label: 'Allocchi', stages: ['uova_allocco', 'piccoli_allocco'] },
+  ]],
+  ['Rettili', [
+    { key: 'lucertola', label: 'Lucertole', stages: ['uova_lucertola'] },
+    { key: 'biscia', label: 'Bisce', stages: ['uova_biscia'] },
   ]],
 ];
 
@@ -103,6 +120,30 @@ const LABELS: Record<keyof Counts, string> = {
   allocco: 'allocchi',
   uova_allocco: 'uova di allocco',
   piccoli_allocco: 'pulcini di allocco',
+  capriolo: 'caprioli',
+  piccoli_capriolo: 'caprioli appena nati, nel folto',
+  lupo: 'lupi',
+  piccoli_lupo: 'lupacchiotti',
+  orso: 'orsi',
+  piccoli_orso: 'orsacchiotti',
+  corvo: 'corvi',
+  uova_corvo: 'uova di corvo',
+  piccoli_corvo: 'pulcini di corvo',
+  picchio: 'picchi rossi',
+  uova_picchio: 'uova di picchio',
+  piccoli_picchio: 'pulcini di picchio',
+  rondine: 'rondini',
+  uova_rondine: 'uova di rondine',
+  piccoli_rondine: 'rondinini',
+  cicogna: 'cicogne',
+  uova_cicogna: 'uova di cicogna',
+  piccoli_cicogna: 'cicognini',
+  lucertola: 'lucertole',
+  uova_lucertola: 'uova di lucertola',
+  biscia: 'bisce',
+  uova_biscia: 'uova di biscia',
+  piccoli_lucertola: 'lucertole',
+  piccoli_biscia: 'bisce',
 };
 
 /** Le metamorfosi, dall'uovo all'adulto. */
@@ -117,7 +158,25 @@ const CYCLES: Partial<Record<Kind, (keyof Counts)[]>> = {
   lepre: ['piccoli_lepre', 'lepre'],
   riccio: ['piccoli_riccio', 'riccio'],
   volpe: ['piccoli_volpe', 'volpe'],
+  capriolo: ['piccoli_capriolo', 'capriolo'],
+  lupo: ['piccoli_lupo', 'lupo'],
+  orso: ['piccoli_orso', 'orso'],
+  corvo: ['uova_corvo', 'piccoli_corvo', 'corvo'],
+  picchio: ['uova_picchio', 'piccoli_picchio', 'picchio'],
+  rondine: ['uova_rondine', 'piccoli_rondine', 'rondine'],
+  cicogna: ['uova_cicogna', 'piccoli_cicogna', 'cicogna'],
+  lucertola: ['uova_lucertola', 'lucertola'],
+  biscia: ['uova_biscia', 'biscia'],
 };
+/** I quadrupedi si compongono: corpo, zampe, coda. Zampe: due posizioni, lato, altezza; colori lontano e vicino. */
+const QUAD: Partial<Record<string, { cell: number; legs: [number, number]; side: number; low: number; up: number; far: string; near: string; tail?: [number, number, number, number] }>> = {
+  volpe: { cell: B.fox, legs: [-0.17, 0.19], side: 0.34, low: 0.24, up: 0, far: '#5a2f1a', near: '#9e4f26', tail: [B.foxTail, 0.5, -0.25, -0.02] },
+  capriolo: { cell: B.deer, legs: [-0.17, 0.13], side: 0.46, low: 0.21, up: -0.06, far: '#70452a', near: '#9e6438' },
+  lupo: { cell: B.wolf, legs: [-0.18, 0.17], side: 0.4, low: 0.21, up: -0.03, far: '#544c47', near: '#8c8273', tail: [B.wolfTail, 0.42, -0.36, 0.02] },
+  orso: { cell: B.bear, legs: [-0.24, 0.13], side: 0.42, low: 0.25, up: -0.02, far: '#3d261a', near: '#66422e' },
+};
+const PLAIN: Partial<Record<string, number>> = { topo: B.mouse, lepre: B.hare, riccio: B.hedgehog, allocco: B.owl, corvo: B.crow, picchio: B.pecker, cicogna: B.stork, rondine: B.swallow };
+
 export const stageOf = (a: Animal): keyof Counts => (a.kind === 'uovo' ? `uova_${a.of!}` : dependent(a) ? `piccoli_${a.kind as Beast}` : a.kind);
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
@@ -288,8 +347,10 @@ export class Hud {
     const c = this.map;
     const g = c.getContext('2d')!;
     const k = c.width / WIDE;
-    if (this.landFor !== w.code || !this.land) {
-      this.landFor = w.code;
+    // Il paesaggio cambia piano: si ridisegna due volte al giorno, o se cambia il prato.
+    const land = `${w.code}${Math.floor((w.time / DAY) * 2)}`;
+    if (this.landFor !== land || !this.land) {
+      this.landFor = land;
       this.land = el('canvas');
       this.land.width = c.width;
       this.land.height = c.height;
@@ -299,14 +360,15 @@ export class Hud {
           const n = w.cell(i / k, j / k);
           const d = w.pond[n];
           const m = w.baseMoist[n] * 26;
-          l.fillStyle = d < 1 ? '#7fa9b4' : d < 1.06 ? '#5d5238' : `rgb(${204 - m},${206 - m * 0.5},${146 - m})`;
+          l.fillStyle = d < w.level ? '#7fa9b4' : d < 1 ? '#b39a6e' : d < 1.06 ? '#5d5238' : `rgb(${204 - m},${206 - m * 0.5},${146 - m})`;
           l.fillRect(i, j, 2, 2);
         }
       }
       for (const t of w.trees) {
+        if (t.state === 'tronco' || t.s < 0.15) continue;
         l.beginPath();
         l.arc(t.x * k, t.y * k, 6.5 * t.s, 0, 7);
-        l.fillStyle = ['#6f8f4c', '#93a95a', '#4c6e50'][t.sp];
+        l.fillStyle = t.state === 'secco' ? '#a08e78' : ['#6f8f4c', '#93a95a', '#4c6e50'][t.sp];
         l.fill();
         l.strokeStyle = 'rgba(48,36,28,.4)';
         l.stroke();
@@ -327,7 +389,7 @@ export class Hud {
       g.stroke();
     };
     for (const n of w.nests) if (n.type === 'alveare') dot(n.x, n.y, 4.5, '#d9a23a');
-    for (const a of w.animals) if (isBeast(a) && !dependent(a)) dot(a.x, a.y, a.kind === 'volpe' ? 5 : a.kind === 'topo' ? 2.6 : 3.8, DOTS[a.kind]);
+    for (const a of w.animals) if (isBeast(a) && !dependent(a)) dot(a.x, a.y, DOT_SIZE[a.kind] ?? 3.8, DOTS[a.kind]);
     g.strokeStyle = '#a8321c';
     g.lineWidth = 3;
     g.strokeRect(Math.max(2, v.x0 * k), Math.max(2, v.y0 * k), Math.min(c.width - 2, v.x1 * k) - Math.max(2, v.x0 * k), Math.min(c.height - 2, v.y1 * k) - Math.max(2, v.y0 * k));
@@ -398,6 +460,31 @@ export class Hud {
   figure(c: HTMLCanvasElement, key: keyof Counts | 'rifugi' | 'alveare' | 'formicaio', hue = 0.12): void {
     const g = c.getContext('2d')!;
     g.clearRect(0, 0, c.width, c.height);
+    const young = key.startsWith('piccoli_') && key !== 'piccoli_cinciallegra';
+    if (key !== 'uova_farfalla' && key !== 'uova_coccinella' && key !== 'uova_ragno' && key !== 'uova_rana' && key.startsWith('uova_')) {
+      for (const [x, y] of [[-0.2, 0.08], [0.2, 0.08], [0, -0.14]]) this.put(c, B.egg, 0.52, undefined, x, y);
+      return;
+    }
+    const kind = key.replace('piccoli_', '');
+    const q = QUAD[kind];
+    if (q) {
+      const k = young ? 0.68 : 0.92;
+      const [tail, size, x, y] = q.tail ?? [0, 0, 0, 0];
+      const y0 = young ? 0.08 : 0;
+      for (const [i, col] of [[0, q.far], [1, q.near]] as const) {
+        if (i && q.tail) this.put(c, tail, size * k * 1.08, undefined, x * k * 1.08, (y + q.up) * k * 1.08 + y0);
+        for (const lx of q.legs) this.put(c, B.leg, q.side * k * 1.08, col, (lx + (i ? 0 : 0.05)) * k * 1.08, (q.low + q.up) * k * 1.08 + y0);
+      }
+      this.put(c, q.cell, k, undefined, 0.06 * k, q.up * k + y0);
+      return;
+    }
+    const plain = PLAIN[kind];
+    if (plain !== undefined) {
+      if (young) for (const x of [-0.2, 0.2]) this.put(c, plain, 0.6, undefined, x, 0.02, { flip: x > 0 });
+      else this.put(c, plain, 1.04, undefined, 0, kind === 'rondine' || kind === 'cicogna' ? 0 : -0.06);
+      if (kind === 'rondine') for (const x of young ? [-0.2, 0.2] : [0]) this.put(c, B.swallowWing, young ? 0.42 : 0.7, undefined, x + (x > 0 ? 0.07 : -0.09) * (young ? 0.8 : 1), young ? -0.12 : -0.24, { flip: x > 0 });
+      return;
+    }
     switch (key) {
       case 'fiori':
         this.put(c, S.petals, 1, css(hsl(0.01, 0.82, 0.58)));
@@ -410,30 +497,14 @@ export class Hud {
       case 'piccoli_cinciallegra':
         for (const x of [-0.2, 0.2]) this.put(c, S.birdBody, 0.56, undefined, x, 0.08, { rot: -0.35, flip: x > 0 });
         break;
-      case 'uova_cinciallegra':
-      case 'uova_allocco':
-        for (const [x, y] of [[-0.2, 0.08], [0.2, 0.08], [0, -0.14]]) this.put(c, B.egg, 0.52, undefined, x, y);
+      case 'lucertola':
+        this.put(c, B.lizardTail, 0.62, undefined, -0.2, 0.2, { rot: 0.8 });
+        this.put(c, B.lizard, 0.8, undefined, 0.12, -0.1, { rot: 0.8 });
         break;
-      case 'topo':
-      case 'lepre':
-      case 'riccio':
-      case 'volpe':
-      case 'allocco':
-        if (key === 'volpe') {
-          this.put(c, B.foxTail, 0.5, undefined, -0.25, -0.02);
-          for (const [x, col] of [[-0.12, '#66331a'], [0.24, '#4d2b1c'], [-0.17, '#9e4f26'], [0.19, '#4d2b1c']] as const) this.put(c, B.leg, 0.34, col, x, 0.24);
-        }
-        this.put(c, { topo: B.mouse, lepre: B.hare, riccio: B.hedgehog, volpe: B.fox, allocco: B.owl }[key], key === 'volpe' ? 0.92 : 1.04, undefined, key === 'volpe' ? 0.06 : 0, key === 'volpe' ? 0 : -0.06);
+      case 'biscia':
+        for (let i = 26; i > 0; i--) this.put(c, B.snake, 0.24 - i * 0.006, undefined, 0.34 - i * 0.027, -0.1 + Math.sin(i * 0.38) * 0.17 + i * 0.006, { rot: Math.PI / 2 + Math.cos(i * 0.38) * 0.8 });
+        this.put(c, B.snakeHead, 0.28, undefined, 0.37, -0.12, { rot: 1.4 });
         break;
-      case 'piccoli_topo':
-      case 'piccoli_lepre':
-      case 'piccoli_riccio':
-      case 'piccoli_volpe':
-      case 'piccoli_allocco': {
-        const cell = { piccoli_topo: B.mouse, piccoli_lepre: B.hare, piccoli_riccio: B.hedgehog, piccoli_volpe: B.fox, piccoli_allocco: B.owl }[key];
-        for (const x of [-0.2, 0.2]) this.put(c, cell, 0.6, undefined, x, 0.02, { flip: x > 0 });
-        break;
-      }
       case 'rifugi':
         this.put(c, B.lens, 1);
         this.put(c, B.mouse, 0.62, undefined, 0, -0.02);
@@ -654,7 +725,10 @@ export class Hud {
     const now = w.counts();
     for (const [key, c] of this.census) {
       c.row.hidden = key === 'vespa' && now.vespa === 0;
-      c.n.textContent = String(now[key]);
+      const far = now[key] ? 0 : w.fauna.away.filter((a) => a.kind === key).length;
+      c.n.textContent = far ? 'in viaggio' : String(now[key]);
+      c.n.classList.toggle('via', far > 0);
+      if (far) c.n.title = `${far} ${LABELS[key]} in Africa: torneranno in primavera`;
       c.row.classList.toggle('assente', now[key] === 0);
       if (!c.row.hidden && c.curve) this.curve(c.curve, w.history, key);
     }
@@ -860,9 +934,11 @@ export class Hud {
       if (!still && a.kind !== 'girino' && a.kind !== 'regina' && (a.kind !== 'fuco' || !a.home)) rows.push(['Energia', bar(a.energy)]);
       if (growing) rows.push(['Sviluppo', bar(a.load)]);
       else rows.push(['Età', `${(a.age / DAY).toFixed(1).replace('.', ',')} giorni`]);
-      if (a.mother) rows.push([a.father ? 'Genitori' : a.female ? 'Figlia di' : 'Figlio di', a.father ? `${a.mother} e ${a.father}` : a.mother]);
+      if (a.mother) rows.push([a.father ? 'Nat' + (a.female ? 'a' : 'o') + ' da' : a.female ? 'Figlia di' : 'Figlio di', a.father ? `${a.mother} e ${a.father}` : a.mother]);
       if (a.kind === 'fuco') rows.push(['Padre', 'nessuno: uovo non fecondato']);
       if (a.meals) rows.push(['Prede catturate', String(a.meals)]);
+      if (a.tail < 1) rows.push(['Coda che ricresce', bar(a.tail)]);
+      if (a.inbred >= 0.03) rows.push(['Genitori', a.inbred > 0.2 ? 'parenti strettissimi' : a.inbred > 0.1 ? 'parenti stretti' : 'cugini']);
       if (a.wary) rows.push(['Ha imparato', 'a evitare le coccinelle']);
       if (!colony && !growing && !pup) rows.push(['Figli', String(a.children)]);
       rows.push(['Generazione', String(a.gen)]);

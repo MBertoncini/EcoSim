@@ -51,6 +51,8 @@ const MAX = 480;
 export class Stirpe {
   kin = new Map<number, Kin>();
   series = new Map<Kind, Sample[]>();
+  /** Piccoli nati troppo deboli perché figli di parenti. */
+  frail = 0;
   /** Quanto stonano con i fiori le farfalle prese dalle cince, e quelle in vita negli stessi momenti. */
   mismatch = { eaten: 0, alive: 0, sq: 0, n: 0 };
   /** Quando il prato si è svegliato. */
@@ -122,6 +124,17 @@ export class Stirpe {
     this.mismatch.alive += sum / n;
     this.mismatch.sq += (mine - sum / n) ** 2;
     this.mismatch.n++;
+  }
+
+  /** Probabilità che due individui abbiano ereditato lo stesso gene dallo stesso antenato: 0.25 tra fratelli. */
+  kinship(a: number, b: number, depth = 5): number {
+    const p = this.kin.get(a);
+    const q = this.kin.get(b);
+    if (!p || !q || depth < 0) return 0;
+    if (a === b) return 0.5 * (1 + (p.motherId && p.fatherId ? this.kinship(p.motherId, p.fatherId, depth - 1) : 0));
+    // Si risale dal più giovane: non può essere antenato dell'altro.
+    const [young, old] = a > b ? [p, b] : [q, a];
+    return 0.5 * ((young.motherId ? this.kinship(young.motherId, old, depth - 1) : 0) + (young.fatherId ? this.kinship(young.fatherId, old, depth - 1) : 0));
   }
 
   /** Discendenti di tutte le generazioni ancora in memoria. */

@@ -2,7 +2,7 @@ import { ANIMALS, FLOWERS } from './species.ts';
 import { H, W, World } from './world.ts';
 
 /** Da aumentare quando un vecchio salvataggio non si può più leggere. */
-export const SAVE = 1;
+export const SAVE = 2;
 
 type Fields = Record<string, unknown>;
 export interface Saved {

@@ -10,4 +10,12 @@ export const KILLERS: Partial<Record<Hunter, string>> = {
   riccio: 'da un riccio',
   volpe: 'da una volpe',
   allocco: 'da un allocco',
+  lupo: 'dal branco dei lupi',
+  orso: 'da un orso',
+  corvo: 'da un corvo',
+  picchio: 'da un picchio',
+  rondine: 'da una rondine',
+  cicogna: 'da una cicogna',
+  lucertola: 'da una lucertola',
+  biscia: 'da una biscia',
 };

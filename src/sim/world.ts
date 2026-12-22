@@ -3,8 +3,8 @@ import { Fauna, dependent, isBeast } from './fauna.ts';
 import { Stirpe } from './stirpe.ts';
 import { ANIMALS, EGGS, FLOWERS, SEASONS, VERT, makeName, type Beast, type Kind, type Layer } from './species.ts';
 
-export const W = 480;
-export const H = 320;
+export const W = 600;
+export const H = 400;
 export const CELL = 2;
 export const GW = W / CELL;
 export const GH = H / CELL;
@@ -60,7 +60,15 @@ export interface Tree {
   sp: number;
   x: number;
   y: number;
+  /** Grandezza attuale, 1 = un bell'albero adulto. */
   s: number;
+  /** Grandezza che raggiungerà da adulto. */
+  full: number;
+  age: number;
+  maxAge: number;
+  state: 'vivo' | 'secco' | 'tronco';
+  /** Da quanto è morto, o caduto. */
+  t: number;
 }
 
 export interface Pond {
@@ -132,6 +140,12 @@ export interface Animal {
   cargo: number;
   perch: number;
   stay: number;
+  /** Consanguineità, 0..1: 0.25 è figlio di due fratelli. */
+  inbred: number;
+  /** Coda della lucertola, 0..1: si stacca e ricresce. */
+  tail: number;
+  /** In viaggio: non è nel prato. */
+  gone: boolean;
 }
 
 export interface Queen {
@@ -172,6 +186,10 @@ export interface Corpse {
   kind: Kind;
   t: number;
   taken: boolean;
+  /** Carne rimasta: solo i vertebrati più grossi lasciano una carcassa. */
+  meat: number;
+  full: number;
+  dir: number;
 }
 
 export interface Spray {
@@ -200,6 +218,9 @@ const COUNT_KEYS: (keyof Counts)[] = [
   'formica', 'covata_formica', 'uova_ragno', 'ragno', 'uova_rana', 'girino', 'rana', 'vespa',
   'cinciallegra', 'uova_cinciallegra', 'piccoli_cinciallegra', 'topo', 'piccoli_topo', 'lepre', 'piccoli_lepre', 'riccio', 'piccoli_riccio',
   'volpe', 'piccoli_volpe', 'allocco', 'uova_allocco', 'piccoli_allocco',
+  'capriolo', 'piccoli_capriolo', 'lupo', 'piccoli_lupo', 'orso', 'piccoli_orso', 'corvo', 'uova_corvo', 'piccoli_corvo',
+  'picchio', 'uova_picchio', 'piccoli_picchio', 'rondine', 'uova_rondine', 'piccoli_rondine', 'cicogna', 'uova_cicogna', 'piccoli_cicogna',
+  'lucertola', 'uova_lucertola', 'biscia', 'uova_biscia',
 ];
 
 export const LARVA_AGE = 6;
@@ -218,19 +239,37 @@ const MATING: Partial<Record<Kind, { court: string; secs: number; cost: [number,
   riccio: { court: 'gira intorno a una femmina', secs: 6, cost: [0.1, 0.08], rest: [0, 40], adult: VERT.riccio.adult },
   volpe: { court: 'risponde al richiamo di una femmina', secs: 6, cost: [0.1, 0.05], rest: [0, 60], adult: VERT.volpe.adult },
   allocco: { court: 'risponde al canto di una femmina', secs: 3, cost: [0.1, 0.05], rest: [0, 60], adult: VERT.allocco.adult },
+  capriolo: { court: 'segue una femmina', secs: 4, cost: [0.1, 0.08], rest: [0, 40], adult: VERT.capriolo.adult },
+  lupo: { court: 'corteggia una lupa', secs: 6, cost: [0.1, 0.05], rest: [0, 60], adult: VERT.lupo.adult },
+  orso: { court: 'segue le orme di un’orsa', secs: 7, cost: [0.08, 0.08], rest: [0, 80], adult: VERT.orso.adult },
+  corvo: { court: 'fa acrobazie per una femmina', secs: 3, cost: [0.1, 0.05], rest: [0, 60], adult: VERT.corvo.adult },
+  picchio: { court: 'tambura per una femmina', secs: 3, cost: [0.1, 0.05], rest: [0, 40], adult: VERT.picchio.adult },
+  rondine: { court: 'insegue in volo una femmina', secs: 3, cost: [0.1, 0.05], rest: [0, 30], adult: VERT.rondine.adult },
+  cicogna: { court: 'batte il becco per una femmina', secs: 5, cost: [0.1, 0.05], rest: [0, 60], adult: VERT.cicogna.adult },
+  lucertola: { court: 'insegue una femmina', secs: 4, cost: [0.1, 0.05], rest: [90, 30], adult: VERT.lucertola.adult },
+  biscia: { court: 'striscia dietro a una femmina', secs: 7, cost: [0.1, 0.05], rest: [300, 60], adult: VERT.biscia.adult },
 };
 
 const HIDDEN = new Set([
   'nell’alveare', 'nel formicaio', 'nel nido', 'nella tana', 'nel covo', 'sotto le foglie', 'cova', 'allatta', 'in letargo',
   'dorme nel cavo di un albero', 'dorme nella tana', 'dorme sotto le foglie', 'trattiene il fiato nella tana',
-  'sverna tra le foglie secche', 'sverna sotto la corteccia',
+  'sverna tra le foglie secche', 'sverna sotto la corteccia', 'accucciato nel folto', 'dorme in fondo al cunicolo',
+  'sotto un sasso', 'dorme sotto un sasso', 'in un buco tra le radici', 'dorme tra le radici',
 ]);
 /** Al riparo in un nido, una tana o un rifugio: non si vede e non si può catturare. */
-export const hidden = (a: Animal): boolean => HIDDEN.has(a.state) || (a.kind === 'uovo' && a.home > 0);
+export const hidden = (a: Animal): boolean => (a.kind === 'cicogna' ? false : HIDDEN.has(a.state) || (a.kind === 'uovo' && a.home > 0));
 /** Un animale può riprodursi solo da adulto. */
 export const mature = (a: Animal): boolean => a.age >= (MATING[a.kind]?.adult ?? Infinity);
 
 const FROG_FOOD = new Set<Kind>(['ape', 'fuco', 'regina', 'farfalla', 'formica', 'coccinella', 'larva', 'bruco', 'vespa']);
+/** Anni per arrivare alla piena altezza. */
+const GROW = 5;
+export const MAX_TREES = 230;
+export const TREES = [
+  { one: 'Una vecchia quercia', end: 'a' },
+  { one: 'Una vecchia betulla', end: 'a' },
+  { one: 'Un vecchio abete', end: 'o' },
+];
 /** Stadi immobili: non lasciano un corpo da raccogliere. */
 const STILL = new Set<Kind>(['uovo', 'crisalide', 'pupa']);
 
@@ -265,6 +304,8 @@ export class World {
   sprays: Spray[] = [];
   trees: Tree[] = [];
   ponds: Pond[] = [];
+  /** Livello degli stagni: 1 è quello normale. */
+  level = 1;
   /** Ombra delle chiome, 0..1. */
   readonly shade = new Float32Array(GW * GH);
   readonly fauna: Fauna;
@@ -316,9 +357,9 @@ export class World {
     const flip = r.chance(0.5);
     const at = (x: number): number => (flip ? W - x : x);
     this.ponds = [
-      { x: at(r.range(230, 280)), y: r.range(170, 205), rx: r.range(38, 46), ry: r.range(23, 28) },
-      { x: at(r.range(395, 425)), y: r.range(75, 110), rx: r.range(21, 26), ry: r.range(13, 17) },
-      { x: at(r.range(110, 145)), y: r.range(245, 268), rx: r.range(20, 25), ry: r.range(12, 16) },
+      { x: at(r.range(285, 350)), y: r.range(212, 256), rx: r.range(42, 50), ry: r.range(25, 31) },
+      { x: at(r.range(494, 531)), y: r.range(94, 137), rx: r.range(24, 29), ry: r.range(15, 19) },
+      { x: at(r.range(137, 181)), y: r.range(306, 335), rx: r.range(23, 28), ry: r.range(14, 18) },
     ];
     for (let j = 0; j < GH; j++) {
       for (let i = 0; i < GW; i++) {
@@ -353,15 +394,15 @@ export class World {
     const dense = (x: number, y: number): number => {
       const side = flip ? W - x : x;
       const edge = Math.min(side * 0.62, y * 1.05) + (noise(x * 0.02, y * 0.02) - 0.5) * 70;
-      return 1 - smooth(26, 78, edge);
+      return 1 - smooth(34, 98, edge);
     };
     const room = (x: number, y: number, gap: number): boolean => this.inside(x, y, 9) && this.pond[this.cell(x, y)] > 1.2 && spots.every(([u, v]) => dist(u - x, (v - y) * 1.3) > gap);
-    for (let i = 0; i < 6000 && spots.length < 100; i++) {
+    for (let i = 0; i < 9000 && spots.length < 158; i++) {
       const x = r.range(9, W - 9);
       const y = r.range(10, H - 10);
       if (r.chance(dense(x, y)) && room(x, y, 14)) spots.push([x, y, true]);
     }
-    const lone = spots.length + 13;
+    const lone = spots.length + 18;
     for (let i = 0; i < 3000 && spots.length < lone; i++) {
       const x = r.range(20, W - 20);
       const y = r.range(40, H - 14);
@@ -369,23 +410,124 @@ export class World {
     }
     this.trees = spots.map(([x, y, wood]) => {
       const n = noise(x * 0.03 + 40, y * 0.03);
-      return { id: this.nextId++, x, y, sp: wood ? (n > 0.56 ? 2 : r.chance(0.3) ? 1 : 0) : r.chance(0.65) ? 0 : 1, s: r.range(0.8, 1.2) };
+      return this.newTree(wood ? (n > 0.56 ? 2 : r.chance(0.3) ? 1 : 0) : r.chance(0.65) ? 0 : 1, x, y, r.range(0.12, 0.88));
     });
-    for (let k = 0; k < this.shade.length; k++) {
-      const x = ((k % GW) + 0.5) * CELL;
-      const y = (Math.floor(k / GW) + 0.5) * CELL;
-      for (const t of this.trees) {
-        if (Math.abs(t.x - x) > 18 || Math.abs(t.y - y) > 18) continue;
-        this.shade[k] = Math.max(this.shade[k], 1 - smooth(3, 13 * t.s, dist(t.x - x, t.y - y)));
+    this.castShade();
+  }
+
+  private newTree(sp: number, x: number, y: number, life = 0): Tree {
+    const r = this.rng;
+    const maxAge = YEAR * [r.range(14, 28), r.range(9, 16), r.range(12, 22)][sp];
+    const t: Tree = { id: this.nextId++, sp, x, y, s: 0, full: r.range(0.8, 1.2), age: maxAge * life, maxAge, state: 'vivo', t: 0 };
+    this.growTree(t);
+    return t;
+  }
+  private growTree(t: Tree): void {
+    t.s = t.full * (0.05 + 0.95 * smooth(-0.35, 1, t.age / (YEAR * GROW)) ** 1.6);
+  }
+  private castShade(): void {
+    this.shade.fill(0);
+    for (const t of this.trees) {
+      const f = t.state === 'vivo' ? 1 : t.state === 'secco' ? 0.25 : 0;
+      if (!f || t.s < 0.2) continue;
+      const r = 13 * t.s;
+      for (let j = Math.max(0, Math.floor((t.y - r) / CELL)); j <= Math.min(GH - 1, (t.y + r) / CELL); j++) {
+        for (let i = Math.max(0, Math.floor((t.x - r) / CELL)); i <= Math.min(GW - 1, (t.x + r) / CELL); i++) {
+          const k = j * GW + i;
+          const v = f * (1 - smooth(3 * t.s, r, dist(t.x - (i + 0.5) * CELL, t.y - (j + 0.5) * CELL)));
+          if (v > this.shade[k]) this.shade[k] = v;
+        }
       }
     }
+  }
+
+  // ----------------------------------------------------------------- bosco
+
+  tree(id: number): Tree | undefined {
+    return this.trees.find((t) => t.id === id);
+  }
+  /** In piedi e abbastanza grande da ospitare qualcuno. */
+  sturdy(t: Tree): boolean {
+    return t.state !== 'tronco' && t.s > 0.55;
+  }
+
+  /** Ogni dieci secondi: gli alberi crescono, invecchiano, seminano, cadono. */
+  private updateWood(): void {
+    const r = this.rng;
+    const step = 10;
+    const wind = this.rain > 0 && this.temp >= 4;
+    let grazers = 0;
+    for (const a of this.animals) grazers += a.kind === 'capriolo' ? 1 : a.kind === 'lepre' ? 0.35 : 0;
+    for (const t of this.trees) {
+      if (t.state === 'vivo') {
+        // D'inverno gli alberi non crescono.
+        if (this.season < 3) t.age += (step * 4) / 3;
+        this.growTree(t);
+        if (t.s < 0.3) {
+          // All'ombra dei grandi un alberello aspetta, e spesso muore; allo scoperto lo brucano.
+          const shaded = this.trees.some((o) => o !== t && o.state === 'vivo' && o.s > 0.5 && dist(o.x - t.x, o.y - t.y) < 9);
+          const open = this.woods(t.x, t.y) < 2;
+          if (r.chance((shaded ? 0.03 : 0.002) + grazers * (open ? 0.0006 : 0.00012))) t.t = -1;
+          continue;
+        }
+        const old = t.age / t.maxAge;
+        if (old > 1) {
+          t.state = 'secco';
+          t.t = 0;
+          this.noteOnce('secco', YEAR, `${TREES[t.sp].one} ha messo le ultime foglie. Resterà in piedi ancora un po’, pieno di larve e di cavi.`, 'morte');
+        } else if (wind && old > 0.6 && r.chance(0.0022 * old)) this.fell(t, true);
+        else if (t.sp > 0 && this.phaseIn(0.45, 0.75) && t.s > 0.6 * t.full && r.chance(t.sp === 1 ? 0.065 : 0.045)) this.seedTree(t);
+      } else {
+        t.t += step;
+        if (t.state === 'secco') {
+          if (t.t > YEAR * 1.1 && r.chance(wind ? 0.12 : 0.012)) this.fell(t, false);
+        } else {
+          // Il legno morto torna terra, e la nutre.
+          for (let i = 0; i < 4; i++) this.feedSoil(t.x + r.gauss() * 7, t.y + r.gauss() * 4, 0.03);
+          if (t.t > YEAR * 1.8) t.t = -1;
+        }
+      }
+    }
+    if (this.trees.some((t) => t.t < 0)) this.trees = this.trees.filter((t) => t.t >= 0);
+    this.castShade();
+  }
+  private phaseIn(a: number, b: number): boolean {
+    return this.yearPhase > a && this.yearPhase < b;
+  }
+  /** Alberi adulti nei dintorni. */
+  private woods(x: number, y: number): number {
+    let n = 0;
+    for (const o of this.trees) if (o.state === 'vivo' && o.s > 0.5 && dist(o.x - x, o.y - y) < 24) n++;
+    return n;
+  }
+  private fell(t: Tree, storm: boolean): void {
+    t.state = 'tronco';
+    t.t = 0;
+    const lost = this.fauna.fallen(t.id);
+    const what = TREES[t.sp];
+    if (lost) this.note(`${what.one} è cadut${what.end}, e con il tronco ${lost}.`, 'morte');
+    else this.noteOnce('caduto', YEAR / 2, storm ? `Il vento ha abbattuto ${what.one.toLowerCase()}. Dove cade entra la luce.` : `${what.one}, già secc${what.end}, è cadut${what.end}: ora è casa per insetti e funghi.`, 'morte');
+  }
+  /** La betulla affida i semi al vento, l'abete li lascia cadere vicino. Le ghiande le portano i topi. */
+  private seedTree(t: Tree): void {
+    const r = this.rng;
+    const a = r.range(0, Math.PI * 2);
+    const d = t.sp === 1 ? r.range(15, 90) : r.range(8, 26);
+    this.sprout(t.sp, t.x + Math.cos(a) * d, t.y + Math.sin(a) * d * 0.8);
+  }
+  sprout(sp: number, x: number, y: number): boolean {
+    if (this.trees.length >= MAX_TREES || !this.inside(x, y, 10) || this.pond[this.cell(x, y)] < 1.2 || this.shade[this.cell(x, y)] > 0.75) return false;
+    if (this.trees.some((o) => dist(o.x - x, (o.y - y) * 1.3) < (o.state === 'tronco' ? 4 : 7.5)) || this.nests.some((n) => dist(n.x - x, n.y - y) < 7)) return false;
+    this.trees.push(this.newTree(sp, x, y));
+    this.noteOnce('germoglio', YEAR, sp === 0 ? 'Una ghianda dimenticata ha messo radici: è nata una quercia.' : sp === 1 ? 'Il vento ha seminato una betulla.' : 'Ai piedi dei grandi è spuntato un piccolo abete.', 'nascita');
+    return true;
   }
 
   /** Con `every` considera un albero ogni tanti. */
   nearestTree(x: number, y: number, r: number, every = 1): Tree | undefined {
     let best: Tree | undefined;
     for (const t of this.trees) {
-      if (t.id % every) continue;
+      if (t.id % every || !this.sturdy(t)) continue;
       const d = dist(t.x - x, t.y - y);
       if (d < r) {
         r = d;
@@ -394,7 +536,7 @@ export class World {
     }
     return best;
   }
-  private nearestPond(x: number, y: number): Pond {
+  nearestPond(x: number, y: number): Pond {
     return this.ponds.reduce((a, b) => (dist(b.x - x, b.y - y) < dist(a.x - x, a.y - y) ? b : a));
   }
   newId(): number {
@@ -413,7 +555,7 @@ export class World {
     return j * GW + i;
   }
   isWater(x: number, y: number): boolean {
-    return this.pond[this.cell(x, y)] < 1;
+    return this.pond[this.cell(x, y)] < this.level;
   }
   inside(x: number, y: number, m = 7): boolean {
     return x > m && y > m && x < W - m && y < H - m;
@@ -555,6 +697,9 @@ export class World {
       cargo: 0,
       perch: 0,
       stay: 0,
+      inbred: 0,
+      tail: 1,
+      gone: false,
     };
     this.animals.push(a);
     this.animalById.set(id, a);
@@ -588,7 +733,7 @@ export class World {
   private populate(): void {
     const r = this.rng;
     // I fiori nascono in macchie, come in un prato vero.
-    for (let c = 0; c < 290; c++) {
+    for (let c = 0; c < 450; c++) {
       const [cx, cy] = this.dryPlace();
       if (this.shade[this.cell(cx, cy)] > 0.3) continue;
       let best = 0;
@@ -615,23 +760,23 @@ export class World {
         }
       }
     }
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       const p = this.ponds[i % 3];
-      const [hx, hy] = this.dryPlace(p.x + (p.x > W / 2 ? -70 : 70), i < 3 ? p.y : H * 0.6, 40, 40);
+      const [hx, hy] = this.dryPlace(p.x + (p.x > W / 2 ? -80 : 80) * (i < 3 ? 1 : 0.4), i < 3 ? p.y : H * 0.55, 50, 50);
       if (this.nests.some((n) => dist(n.x - hx, n.y - hy) < 26)) continue;
       const hive = this.addNest('alveare', hx, hy, 22, this.freshQueen('alveare'));
       for (let k = 0; k < 18; k++) this.emerge(hive, 'operaia');
     }
-    for (let i = 0; i < 11; i++) {
+    for (let i = 0; i < 17; i++) {
       const [ax, ay] = this.dryPlace();
       if (this.nests.some((n) => dist(n.x - ax, n.y - ay) < 14)) continue;
       const nest = this.addNest('formicaio', ax, ay, 6, this.freshQueen('formicaio'));
       for (let k = 0; k < 11; k++) this.emerge(nest, 'operaia');
     }
-    this.settle('farfalla', 70);
-    this.settle('coccinella', 65);
-    this.settle('ragno', 50);
-    this.settle('rana', 13);
+    this.settle('farfalla', 105);
+    this.settle('coccinella', 100);
+    this.settle('ragno', 76);
+    this.settle('rana', 22);
     for (const a of this.animals) a.age = r.range(0, a.maxAge * 0.5);
     for (const n of this.nests) n.queen!.age = r.range(0, n.queen!.maxAge * 0.4);
   }
@@ -649,22 +794,22 @@ export class World {
   }
 
   /** Un punto della riva, vicino a (x, y) se indicato. */
-  private shore(x?: number, y?: number): [number, number] {
+  shore(x?: number, y?: number): [number, number] {
     const p = x === undefined || y === undefined ? this.rng.pick(this.ponds) : this.nearestPond(x, y);
     for (let i = 0; i < 80; i++) {
       const sx = x === undefined ? p.x + this.rng.range(-1.7, 1.7) * p.rx : x + this.rng.gauss() * 9;
       const sy = y === undefined ? p.y + this.rng.range(-1.7, 1.7) * p.ry : y + this.rng.gauss() * 7;
       const d = this.pond[this.cell(sx, sy)];
-      if (this.inside(sx, sy, 9) && d > 1 && d < 1.3) return [sx, sy];
+      if (this.inside(sx, sy, 9) && d > this.level && d < this.level + 0.3) return [sx, sy];
     }
     return [p.x, p.y];
   }
-  private water(x: number, y: number): [number, number] {
+  water(x: number, y: number): [number, number] {
     const p = this.nearestPond(x, y);
     for (let i = 0; i < 60; i++) {
       const wx = p.x + this.rng.range(-1, 1) * p.rx;
       const wy = p.y + this.rng.range(-1, 1) * p.ry;
-      if (this.pond[this.cell(wx, wy)] < 0.82) return [wx, wy];
+      if (this.pond[this.cell(wx, wy)] < 0.82 * this.level) return [wx, wy];
     }
     return [p.x, p.y];
   }
@@ -753,6 +898,7 @@ export class World {
   step(): void {
     this.tick++;
     this.time += DT;
+    this.fauna.travel();
     this.updateSky();
     this.updateWeather();
     // Le piante cambiano lentamente: se ne aggiorna un decimo per volta.
@@ -763,7 +909,9 @@ export class World {
       this.updateSoil();
       this.updateNests();
       this.updateSprays();
+      this.updateCarcasses();
     }
+    if (this.tick % 100 === 50) this.updateWood();
     this.hornets.length = 0;
     this.queens.length = 0;
     const crowd = (this.ranged = this.animals);
@@ -781,23 +929,43 @@ export class World {
     const n = this.animals.length;
     for (let i = 0; i < n; i++) this.updateAnimal(this.animals[i]);
     this.stirpe.observe(this);
-    if (this.animals.some((a) => a.dead)) {
+    if (this.animals.some((a) => a.dead || a.gone)) {
       for (const a of this.animals) {
-        if (!a.dead) continue;
+        if (!a.dead && !a.gone) continue;
         this.animalById.delete(a.id);
-        this.stirpe.bury(a, this.time);
+        if (a.dead) this.stirpe.bury(a, this.time);
       }
-      this.animals = this.animals.filter((a) => !a.dead);
+      this.animals = this.animals.filter((a) => !a.dead && !a.gone);
     }
-    for (const c of this.corpses) {
-      c.t += DT;
-      if (c.t > 45 && !c.taken) {
-        c.taken = true;
-        this.feedSoil(c.x, c.y, 0.12);
-      }
-    }
-    if (this.corpses.length) this.corpses = this.corpses.filter((c) => !c.taken);
     if (this.tick % 40 === 0) this.census();
+  }
+
+  /** Chi torna da un viaggio riprende il suo posto, con il suo nome e la sua famiglia. */
+  welcome(a: Animal): void {
+    a.gone = false;
+    this.animals.unshift(a);
+    this.animalById.set(a.id, a);
+  }
+
+  /** Una volta al secondo: ciò che muore viene mangiato, si consuma e nutre la terra. */
+  private updateCarcasses(): void {
+    for (const c of this.corpses) {
+      c.t += 1;
+      if (!c.full) {
+        if (c.t > 45 && !c.taken) {
+          c.taken = true;
+          this.feedSoil(c.x, c.y, 0.12);
+        }
+        continue;
+      }
+      if (c.meat > 0) {
+        // Al freddo la carne si conserva.
+        c.meat -= (c.full / 210) * (0.2 + 0.8 * this.act);
+        if (c.meat <= 0) c.t = 0;
+      } else if (c.t > 170) c.taken = true;
+      this.feedSoil(c.x + this.rng.gauss() * 3, c.y + this.rng.gauss() * 2.4, 0.012 * Math.sqrt(c.full));
+    }
+    if (this.corpses.some((c) => c.taken)) this.corpses = this.corpses.filter((c) => !c.taken);
   }
 
   private updateWeather(): void {
@@ -813,8 +981,16 @@ export class World {
     this.rainTimer -= DT;
     if (this.rainTimer <= 0) {
       this.rainTimer = this.season === 3 ? r.range(28, 60) : r.range(45, 110);
-      if (this.drought <= 0) this.rain = r.range(10, 20);
+      // Certe estati la pioggia non arriva.
+      if (this.drought <= 0 && this.season === 1 && r.chance(0.22)) {
+        this.drought = r.range(55, 85);
+        this.note('Non piove più: comincia un’estate di siccità.', 'pericolo');
+      } else if (this.drought <= 0) this.rain = r.range(10, 20);
     }
+    // Gli stagni seguono piogge e siccità, lentamente.
+    const rest = 1 - 0.05 * Math.sin((this.yearPhase - 0.15) * Math.PI * 2);
+    this.level = clamp(this.level + (this.drought > 0 ? -0.0026 : this.rain > 0 && this.temp >= 4 ? 0.0016 : (rest - this.level) * 0.006) * DT, 0.74, 1.07);
+    if (this.level < 0.84) this.noteOnce('secca', YEAR, 'Gli stagni si ritirano: attorno all’acqua resta un anello di fango.', 'pericolo');
     const snowing = this.rain > 0 && this.temp < 4;
     this.snow = clamp(this.snow + (snowing ? 0.012 : this.temp > 3 ? -0.0035 : -0.0004) * DT * 10, 0, 1);
   }
@@ -844,7 +1020,7 @@ export class World {
   private canRoot(x: number, y: number, sp: number): boolean {
     if (!this.inside(x, y, 8)) return false;
     const d = this.pond[this.cell(x, y)];
-    if (d < (sp === 4 ? 1.02 : 1.14) || this.shade[this.cell(x, y)] > 0.8) return false;
+    if (d < (sp === 4 ? this.level + 0.02 : 1.14) || this.shade[this.cell(x, y)] > 0.8) return false;
     let crowd = 0;
     let kin = 0;
     let touching = false;
@@ -1015,7 +1191,7 @@ export class World {
   }
 
   private swarm(n: Nest): void {
-    if (!n.queen || n.food <= 34 || n.workers <= 24 || this.season > 1 || this.nests.filter((o) => o.type === 'alveare').length >= 12 || this.nests.filter((o) => o.type === 'alveare' && dist(o.x - n.x, o.y - n.y) < 75).length >= 3) return;
+    if (!n.queen || n.food <= 34 || n.workers <= 24 || this.season > 1 || this.nests.filter((o) => o.type === 'alveare').length >= 17 || this.nests.filter((o) => o.type === 'alveare' && dist(o.x - n.x, o.y - n.y) < 75).length >= 3) return;
     const [x, y] = this.dryPlace(n.x, n.y, 55, 40);
     if (this.nests.some((o) => dist(o.x - x, o.y - y) <= 22)) return;
     const born = this.addNest('alveare', x, y, 13, n.queen);
@@ -1067,8 +1243,15 @@ export class World {
     if (a.dead) return;
     a.dead = true;
     a.state = how;
-    if (how !== 'predato' && !STILL.has(a.kind) && !this.isWater(a.x, a.y)) this.corpses.push({ x: a.x, y: a.y, kind: a.kind, t: 0, taken: false });
+    if (how !== 'predato' && !STILL.has(a.kind) && !this.isWater(a.x, a.y)) this.carcass(a, 1);
     if (a.kind === 'ragno') this.feedSoil(a.x, a.y, 0.05);
+  }
+
+  /** Lascia un corpo; `share` è la parte non ancora mangiata. */
+  carcass(a: Animal, share: number): void {
+    const big = isBeast(a) && !dependent(a) ? VERT[a.kind].mass : 0;
+    if (isBeast(a) && big < 0.5) return;
+    this.corpses.push({ x: a.x, y: a.y, kind: a.kind, t: 0, taken: false, meat: big * share, full: big, dir: a.dir });
   }
 
   /** Muove verso un punto; restituisce la distanza rimasta. */
@@ -1125,8 +1308,9 @@ export class World {
       // D'inverno serve di meglio: coccinelle a grappoli sulla corteccia, farfalle immobili nell'edera.
       // Le coccinelle si radunano a fiuto sugli stessi pochi alberi, anno dopo anno.
       if (!a.home) a.home = (a.kind === 'coccinella' && this.nearestTree(a.x, a.y, 150, 7)?.id) || (this.nearestTree(a.x, a.y, 150)?.id ?? 0);
-      const t = this.trees.find((o) => o.id === a.home);
-      if (t) {
+      const t = this.tree(a.home);
+      if (!t || !this.sturdy(t)) a.home = 0;
+      else {
         const bug = a.kind === 'coccinella';
         const x = t.x + (((a.id * 37) % 11) / 11 - 0.5) * (bug ? 2.4 : 3) * t.s;
         const z = bug ? 1.6 + ((a.id * 53) % 13) * 0.32 : 5 + ((a.id * 53) % 17) * 0.4;
@@ -1155,14 +1339,14 @@ export class World {
   private findMate(a: Animal, r: number): Animal | null {
     let best: Animal | null = null;
     let bd = r;
-    this.around(a.x, a.y, r, (b, d) => {
-      if (b.kind !== a.kind || !b.female || hidden(b) || b.sire || b.partner || b.cooldown > 0 || b.energy < 0.45 || !mature(b)) return;
+    const weigh = (b: Animal, d: number): void => {
+      if (d >= bd || b.kind !== a.kind || !b.female || b.dead || b.gone || hidden(b) || b.sire || b.partner || b.cooldown > 0 || b.energy < 0.45 || !mature(b)) return;
       if (b.suitor !== a.id && this.tick - b.suitorTick < 10) return;
-      if (d < bd) {
-        bd = d;
-        best = b;
-      }
-    });
+      bd = d;
+      best = b;
+    };
+    if (isBeast(a)) for (const b of this.fauna.others(a.kind)) weigh(b, dist(b.x - a.x, b.y - a.y));
+    else this.around(a.x, a.y, r, weigh);
     return best;
   }
 
@@ -1184,6 +1368,12 @@ export class World {
     a.dance += DT;
     if (a.dance < 2.5) return true;
     a.dance = 0;
+    // I vertebrati riconoscono i parenti stretti, quasi sempre, e li evitano.
+    if (big && this.stirpe.kinship(a.id, f.id) > 0.12 && this.rng.chance(0.75)) {
+      a.state = 'respinto';
+      a.cooldown = 14;
+      return true;
+    }
     // Preferisce chi è in forze, grande e agile: è la selezione sessuale.
     if (this.rng.chance(clamp(0.15 + 0.3 * a.energy + 0.4 * (a.genes.size * a.genes.speed - 0.5), 0.1, 0.95))) {
       a.partner = f.id;
@@ -1238,6 +1428,21 @@ export class World {
     }
   }
 
+  /** Dà al piccolo i suoi genitori. Se sono parenti ne paga il prezzo: falso se non sopravvive. */
+  heir(kid: Animal, motherId: number, fatherId: number): boolean {
+    kid.motherId = motherId;
+    kid.fatherId = fatherId;
+    kid.inbred = this.stirpe.kinship(motherId, fatherId);
+    if (kid.inbred < 0.03) return true;
+    kid.maxAge *= 1 - 0.8 * kid.inbred;
+    if (!this.rng.chance(kid.inbred)) return true;
+    this.stirpe.frail++;
+    kid.dead = true;
+    kid.state = 'debole';
+    if (isBeast(kid)) this.noteOnce('debole', YEAR, `I genitori di ${kid.name} erano parenti stretti: è nat${kid.female ? 'a' : 'o'} troppo debole per vivere.`, 'morte');
+    return false;
+  }
+
   lay(mum: Animal, x: number, y: number, z: number, plant = 0): Animal {
     const of = mum.kind as Layer;
     const dad = mum.sire!;
@@ -1284,7 +1489,9 @@ export class World {
     if (cold && (of === 'farfalla' || of === 'coccinella') && this.rng.chance(0.012 * DT)) return this.kill(a, 'gelo');
     a.load += (DT * this.act) / info.time;
     if (a.load < 1) return;
-    const n = this.brood(a.clutch, info.hatch, a.x, a.y, info.half);
+    let n = this.brood(a.clutch, info.hatch, a.x, a.y, info.half);
+    // I rettili non hanno genitori che li tengano: se sono già tanti, pochi trovano posto.
+    if (info.hatch in VERT) n = Math.round(n / (1 + (this.count(info.hatch) / VERT[info.hatch as Beast].cap) ** 3));
     const dad = a.sire!;
     for (let i = 0; i < n; i++) {
       let x = a.x + this.rng.gauss() * 0.5;
@@ -1297,8 +1504,7 @@ export class World {
       const kid = this.addAnimal(info.hatch, x, y, this.mixGenes(a.genes, dad.genes));
       kid.gen = a.gen;
       kid.mother = a.mother;
-      kid.motherId = a.motherId;
-      kid.fatherId = dad.id;
+      this.heir(kid, a.motherId, dad.id);
       kid.father = a.father;
       kid.target = of === 'farfalla' || of === 'coccinella' ? a.target : 0;
       kid.z = kid.pz = of === 'ragno' ? 0 : a.z;
@@ -1784,7 +1990,7 @@ export class World {
     a.load += (DT * this.act) / 75;
     if (a.load >= 1) {
       // La riva nutre poche rane: molti ranocchi partono in cerca di un altro stagno.
-      if (!this.rng.chance(1 / (1 + (this.frogs / 26) ** 2))) {
+      if (!this.rng.chance(1 / (1 + (this.frogs / 36) ** 2))) {
         a.dead = true;
         a.state = 'partito';
         return;
@@ -1918,10 +2124,11 @@ export class World {
     // Pulizia: gli insetti morti diventano cibo e, alla fine, terra.
     if (!a.target) {
       for (const c of this.corpses) {
-        if (!c.taken && dist(c.x - a.x, c.y - a.y) < ANIMALS.formica.sense) {
-          a.state = 'recupera un insetto morto';
+        if (!c.taken && (!c.full || c.meat > 0) && dist(c.x - a.x, c.y - a.y) < ANIMALS.formica.sense) {
+          a.state = c.full ? 'raccoglie briciole di carne' : 'recupera un insetto morto';
           if (this.go(a, c.x, c.y, 0, speed) < 0.5) {
-            c.taken = true;
+            if (c.full) c.meat -= 0.04;
+            else c.taken = true;
             a.load = 1;
             this.feedSoil(nest.x, nest.y, 0.06);
           }
@@ -2163,7 +2370,7 @@ export class World {
       if (s === 0) {
         this.seedBank();
         // Gli afidi svernano come uova sulle piante: in primavera ripartono da lì.
-        for (let i = 0; i < 90 && this.plants.length; i++) {
+        for (let i = 0; i < 140 && this.plants.length; i++) {
           const p = this.rng.pick(this.plants);
           p.aphids = Math.max(p.aphids, 3);
         }
@@ -2216,7 +2423,7 @@ export class World {
     FLOWERS.forEach((f, sp) => {
       let n = 0;
       for (const p of this.plants) if (p.sp === sp) n++;
-      for (let i = 0; i < 2000 && n < 70; i++) {
+      for (let i = 0; i < 2000 && n < 105; i++) {
         const x = this.rng.range(10, W - 10);
         const y = this.rng.range(10, H - 10);
         if (Math.abs(this.baseMoist[this.cell(x, y)] - f.moist) < 0.16 && this.canRoot(x, y, sp)) {

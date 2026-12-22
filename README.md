@@ -47,12 +47,31 @@ Il prato si salva da solo nel browser, una volta al minuto e quando lasci la pag
 - **Topi selvatici**: escono di notte a cercare semi. Qualche scorta dimenticata germoglia lontano dalla pianta madre.
 - **Lepri**: brucano, soprattutto trifoglio, e fuggono a zigzag.
 - **Ricci**: setacciano l'erba di notte.
-- **Volpi e allocchi**: i predatori in cima. La volpe si avvicina di soppiatto e scatta, l'allocco piomba dai rami senza rumore.
+- **Volpi e allocchi**: la volpe si avvicina di soppiatto e scatta, l'allocco piomba dai rami senza rumore.
+- **Caprioli**: brucano foglie e germogli, e così frenano il bosco giovane. Fuggono dai lupi.
+- **Lupi**: un branco con una sola tana, che caccia insieme e ulula al crepuscolo.
+- **Orsi**: mangiano quasi tutto, saccheggiano gli alveari e scacciano chiunque da una carcassa. In inverno dormono, ed è allora che nascono i piccoli.
+- **Corvi**: trovano le carcasse dall'alto prima degli altri.
+- **Picchi rossi**: scavano il nido nei tronchi morti; i cavi abbandonati servono alle cinciallegre.
+- **Rondini riparie e cicogne**: arrivano in primavera e in autunno partono per l'Africa. Non tutte tornano, ma chi torna è proprio chi era partito.
+- **Lucertole e bisce**: vivono al ritmo del sole. La lucertola può lasciare la coda al predatore, la biscia si finge morta.
 - **Calabrone asiatico** (*Vespa velutina*): arriva solo se lo introduci tu, e staziona davanti agli alveari.
 
 Il maschio cerca e corteggia, la femmina sceglie: preferisce chi è in forze, grande e agile. I piccoli ereditano i geni di entrambi i genitori, tranne i fuchi, che hanno solo la madre. Il censimento mostra ogni stadio di vita, e nel diario «Chi mangia chi» conta le catture osservate.
 
 I mammiferi portano avanti la gravidanza e allattano, gli uccelli covano e imbeccano. Quando il territorio è pieno i giovani partono; se una specie perde un sesso, prima o poi arriva qualcuno da oltre il bosco.
+
+## Il paesaggio
+
+- **Alberi**: nascono dalle ghiande che i topi dimenticano e dai semi portati dal vento, crescono, invecchiano, muoiono in piedi e cadono, a volte per una tempesta. Il tronco a terra marcisce e nella radura torna la luce. Chi abitava nell'albero perde il nido.
+- **Stagni**: si abbassano con la siccità e scoprono il fango, si riempiono con la pioggia.
+- **Carcasse**: un animale grande che muore sfama lupi, orsi, volpi, corvi e formiche; poi restano le ossa, e la terra intorno diventa più fertile.
+
+Un clic su un albero o su una carcassa dice che cos'è e chi ci abita.
+
+## I parenti
+
+In un prato isolato, prima o poi sono tutti cugini. I vertebrati evitano di solito i parenti stretti, ma se non c'è altro partner si accoppiano lo stesso: i figli vivono meno e una parte muore alla nascita. Quando una specie è troppo imparentata, ogni tanto un vagabondo arriva da lontano e porta geni nuovi.
 
 ## L'evoluzione
 
@@ -69,8 +88,9 @@ Nessuno sparisce: ognuno ha il suo rifugio, e con `R` lo vedi.
 - Le coccinelle si raccolgono a grappoli sulla corteccia di pochi alberi.
 - Le farfalle adulte restano immobili sui tronchi, tra l'edera; le crisalidi aspettano sugli steli, i bruchi sotto le foglie secche.
 - I ragni stanno sotto la corteccia, le loro uova nel bozzolo.
-- Le rane riposano sul fondo dello stagno, i ricci vanno in letargo.
-- Topi, lepri, volpi, cinciallegre e allocchi restano attivi. Chi cammina lascia le orme sulla neve.
+- Le rane riposano sul fondo dello stagno, i ricci e gli orsi vanno in letargo, lucertole e bisce scendono sotto terra.
+- Rondini e cicogne sono in Africa.
+- Gli altri vertebrati restano attivi. Chi cammina lascia le orme sulla neve.
 
 Il gelo si porta via una parte degli insetti; i calabroni muoiono tutti.
 
@@ -82,6 +102,6 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/render/`: WebGL 2, shader e figure disegnate a codice
 - `src/sim/memoria.ts`: lo stato completo di un mondo, casualità compresa; se una modifica rende illeggibili i vecchi salvataggi va aumentato `SAVE`
 - `src/ui/`: interfaccia, suoni e archivio
-- `tests/`: dodici mondi simulati per quattro anni, più interventi, ereditarietà, cicli vitali, vertebrati, inverno, evoluzione e salvataggio (`npm test`)
+- `tests/`: dodici mondi simulati per quattro anni, più interventi, ereditarietà, cicli vitali, vertebrati, inverno, migrazioni, paesaggio, consanguineità, evoluzione e salvataggio (`npm test`)
 - `scripts/bilancio.ts`: andamento delle popolazioni da terminale (`npm run bilancio -- 5 alfa beta`)
 - `legacy/`: la prima versione in Python e pygame, del 2025

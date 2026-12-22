@@ -1,7 +1,7 @@
 import { Rng, hashCode, makeNoise } from '../sim/rng.ts';
 import { isBeast } from '../sim/fauna.ts';
 import { ANIMALS, FLOWERS, VERT, type Beast } from '../sim/species.ts';
-import { hidden, CELL, GH, GW, H, W, World, type Animal } from '../sim/world.ts';
+import { hidden, mature, CELL, YEAR, GH, GW, H, W, World, type Animal, type Corpse, type Tree } from '../sim/world.ts';
 import { BLUR_FS, GROUND_FS, GROUND_VS, PERSP, POST_FS, QUAD_VS, SPRITE_FS, SPRITE_VS } from './shaders.ts';
 import { B } from './bosco.ts';
 import { S, drawAtlas } from './sprites.ts';
@@ -73,7 +73,13 @@ class Batch {
 /** Stati in cui il ragno è sulla sua tela. */
 const WEB = new Set(['in agguato', 'avvolge la preda', 'valuta un pretendente']);
 /** Lato della figura, in unità di mondo. */
-const SIZE: Record<Beast, number> = { cinciallegra: 5.6, topo: 5.4, lepre: 11, riccio: 7, volpe: 17, allocco: 9 };
+export const SIZE: Record<Beast, number> = {
+  cinciallegra: 5.6, topo: 5.4, lepre: 11, riccio: 7, volpe: 17, allocco: 9,
+  capriolo: 21, lupo: 20, orso: 27, corvo: 8, picchio: 5.6, rondine: 5.6, cicogna: 15, lucertola: 3.4, biscia: 6,
+};
+/** Orme: distanza tra una e l'altra, e grandezza. */
+const PRINT: Partial<Record<Beast, [number, number]>> = { topo: [1.4, 0.9], lepre: [3.4, 1.7], riccio: [1.4, 0.9], volpe: [2.6, 1.9], capriolo: [3, 1.7], lupo: [3.2, 2.5], orso: [4, 4] };
+const PELT: Partial<Record<Beast, RGB>> = { lupo: [0.95, 1, 1.05], volpe: [1.3, 0.95, 0.72], orso: [0.72, 0.68, 0.64], lepre: [1.1, 1.1, 1], riccio: [0.7, 0.7, 0.65], cicogna: [1.7, 2, 2.4] };
 /** Quanto le cime sporgono oltre il margine alto del prato, in unità di terreno. */
 export const HEADROOM = 48;
 const TREE_H = 44;
@@ -97,6 +103,7 @@ export class Renderer {
   selected = 0;
   /** Mostra l'interno di nidi, tane e rifugi. */
   xray = false;
+  private season = 0;
   lenses: Lens[] = [];
   private flips = new Map<number, number>();
   private prints: { x: number; y: number; s: number; r: number }[] = [];
@@ -368,7 +375,7 @@ export class Renderer {
     const visible = (x: number, y: number, m = 6): boolean => x > x0 - m && x < x1 + m && y > y0 - m && y < y1 + m * 2.6;
 
     for (const l of this.lilies) {
-      if (!visible(l.x, l.y)) continue;
+      if (!visible(l.x, l.y) || !w.isWater(l.x, l.y)) continue;
       const bob = Math.sin(now * 0.7 + l.x) * 0.06;
       const cold = sat(1 - w.act) * 0.6;
       this.flat.add(l.x, l.y, bob, S.lily, l.s, l.s, 0.5, 0.5, l.rot, 0, 0, 0, mix3(WHITE, [0.8, 0.65, 0.4], cold), 1);
@@ -397,7 +404,9 @@ export class Renderer {
     this.wood(w, x0, y0, x1, y1);
     this.plants(w, visible, zoom, now);
     for (const c of w.corpses) {
-      if (visible(c.x, c.y) && c.kind !== 'girino' && !(c.kind in VERT)) this.body(this.row(c.y + 0.8), c.kind, c.x, c.y, 0.1, 2.4, 0.8, 1, sat(1 - c.t / 45) * 0.8, now, 0, 0, false);
+      if (!visible(c.x, c.y, 14) || c.kind === 'girino') continue;
+      if (c.full) this.carcass(c);
+      else this.body(this.row(c.y + 0.8), c.kind, c.x, c.y, 0.1, 2.4, 0.8, 1, sat(1 - c.t / 45) * 0.8, now, 0, 0, false);
     }
     this.footprints(w, visible);
     for (const a of w.animals) {
@@ -527,10 +536,25 @@ export class Renderer {
     this.body(wet ? this.flat : this.row(y + lift), a.kind, x, y, z, climb && !info.flies ? -Math.PI / 2 : dir, a.genes.size * grown, a.genes.hue, wet ? deep : 1, now, a.id, a.load, a.moving && (a.kind !== 'rana' || z > 0.15 || wet), a.female);
   }
 
+  /** Prima la pelliccia, poi solo ossa, infine più niente. */
+  private carcass(c: Corpse): void {
+    const kind = c.kind as Beast;
+    const s = SIZE[kind] * (kind === 'capriolo' ? 0.95 : 0.85);
+    const f = Math.cos(c.dir) < 0 ? -1 : 1;
+    const left = c.meat > 0 ? c.meat / c.full : 0;
+    const row = this.row(c.y);
+    this.flat.add(c.x, c.y, 0, S.shadow, s, s * 0.36, 0.5, 0.5, 0, 0, 0, 0, BLACK, 0.4 * (left ? 1 : 0.4));
+    if (left < 0.6) row.add(c.x, c.y, 0, B.bones, s * f, s, 0.5, 0.18, 0, 0, 0, 0, WHITE, left ? 1 : sat((170 - c.t) / 50));
+    if (left) row.add(c.x, c.y, 0, B.carcass, s * f, s, 0.5, 0.18, 0, 0, 0, 0, PELT[kind] ?? WHITE, smooth(0.05, 0.55, left));
+  }
+
   private eggs(a: Animal, x: number, y: number, z: number, now: number): void {
     const s = 0.75 + 0.06 * a.clutch;
     if (a.of === 'rana') this.flat.add(x, y, 0, S.spawn, s * 2.1 + 0.1 * Math.sin(now + a.id), s * 1.6, 0.5, 0.5, a.id, 0, 0, 0, WHITE, 0.95);
-    else {
+    else if (a.of === 'lucertola' || a.of === 'biscia') {
+      // Mezze sepolte nella terra.
+      for (let i = 0; i < Math.min(6, a.clutch); i++) this.row(y + 0.3).add(x + Math.cos(i * 2.4 + a.id) * 0.7, y, Math.sin(i * 2.4 + a.id) * 0.3 - 0.1, B.egg, 0.75, 0.95, 0.5, 0.3, i * 2.4, 0, 0, 0, WHITE, 1);
+    } else {
       const cell = a.of === 'farfalla' ? S.eggsButterfly : a.of === 'coccinella' ? S.eggsLadybug : S.eggSac;
       this.row(y + 0.35).add(x, y, z, cell, s, s, 0.5, 0.5, Math.sin(a.id) * 0.4, z > 0.8 ? 0.5 : 0, 0, 0, WHITE, 1);
     }
@@ -638,6 +662,12 @@ export class Renderer {
     for (const t of w.trees) {
       const h = TREE_H * t.s;
       if (t.x < x0 - 22 || t.x > x1 + 22 || t.y < y0 - 14 || t.y > y1 + HEADROOM * 1.6) continue;
+      if (t.state === 'tronco') {
+        this.log(t);
+        continue;
+      }
+      const dead = t.state === 'secco';
+      const bark: RGB = dead ? (t.sp === 2 ? [1, 0.72, 0.5] : [0.92, 0.9, 0.88]) : t.sp === 1 ? [0.84, 0.84, 0.82] : WHITE;
       const lag = ((t.id * 0.618) % 1) * 0.25;
       this.flat.add(t.x, t.y, 0, S.shadow, 34 * t.s, 19 * t.s, 0.5, 0.5, 0, 0, 0, 0, BLACK, 0.4);
       // Da vicino le chiome che coprono il centro della scena diventano trasparenti.
@@ -646,12 +676,12 @@ export class Renderer {
       const alpha = 1 - 0.86 * over * near;
       const row = this.row(t.y);
       const cell = t.sp === 2 ? B.fir : B.tree + t.sp * 2;
-      row.add(t.x, t.y, 0, cell, h * (t.sp === 2 ? 0.82 : 1), h, 0.5, 0.018, 0, 0.02, 0.3, 0, t.sp === 1 ? [0.84, 0.84, 0.82] : WHITE, Math.max(alpha, t.sp === 2 ? 0 : 0.32));
+      row.add(t.x, t.y, 0, cell, h * (t.sp === 2 ? 0.82 : 1), h, 0.5, 0.018, 0, 0.02, 0.3, 0, bark, Math.max(alpha, t.sp === 2 ? 0 : 0.32));
       this.shade.add(t.x, t.y, 0, cell, h * (t.sp === 2 ? 0.82 : 1), h, 0.5, 0.018, 0, 0.02, 0, 0, WHITE, 0.7);
       const base = (t.sp === 1 ? 6.6 : 9.6) * t.s;
-      row.add(t.x, t.y, 0, B.trunk + t.sp * 2, base * 0.94, base * 1.5, 0.5, 0.012, 0, 0, 0.3, 0.02, t.sp === 1 ? [0.84, 0.84, 0.82] : WHITE, 1);
-      if (t.sp === 2) continue;
-      const leaves = smooth(0.12 + lag, 0.75 + lag, phase) * (1 - smooth(2.5 + lag, 3.05 + lag, phase));
+      row.add(t.x, t.y, 0, B.trunk + t.sp * 2, base * 0.94, base * 1.5, 0.5, 0.012, 0, 0, 0.3, 0.02, bark, 1);
+      if (t.sp === 2 || dead) continue;
+      const leaves = smooth(0.12 + lag, 0.75 + lag, phase) * (1 - smooth(2.5 + lag, 3.05 + lag, phase)) * (1 - 0.45 * smooth(0.85, 1, t.age / t.maxAge));
       if (leaves < 0.03) continue;
       const green: RGB = t.sp === 1 ? [0.72, 0.86, 0.42] : [0.5, 0.68, 0.34];
       const fresh = 1 - smooth(0.5, 1.1, phase);
@@ -670,12 +700,48 @@ export class Renderer {
     }
     for (const d of w.fauna.dens) {
       if (d.x < x0 - 6 || d.x > x1 + 6 || d.y < y0 - 6 || d.y > y1 + 50) continue;
-      if (VERT[d.kind].bird) this.row(d.y).add(d.x, d.y, d.z, B.hole, d.kind === 'allocco' ? 3 : 1.7, d.kind === 'allocco' ? 3.4 : 2, 0.5, 0.5, 0, 0.02, 0, 0.02, WHITE, 1);
-      else if (d.kind !== 'lepre') {
-        const s = d.kind === 'volpe' ? 11 : d.kind === 'riccio' ? 8 : 3.6;
-        this.row(d.y).add(d.x, d.y, 0, d.kind === 'riccio' ? B.leaves : B.burrow, s, s, 0.5, 0.04, 0, 0, 0, 0, WHITE, 1);
+      switch (d.kind) {
+        case 'cicogna':
+        case 'corvo': {
+          const s = d.kind === 'cicogna' ? 9 : 6;
+          (d.kind === 'cicogna' ? this.top : this.row(d.y + 0.5)).add(d.x, d.y, d.z, B.nest, s, s, 0.5, 0.33, 0, 0, 0, 0.02, WHITE, 1);
+          break;
+        }
+        case 'rondine':
+          this.row(d.y).add(d.x, d.y, 0.6, B.hole, 1.3, 1.1, 0.5, 0.5, 0, 0, 0, 0.02, WHITE, 1);
+          break;
+        case 'cinciallegra':
+        case 'picchio':
+        case 'allocco': {
+          const big = d.kind === 'allocco';
+          this.row(d.y).add(d.x, d.y, d.z, B.hole, big ? 3 : 1.7, big ? 3.4 : 2, 0.5, 0.5, 0, 0.02, 0, 0.02, WHITE, 1);
+          break;
+        }
+        case 'lucertola':
+          this.row(d.y).add(d.x, d.y, 0, S.rock + (d.id % 2), 3, 2.5, 0.5, 0.04, 0, 0, 0, 0, WHITE, 1);
+          break;
+        case 'lepre':
+        case 'capriolo':
+          break;
+        default: {
+          const s = { volpe: 11, lupo: 14, orso: 19, riccio: 8, biscia: 3, topo: 3.6 }[d.kind];
+          this.row(d.y).add(d.x, d.y, 0, d.kind === 'riccio' ? B.leaves : B.burrow, s, s, 0.5, 0.04, 0, 0, 0, 0, WHITE, 1);
+        }
       }
     }
+  }
+
+  /** Un tronco caduto: il muschio lo copre, poi la terra lo riprende. */
+  private log(t: Tree): void {
+    const s = 34 * t.s;
+    const f = t.id % 2 ? 1 : -1;
+    const old = t.t / (YEAR * 1.8);
+    const a = sat((1 - old) * 6);
+    const row = this.row(t.y + 0.4);
+    const c: RGB = t.sp === 1 ? [1.55, 1.75, 2.05] : t.sp === 2 ? [0.95, 0.82, 0.75] : WHITE;
+    this.flat.add(t.x, t.y, 0, S.shadow, s, s * 0.3, 0.5, 0.5, 0, 0, 0, 0, BLACK, 0.45 * a);
+    row.add(t.x, t.y, 0, B.log, s * f, s * (1 - 0.35 * old), 0.5, 0.175, 0, 0, 0, 0, mix3(c, [0.62, 0.52, 0.42], old * 0.8), a);
+    if (old > 0.12) row.add(t.x, t.y, 0, B.moss, s * f, s * (1 - 0.35 * old), 0.5, 0.175, 0, 0, 0, 0, WHITE, a * smooth(0.12, 0.5, old));
   }
 
   /** Sulla neve restano le orme di chi non dorme. */
@@ -686,13 +752,13 @@ export class Renderer {
     }
     if (w.snow > 0.25) {
       for (const a of w.animals) {
-        if (!isBeast(a) || VERT[a.kind].bird || !a.moving || hidden(a) || w.isWater(a.x, a.y)) continue;
+        if (!isBeast(a) || !PRINT[a.kind] || !a.moving || hidden(a) || w.isWater(a.x, a.y)) continue;
         const last = this.lastPrint.get(a.id);
-        const step = a.kind === 'volpe' ? 2.6 : a.kind === 'lepre' ? 3.4 : 1.4;
+        const [step, wide] = PRINT[a.kind]!;
         if (last && Math.hypot(last[0] - a.x, last[1] - a.y) < step) continue;
         this.lastPrint.set(a.id, [a.x, a.y]);
         const side = this.prints.length % 2 ? 0.4 : -0.4;
-        this.prints.push({ x: a.x + Math.sin(a.dir) * side, y: a.y + Math.cos(a.dir) * side, s: a.kind === 'volpe' ? 1.9 : a.kind === 'lepre' ? 1.7 : 0.9, r: a.dir - Math.PI / 2 });
+        this.prints.push({ x: a.x + Math.sin(a.dir) * side, y: a.y + Math.cos(a.dir) * side, s: wide, r: a.dir - Math.PI / 2 });
       }
       if (this.prints.length > 2600) this.prints.splice(0, this.prints.length - 2600);
     }
@@ -704,11 +770,16 @@ export class Renderer {
 
   private beast(a: Animal & { kind: Beast }, k: number, now: number, visible: (x: number, y: number, m?: number) => boolean): void {
     if (hidden(a)) return;
-    const x = mix(a.px, a.x, k);
+    const v = VERT[a.kind];
+    // I cicognini stanno sul nido, in vista e un po' stretti.
+    const chick = a.age < v.wean;
+    const x = mix(a.px, a.x, k) + (chick ? ((a.id % 5) - 2) * 1.2 : 0);
     const y = mix(a.py, a.y, k);
     const z = mix(a.pz, a.z, k);
     if (!visible(x, y, 14 + z)) return;
-    const size = SIZE[a.kind] * a.genes.size;
+    // I giovani si riconoscono perché sono più piccoli.
+    const grown = chick ? 0.25 + 0.35 * (a.age / v.wean) : v.bird ? 1 : v.wean ? 0.62 + 0.38 * sat((a.age - v.wean) / (v.adult - v.wean)) : 0.4 + 0.6 * sat(a.age / v.adult);
+    const size = SIZE[a.kind] * a.genes.size * grown;
     this.flat.add(x + z * 0.25, y, 0, S.shadow, size * 0.85, size * 0.3, 0.5, 0.5, 0, 0, 0, 0, BLACK, 0.5 / (1 + z * 0.05));
     if (a.id === this.selected) {
       const s = size * 1.25 + Math.sin(now * 3) * 0.2;
@@ -717,14 +788,36 @@ export class Renderer {
     const c = Math.cos(a.dir);
     if (Math.abs(c) > 0.25) this.flips.set(a.id, Math.sign(c));
     // Gli uccelli in quota passano sopra a tutto.
-    this.drawBeast(z > 6 ? this.top : this.row(y + 0.6), a.kind, x, y, z, this.flips.get(a.id) ?? 1, a.genes.size, a.moving, now, a.id, a.state);
+    const cling = a.kind === 'picchio' && !a.moving;
+    const flip = cling ? (a.id % 2 ? -1 : 1) : this.flips.get(a.id) ?? 1;
+    this.drawBeast(z > 6 ? this.top : this.row(y + 0.6), a.kind, x, y, z, flip, a.genes.size * grown, a.moving, now, a.id, a.state, a);
   }
 
   /** Un vertebrato di fianco, con zampe e ali che si muovono. */
-  private drawBeast(b: Batch, kind: Beast, x: number, y: number, z: number, f: number, k: number, moving: boolean, now: number, id: number, state: string): void {
+  private drawBeast(b: Batch, kind: Beast, x: number, y: number, z: number, f: number, k: number, moving: boolean, now: number, id: number, state: string, a: Animal): void {
     const s = SIZE[kind] * k;
     const part = (cell: number, dx: number, dz: number, w: number, h: number, ax: number, ay: number, rot = 0, c: RGB = WHITE): void => b.add(x + dx * f, y, z + dz, cell, w * f, h, ax, ay, rot * f, 0, 0, 0.02, c, 1);
     const run = state === 'fugge' || state === 'scatta' || state.startsWith('insegue');
+    const eats = state.startsWith('bruca') || state === 'mangia una carcassa' || state.startsWith('scava') || state.startsWith('cerca bacche') || state.startsWith('fa scorta');
+    /** Quattro zampe che si alternano a coppie; al galoppo il corpo si alza. */
+    const quad = (body: number, legs: [number, number], top: number, wide: number, foot: number, far: RGB, near: RGB, tail?: () => void): number => {
+      const pace = now * (run ? 15 : 7.5) + id;
+      const bob = moving ? Math.abs(Math.sin(pace)) * (run ? 0.045 : 0.012) * s : 0;
+      const leg = (px: number, phase: number, c: RGB): void => part(B.leg, (px / 512 - 0.5) * s, top * s + bob, wide * s, (top + 0.02) * s, 0.49, 0.97, moving ? Math.sin(pace + phase) * (run ? 0.75 : 0.36) : 0, c);
+      leg(legs[0] + 22, 0, far);
+      leg(legs[1] + 22, 3.1, far);
+      tail?.();
+      leg(legs[0], 3.1, near);
+      leg(legs[1], 0, near);
+      part(body, 0, bob, s, s, 0.5, foot, moving ? Math.sin(pace) * (run ? 0.05 : 0.012) : eats ? -0.13 + Math.sin(now * 4 + id) * 0.02 : 0);
+      return bob;
+    };
+    const flapper = (body: () => void, wing: number, dz: number, w: number, h: number, rate: number, tint: RGB): void => {
+      const flap = 0.3 + 0.7 * Math.sin(now * rate + id);
+      part(wing, 0, dz, w * 0.9, h * 0.92 * flap, 0.58, 0.06, 0.08, [tint[0] * 0.78, tint[1] * 0.78, tint[2] * 0.82]);
+      body();
+      part(wing, 0, dz, w, h * flap, 0.58, 0.06, 0, tint);
+    };
     switch (kind) {
       case 'volpe': {
         const pace = now * (run ? 17 : 8) + id;
@@ -762,6 +855,37 @@ export class Renderer {
         part(B.owlWing, 0, 0.5, s, s * 1.08 * flap, 0.6, 0.07);
         break;
       }
+      case 'capriolo': {
+        const up = quad(B.deer, [142, 312], 0.5, 0.27, 0.04, [0.44, 0.27, 0.16], [0.62, 0.39, 0.22]);
+        // I palchi cadono in autunno e ricrescono in primavera.
+        if (!a.female && mature(a) && !(state === 'dorme nel folto') && this.season < 3) part(B.antler, 0.27 * s, 0.86 * s + up, 0.2 * s, 0.24 * s, 0.55, 0.05, eats && !moving ? -0.13 : 0);
+        break;
+      }
+      case 'lupo':
+        quad(B.wolf, [140, 336], 0.42, 0.4, 0.07, [0.33, 0.3, 0.28], [0.55, 0.51, 0.45], () => part(B.wolfTail, -0.29 * s, 0.4 * s, 0.4 * s, 0.4 * s, 0.96, 0.57, (run ? 0.1 : 0.62) + Math.sin(now * 2 + id) * 0.07));
+        break;
+      case 'orso':
+        quad(B.bear, [118, 316], 0.37, 0.62, 0.05, [0.24, 0.15, 0.1], [0.4, 0.26, 0.18]);
+        break;
+      case 'corvo':
+        if (!moving || z < 0.4) part(B.crow, 0, moving ? Math.abs(Math.sin(now * 9 + id)) * 0.4 : 0, s, s, 0.5, 0.125, state.startsWith('mangia') ? -0.35 + Math.sin(now * 7) * 0.15 : state === 'gracchia' ? Math.sin(now * 5 + id) * 0.09 : 0);
+        else flapper(() => part(B.crow, 0, 0, s, s * 0.8, 0.5, 0.5, -0.32), B.owlWing, 0.2, s, s * 1.05, 6.5, [0.26, 0.28, 0.4]);
+        break;
+      case 'picchio':
+        if (!moving) part(B.pecker, 0, 0, s, s, 0.5, 0.4, state.startsWith('tambura') ? Math.max(0, Math.sin(now * 1.1 + id)) * Math.sin(now * 50) * 0.13 : Math.sin(now * 2 + id) * 0.04);
+        else flapper(() => part(B.peckerFly, 0, 0, s, s, 0.5, 0.5), B.peckerWing, 0, s * 0.8, s * 0.85, Math.sin(now * 2 + id) > -0.3 ? 22 : 0, WHITE);
+        break;
+      case 'rondine':
+        flapper(() => part(B.swallow, 0, 0, s, s, 0.5, 0.5, Math.sin(now * 1.7 + id) * 0.16), B.swallowWing, 0.1, s * 0.8, s * 0.95, Math.sin(now * 1.3 + id * 2) > -0.2 ? 15 : 0.6, WHITE);
+        break;
+      case 'cicogna':
+        if (moving && z > 1.2) flapper(() => part(B.storkFly, 0, 0, s, s, 0.5, 0.48), B.storkWing, 0.1, s, s, state === 'parte verso sud' ? 1.2 : 3.6, WHITE);
+        else part(B.stork, 0, moving ? Math.abs(Math.sin(now * 4 + id)) * 0.25 : 0, s, s, 0.5, 0.03, state === 'affonda il becco' ? -0.35 : state.startsWith('batte') ? Math.sin(now * 14) * 0.06 : moving ? Math.sin(now * 4 + id) * 0.04 : 0);
+        break;
+      case 'lucertola':
+      case 'biscia':
+        this.reptile(b, kind, x, y, z, k, moving, now, a);
+        break;
       case 'cinciallegra': {
         if (!moving) {
           part(S.birdBody, 0, s * 0.32, s, s, 0.5, 0.45, 0.32);
@@ -777,6 +901,44 @@ export class Renderer {
         break;
       }
     }
+  }
+
+  /** I rettili si vedono dall'alto, aderenti al suolo. */
+  private reptile(b: Batch, kind: 'lucertola' | 'biscia', x: number, y: number, z: number, k: number, moving: boolean, now: number, a: Animal): void {
+    const lift = z + 0.35;
+    const c = Math.cos(a.dir);
+    const sn = Math.sin(a.dir);
+    if (kind === 'lucertola') {
+      const s = SIZE.lucertola * k;
+      const wag = moving ? Math.sin(now * 15 + a.id) * 0.16 : 0;
+      const rot = Math.atan2(-c, -sn * PERSP);
+      const tail = 0.15 + 0.85 * a.tail;
+      b.add(x - c * s * 0.24, y, lift + sn * PERSP * s * 0.24, B.lizardTail, s * 0.8, s * tail, 0.5, 0.97, rot - wag * 2, 0, 0, 0.02, WHITE, 1);
+      b.add(x, y, lift, B.lizard, s, s, 0.5, 0.5, rot + wag, 0, 0, 0.02, WHITE, 1);
+      return;
+    }
+    const sham = a.state === 'si finge morta';
+    const n = 17;
+    const step = 0.56 * k;
+    const pts: [number, number][] = [];
+    for (let i = 0; i < n; i++) {
+      if (moving || sham) {
+        const al = (n / 2 - i) * step;
+        const lat = Math.sin(i * 0.72 - (moving ? now * 7 : 0) + a.id) * 0.62 * k * Math.min(1, 0.35 + i / 6);
+        pts.push([c * al - sn * lat, -(sn * al + c * lat) * PERSP]);
+      } else {
+        // Al sole sta arrotolata, con la testa appoggiata in cima.
+        const t = i * 0.82 + a.id;
+        const d = (0.35 + i * 0.075) * k;
+        pts.push([Math.cos(t) * d * 1.25, Math.sin(t) * d * 0.8]);
+      }
+    }
+    for (let i = n - 1; i > 0; i--) {
+      const w = 0.92 * k * Math.min(1, 0.3 + (n - i) * 0.12) * (i < 3 ? 0.86 : 1);
+      b.add(x + pts[i][0], y, lift + pts[i][1], B.snake, w, w, 0.5, 0.5, Math.atan2(pts[i - 1][1] - pts[i][1], pts[i - 1][0] - pts[i][0]), 0, 0, 0.02, sham ? [1.7, 1.7, 1.6] : WHITE, 1);
+    }
+    const h = Math.atan2(pts[1][0] - pts[0][0], pts[0][1] - pts[1][1]);
+    b.add(x + pts[0][0], y, lift + pts[0][1], B.snakeHead, 1.15 * k, 1.35 * k, 0.5, 0.4, h, 0, 0, 0.02, WHITE, 1);
   }
 
   /** Dentro nidi, tane e rifugi: tutti se richiesto, altrimenti solo quello di chi stai seguendo. */
@@ -822,14 +984,14 @@ export class Renderer {
       list.sort((a, b) => b.age - a.age);
       const kids = list.filter((a) => a.kind === 'uovo' || (isBeast(a) && a.age < VERT[a.kind].wean));
       const grown = list.filter((a) => !kids.includes(a));
-      grown.forEach((a, i) => this.drawBeast(this.top, d.kind, d.x + (i - (grown.length - 1) / 2) * s * 0.4 * k, d.y, z - s * 0.3 * k + (VERT[d.kind].bird ? 0 : 0.1), i % 2 ? -1 : 1, k * (grown.length > 1 ? 0.68 : 0.86), false, now, a.id, 'dorme'));
+      grown.forEach((a, i) => this.drawBeast(this.top, d.kind, d.x + (i - (grown.length - 1) / 2) * s * 0.4 * k, d.y, z - s * 0.3 * k + (VERT[d.kind].bird ? 0 : 0.1), i % 2 ? -1 : 1, k * (grown.length > 1 ? 0.68 : 0.86), false, now, a.id, 'dorme', a));
       const eggs = kids.find((a) => a.kind === 'uovo');
       const n = eggs ? eggs.clutch : kids.length;
       for (let i = 0; i < n; i++) {
         const px = d.x + (i - (n - 1) / 2) * Math.min(0.34, 1.05 / n) * s * k;
         const pz = z - s * 0.42 * k + Math.abs(i - (n - 1) / 2) * 0.05 * s * k;
         if (eggs) this.top.add(px, d.y, pz, B.egg, s * 0.24 * k, s * 0.26 * k, 0.5, 0.2, 0, 0, 0, 0.3, WHITE, 1);
-        else this.drawBeast(this.top, d.kind, px, d.y, pz, i % 2 ? 1 : -1, k * (0.24 + 0.2 * sat(kids[i].age / VERT[d.kind].wean)), false, now, kids[i].id, 'dorme');
+        else this.drawBeast(this.top, d.kind, px, d.y, pz, i % 2 ? 1 : -1, k * (0.24 + 0.2 * sat(kids[i].age / VERT[d.kind].wean)), false, now, kids[i].id, 'dorme', kids[i]);
       }
     }
     if (!this.xray) return;
@@ -894,6 +1056,7 @@ export class Renderer {
     const around = (c: number): number => Math.max(0, 1 - Math.abs(((phase - c + 6) % 4) - 2));
     const season = [around(0.5), around(1.5), smooth(1.9, 2.5, phase) * (1 - smooth(2.9, 3.5, phase)), smooth(2.8, 3.3, phase) + (1 - smooth(0, 0.35, phase))].map(sat);
 
+    this.season = w.season;
     this.uploadField(w);
     this.compose(w, k, now, night);
 
@@ -914,6 +1077,7 @@ export class Renderer {
     gl.uniform2f(g.u.uSize, W, H);
     gl.uniform4f(g.u.uSeason, season[0], season[1], season[2], season[3]);
     gl.uniform1f(g.u.uSnow, w.snow);
+    gl.uniform1f(g.u.uLevel, w.level);
     const sky = mix3(mix3([0.1, 0.14, 0.3], [0.62, 0.78, 0.88], day), [0.98, 0.68, 0.46], golden * 0.8);
     gl.uniform3f(g.u.uSky, ...sky);
     gl.uniform1f(g.u.uNight, night);

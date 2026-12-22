@@ -18,7 +18,7 @@ for (const code of codes) {
     if (i % Math.round(YEAR / DT / 8) === 0) {
       const c = w.counts();
       console.log(
-        `a${(w.time / YEAR).toFixed(2)} fio ${c.fiori} fior ${w.plants.filter((p) => p.bloom > 0.5).length} afi ${c.afidi} api ${c.ape}/${w.nests.filter((n) => n.type === 'alveare').map((n) => n.food.toFixed(0))} fuc ${c.fuco} | uov ${c.uova_farfalla} bru ${c.bruco} cri ${c.crisalide} far ${c.farfalla} | uov ${c.uova_coccinella} lar ${c.larva} pup ${c.pupa} coc ${c.coccinella} | for ${c.formica} | uov ${c.uova_ragno} rag ${c.ragno} | uov ${c.uova_rana} gir ${c.girino} ran ${c.rana} | cin ${c.cinciallegra}+${c.piccoli_cinciallegra} top ${c.topo}+${c.piccoli_topo} lep ${c.lepre}+${c.piccoli_lepre} ric ${c.riccio}+${c.piccoli_riccio} vol ${c.volpe}+${c.piccoli_volpe} all ${c.allocco}+${c.piccoli_allocco} | T${w.temp.toFixed(0)}`,
+        `a${(w.time / YEAR).toFixed(2)} fio ${c.fiori} fior ${w.plants.filter((p) => p.bloom > 0.5).length} afi ${c.afidi} api ${c.ape}/${w.nests.filter((n) => n.type === 'alveare').map((n) => n.food.toFixed(0))} fuc ${c.fuco} | uov ${c.uova_farfalla} bru ${c.bruco} cri ${c.crisalide} far ${c.farfalla} | uov ${c.uova_coccinella} lar ${c.larva} pup ${c.pupa} coc ${c.coccinella} | for ${c.formica} | uov ${c.uova_ragno} rag ${c.ragno} | uov ${c.uova_rana} gir ${c.girino} ran ${c.rana} | cin ${c.cinciallegra}+${c.piccoli_cinciallegra} top ${c.topo}+${c.piccoli_topo} lep ${c.lepre}+${c.piccoli_lepre} ric ${c.riccio}+${c.piccoli_riccio} vol ${c.volpe}+${c.piccoli_volpe} all ${c.allocco}+${c.piccoli_allocco} cap ${c.capriolo}+${c.piccoli_capriolo} lup ${c.lupo}+${c.piccoli_lupo} ors ${c.orso}+${c.piccoli_orso} cor ${c.corvo}+${c.piccoli_corvo} pic ${c.picchio}+${c.piccoli_picchio} ron ${c.rondine}+${c.piccoli_rondine} cic ${c.cicogna}+${c.piccoli_cicogna} luc ${c.lucertola} bis ${c.biscia} | alberi ${w.trees.filter((t) => t.state === 'vivo').length} stagni ${w.level.toFixed(2)} | T${w.temp.toFixed(0)}`,
       );
     }
   }
@@ -26,5 +26,5 @@ for (const code of codes) {
   const sp = [0, 0, 0, 0, 0, 0];
   for (const p of w.plants) sp[p.sp]++;
   console.log([...w.eaten].map(([k, n]) => `${k} ${n.toFixed(0)}`).join(', '));
-  console.log(`arrivi ${w.rescues}+${w.fauna.arrivals} accoppiamenti ${w.matings} nascite ${w.births} gen.farfalle ${gen} specie ${sp} | ${((performance.now() - start) / steps).toFixed(3)} ms/passo, max ${worst.toFixed(1)}`);
+  console.log(`arrivi ${w.rescues}+${w.fauna.arrivals}+${w.fauna.outsiders} deboli ${w.stirpe.frail} accoppiamenti ${w.matings} nascite ${w.births} gen.farfalle ${gen} specie ${sp} | ${((performance.now() - start) / steps).toFixed(3)} ms/passo, max ${worst.toFixed(1)}`);
 }

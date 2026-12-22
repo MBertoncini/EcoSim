@@ -19,18 +19,41 @@ export const B = {
   owlWing: big(14),
   foxTail: big(15),
   lens: big(16),
+  deer: big(17),
+  wolf: big(18),
+  wolfTail: big(19),
+  bear: big(20),
+  crow: big(21),
+  stork: big(22),
+  storkFly: big(23),
+  storkWing: big(24),
+  log: big(25),
+  moss: big(26),
+  carcass: big(27),
+  bones: big(28),
   leg: 84,
   burrow: 85,
   leaves: 86,
   hole: 87,
   print: 88,
   egg: 89,
+  antler: 90,
+  pecker: 91,
+  peckerFly: 92,
+  peckerWing: 93,
+  swallow: 94,
+  swallowWing: 95,
+  nest: 96,
+  lizard: 97,
+  lizardTail: 98,
+  snake: 99,
+  snakeHead: 100,
 } as const;
 
 type Pt = [number, number];
-type At = (i: number, fn: (c: Ctx, r: Rng) => void) => void;
+export type At = (i: number, fn: (c: Ctx, r: Rng) => void) => void;
 
-function shape(c: Ctx, start: Pt, ...curves: [number, number, number, number, number, number][]): void {
+export function shape(c: Ctx, start: Pt, ...curves: [number, number, number, number, number, number][]): void {
   c.beginPath();
   c.moveTo(...start);
   for (const k of curves) c.bezierCurveTo(...k);
@@ -38,7 +61,7 @@ function shape(c: Ctx, start: Pt, ...curves: [number, number, number, number, nu
 }
 
 /** Pelo o piume: trattini fitti dentro la figura appena tracciata. */
-function fur(c: Ctx, r: Rng, n: number, box: [number, number, number, number], ang: number, len: number, cols: string[], w = 2): void {
+export function fur(c: Ctx, r: Rng, n: number, box: [number, number, number, number], ang: number, len: number, cols: string[], w = 2): void {
   c.save();
   c.clip();
   c.lineWidth = w;
@@ -55,7 +78,7 @@ function fur(c: Ctx, r: Rng, n: number, box: [number, number, number, number], a
   c.restore();
 }
 
-function eye(c: Ctx, x: number, y: number, s: number, iris = '#1a120d'): void {
+export function eye(c: Ctx, x: number, y: number, s: number, iris = '#1a120d'): void {
   blob(c, x, y, s, s);
   c.fillStyle = iris;
   c.fill();

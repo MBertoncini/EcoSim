@@ -1,4 +1,5 @@
 import { Rng } from '../sim/rng.ts';
+import { drawBeasts } from './bestie.ts';
 import { drawWood } from './bosco.ts';
 
 /**
@@ -1411,6 +1412,7 @@ export function drawAtlas(): HTMLCanvasElement {
   scenery(at);
   light(at);
   drawWood(at);
+  drawBeasts(at);
   return canvas;
 }
 

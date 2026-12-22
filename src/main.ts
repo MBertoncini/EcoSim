@@ -4,10 +4,11 @@ import '@fontsource/alegreya-sans/latin-500.css';
 import '@fontsource/alegreya-sans/latin-700.css';
 import './ui/style.css';
 import { PERSP } from './render/shaders.ts';
-import { HEADROOM, Renderer } from './render/renderer.ts';
+import { HEADROOM, SIZE, Renderer } from './render/renderer.ts';
 import { isBeast } from './sim/fauna.ts';
-import { DT, H, W, World, hidden, type Animal, type Nest, type Plant } from './sim/world.ts';
-import { restore, snapshot } from './sim/memoria.ts';
+import { ANIMALS } from './sim/species.ts';
+import { DT, H, W, World, YEAR, hidden, type Animal, type Nest, type Plant, type Tree } from './sim/world.ts';
+import { SAVE, restore, snapshot } from './sim/memoria.ts';
 import { Archivio, Turno, fromFile, toFile, type Meta } from './ui/archivio.ts';
 import { season } from './ui/raccolta.ts';
 import { Ambience } from './ui/audio.ts';
@@ -50,6 +51,8 @@ function farewell(a: Animal): string {
     veleno: 'il pesticida non perdona',
     accoppiamento: 'i fuchi muoiono accoppiandosi con la regina',
     rivale: 'nell’alveare c’è già una regina',
+    debole: 'i genitori erano parenti stretti, ed era troppo debole',
+    caduto: 'il suo albero è caduto',
   };
   return `${who} non c’è più: ${why[a.state] ?? 'addio'}`;
 }
@@ -138,10 +141,12 @@ async function start(): Promise<void> {
     let why = store ? '' : 'Questo browser non permette di salvare: usa un file';
     if (!(await turn.take(code))) why = 'Aperto anche in un’altra scheda: qui non si salva';
     let w: World | undefined;
+    let past = false;
     let view: Meta['view'] | undefined;
     try {
       const old = await store?.get(code);
       if (old) {
+        past = old.saved.ecosim < SAVE;
         w = restore(old.saved);
         view = old.meta.view;
       }
@@ -149,7 +154,7 @@ async function start(): Promise<void> {
       // Non si riesce a leggere, ma non lo si sovrascrive: potrebbe tornare utile.
       console.error(err);
       w = undefined;
-      why = 'Il salvataggio non si legge: questo prato è ripartito da capo e non si salva';
+      why = past ? 'Salvato quando il prato era più piccolo: qui riparte da capo e non si salva. In «Prati» puoi ricominciarlo' : 'Il salvataggio non si legge: questo prato è ripartito da capo e non si salva';
     }
     if (mine !== opening) return;
     blocked = why;
@@ -322,6 +327,26 @@ async function start(): Promise<void> {
     goal.y += ((sy - renderer.height / 2) * k) / PERSP;
   };
 
+  /** Alberi e carcasse non si seguono, ma raccontano qualcosa. */
+  const describe = (sx: number, sy: number): void => {
+    const [x, y] = renderer.toWorld(sx, sy);
+    const c = world.corpses.find((o) => o.full && Math.hypot(o.x - x, o.y - y) < 6);
+    if (c) return hud.toast(c.meat > 0 ? `Carcassa di ${ANIMALS[c.kind].name.toLowerCase()}: ne resta ${c.meat > c.full * 0.66 ? 'quasi tutta' : c.meat > c.full * 0.33 ? 'circa metà' : 'poco'}` : `Ossa di ${ANIMALS[c.kind].name.toLowerCase()}: la terra sta riprendendo il resto`);
+    let tree: Tree | undefined;
+    for (const t of world.trees) {
+      const [tx, ty] = renderer.toScreen(t.x, t.y);
+      const wide = t.state === 'tronco' ? 14 * t.s : 1.5 + 2.5 * t.s;
+      if (Math.abs(tx - sx) < Math.max(10, wide * cam.zoom) && sy < ty + 8 && sy > ty - Math.max(20, (t.state === 'tronco' ? 6 : 40 * t.s) * cam.zoom) && (!tree || t.y > tree.y)) tree = t;
+    }
+    if (!tree) return;
+    const name = ['Quercia', 'Betulla', 'Abete'][tree.sp];
+    const o = tree.sp === 2 ? 'o' : 'a';
+    const years = Math.floor(tree.age / YEAR);
+    const homes = [...new Set(world.fauna.dens.filter((d) => d.tree === tree!.id).map((d) => ANIMALS[d.kind].name.toLowerCase()))];
+    const age = years < 1 ? 'nat' + o + ' da meno di un anno' : `${years} ${years === 1 ? 'anno' : 'anni'}`;
+    hud.toast((tree.state === 'tronco' ? `Tronco caduto di ${name.toLowerCase()}: funghi e insetti lo stanno smontando` : tree.state === 'secco' ? `${name} mort${o}, ancora in piedi` : `${name}, ${age}`) + (homes.length ? `. Ci abita: ${homes.join(', ')}` : ''));
+  };
+
   const pick = (sx: number, sy: number): void => {
     for (const l of [...renderer.lenses].reverse()) {
       if (Math.hypot(l.x - sx, l.y - sy) > l.r) continue;
@@ -334,7 +359,7 @@ async function start(): Promise<void> {
     let bd = 26;
     for (const a of world.animals) {
       if (hidden(a)) continue;
-      const big = isBeast(a) ? (a.kind === 'volpe' ? 5 : a.kind === 'topo' ? 1.6 : 3) : 0;
+      const big = isBeast(a) ? SIZE[a.kind] * 0.29 : 0;
       const [x, y] = renderer.toScreen(a.x, a.y, a.z + big);
       const d = Math.max(0, Math.hypot(x - sx, y - sy) - big * cam.zoom * 0.8);
       if (d < bd) {
@@ -362,6 +387,7 @@ async function start(): Promise<void> {
         flower = p;
       }
     }
+    if (!flower) describe(sx, sy);
     select(undefined, flower);
   };
 
@@ -476,7 +502,10 @@ async function start(): Promise<void> {
     }
     const k = debt / DT;
 
-    if (animal?.dead) {
+    if (animal?.gone) {
+      hud.toast(`${animal.name} è partit${animal.female ? 'a' : 'o'} per l’Africa: se tutto va bene tornerà in primavera`);
+      select();
+    } else if (animal?.dead) {
       const gone = animal;
       // Alla schiusa si continua a seguire uno dei piccoli.
       const kid = gone.state === 'schiuso' ? world.animals.find((a) => a.motherId === gone.motherId && a.kind !== 'uovo' && a.age < 3) : undefined;
@@ -509,7 +538,8 @@ async function start(): Promise<void> {
       if (sound.on) for (const a of world.animals) if (a.kind === 'ape' && a.moving && Math.hypot(a.x - cam.x, a.y - cam.y) < 700 / cam.zoom) bees++;
       const owls = sound.on && world.light < 0.4 ? world.animals.filter((a) => a.kind === 'allocco' && !hidden(a)).length : 0;
       const frogs = sound.on ? world.animals.filter((a) => a.state === 'gracida').length : 0;
-      sound.update({ frogs, owls, light: world.light, act: world.act, rain: world.rain > 0, bees, time: clock });
+      const heard = (state: string): number => (sound.on ? world.animals.filter((a) => a.state === state).length : 0);
+      sound.update({ frogs, owls, wolves: heard('ulula'), crows: heard('gracchia'), peckers: heard('tambura sul tronco'), light: world.light, act: world.act, rain: world.rain > 0, bees, time: clock });
     }
   };
   requestAnimationFrame(frame);

@@ -9,6 +9,9 @@ export class Ambience {
   private nextBird = 0;
   private nextCroak = 0;
   private nextHoot = 0;
+  private nextHowl = 0;
+  private nextCaw = 0;
+  private nextDrum = 0;
   on = false;
 
   toggle(): boolean {
@@ -86,7 +89,7 @@ export class Ambience {
     this.crickets.connect(this.master);
   }
 
-  update(s: { light: number; act: number; rain: boolean; bees: number; frogs: number; owls: number; time: number }): void {
+  update(s: { light: number; act: number; rain: boolean; bees: number; frogs: number; owls: number; wolves: number; crows: number; peckers: number; time: number }): void {
     if (!this.ctx || !this.on) return;
     const t = this.ctx.currentTime;
     const set = (g: GainNode, v: number): void => void g.gain.setTargetAtTime(v, t, 0.8);
@@ -137,6 +140,67 @@ export class Ambience {
         o.connect(g).connect(this.master);
         o.start(from);
         o.stop(from + len + 0.15);
+      }
+    }
+    if (s.wolves > 0 && t > this.nextHowl) {
+      // Un ululato che sale e scende, e gli altri che si accodano su note vicine.
+      this.nextHowl = t + 8 + Math.random() * 12;
+      for (let i = 0; i < Math.min(3, s.wolves + 1); i++) {
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        const at = t + i * (0.7 + Math.random() * 0.6);
+        const f = 330 + Math.random() * 120;
+        const len = 2.4 + Math.random() * 1.6;
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(f * 0.62, at);
+        o.frequency.linearRampToValueAtTime(f, at + 0.6);
+        o.frequency.linearRampToValueAtTime(f * 1.04, at + len * 0.6);
+        o.frequency.linearRampToValueAtTime(f * 0.7, at + len);
+        g.gain.setValueAtTime(0, at);
+        g.gain.linearRampToValueAtTime(0.02 / (1 + i * 0.5), at + 0.5);
+        g.gain.linearRampToValueAtTime(0.016 / (1 + i * 0.5), at + len * 0.7);
+        g.gain.linearRampToValueAtTime(0, at + len);
+        o.connect(g).connect(this.master);
+        o.start(at);
+        o.stop(at + len + 0.1);
+      }
+    }
+    if (s.crows > 0 && t > this.nextCaw) {
+      this.nextCaw = t + 5 + Math.random() * 10;
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = 1150;
+      f.Q.value = 1.6;
+      f.connect(this.master);
+      for (let i = 0; i < 2 + Math.floor(Math.random() * 2); i++) {
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        const at = t + i * 0.42;
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(260, at);
+        o.frequency.linearRampToValueAtTime(205, at + 0.26);
+        g.gain.setValueAtTime(0, at);
+        g.gain.linearRampToValueAtTime(0.045, at + 0.03);
+        g.gain.linearRampToValueAtTime(0, at + 0.28);
+        o.connect(g).connect(f);
+        o.start(at);
+        o.stop(at + 0.3);
+      }
+    }
+    if (s.peckers > 0 && t > this.nextDrum) {
+      // Il tamburo del picchio: una quindicina di colpi in mezzo secondo.
+      this.nextDrum = t + 5 + Math.random() * 11;
+      for (let i = 0; i < 14; i++) {
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        const at = t + i * 0.042 + i * i * 0.0006;
+        o.type = 'triangle';
+        o.frequency.value = 480;
+        g.gain.setValueAtTime(0.06 * (1 - i / 22), at);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + 0.03);
+        o.connect(g).connect(this.master);
+        o.start(at);
+        o.stop(at + 0.04);
       }
     }
     if (s.light > 0.5 && !s.rain && t > this.nextBird) {

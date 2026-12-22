@@ -61,7 +61,7 @@ describe('vertebrati', () => {
   test('gli uccelli nascono da uova, i mammiferi no', () => {
     const eggs = new Set([...c.known.values()].filter((a) => a.of).map((a) => a.of));
     expect(eggs.has('cinciallegra')).toBe(true);
-    for (const kind of ['topo', 'lepre', 'riccio', 'volpe']) expect(eggs.has(kind as never), kind).toBe(false);
+    for (const kind of ['topo', 'lepre', 'riccio', 'volpe', 'capriolo', 'lupo', 'orso']) expect(eggs.has(kind as never), kind).toBe(false);
   });
 
   test('la cinciallegra vive qui: ha un nido in un albero e caccia farfalle e bruchi', () => {

@@ -4,7 +4,7 @@ import { HUES, TRAITS, speciesOf, type Kin, type Sample, type Trait } from '../s
 import { DAY, SEASON, YEAR, type World } from '../sim/world.ts';
 import { KILLERS } from './parole.ts';
 
-const SPECIES: Kind[] = ['farfalla', 'coccinella', 'ragno', 'ape', 'formica', 'rana', 'cinciallegra', 'topo', 'lepre', 'riccio', 'volpe', 'allocco'];
+const SPECIES: Kind[] = ['farfalla', 'coccinella', 'ragno', 'ape', 'formica', 'rana', 'cinciallegra', 'topo', 'lepre', 'riccio', 'volpe', 'allocco', 'capriolo', 'lupo', 'orso', 'corvo', 'picchio', 'rondine', 'cicogna', 'lucertola', 'biscia'];
 const NAMES: Record<Trait, string> = { size: 'Taglia', speed: 'Velocità', sense: 'Sensi' };
 
 /** Cosa rende e cosa costa un gene: solo ciò che nel modello succede davvero. */
@@ -21,6 +21,15 @@ const WHY: Partial<Record<Kind, string>> = {
   riccio: 'Ha pochi nemici: qui decidono soprattutto le femmine e il caso.',
   volpe: 'Sensi migliori scoprono le prede da più lontano.',
   allocco: 'Sensi migliori scoprono le prede da più lontano.',
+  capriolo: 'I veloci sfuggono più spesso ai lupi, sensi migliori li notano prima.',
+  lupo: 'Sensi migliori scoprono le prede da più lontano. Sono pochi: qui il caso pesa molto.',
+  orso: 'Sono pochissimi: qui decide quasi solo il caso.',
+  corvo: 'Sensi migliori scoprono le prede da più lontano.',
+  picchio: 'Vive di larve nascoste nel legno: decidono soprattutto le femmine e il caso.',
+  rondine: 'Il viaggio in Africa ne porta via una su sei, senza guardare ai geni.',
+  cicogna: 'Il viaggio in Africa ne porta via una su sei, senza guardare ai geni.',
+  lucertola: 'Le veloci sfuggono più spesso. Chi viene presa può ancora lasciare la coda.',
+  biscia: 'Sensi migliori scoprono le prede da più lontano.',
 };
 
 type Draw = (c: HTMLCanvasElement, key: Kind, hue?: number) => void;
@@ -480,7 +489,7 @@ export class Evoluzione {
       ? `in vita, ${days(w.time - k.born)}`
       : k.fate === 'predato'
         ? `pres${o} ${KILLERS[k.killer!] ?? ''}`
-        : ({ vecchiaia: 'morte naturale', fame: 'mort' + o + ' di fame', gelo: 'mort' + o + ' di freddo', partito: 'partit' + o + ' altrove', veleno: 'uccis' + o + ' dal pesticida' } as Record<string, string>)[k.fate] ?? 'non c’è più';
+        : ({ vecchiaia: 'morte naturale', fame: 'mort' + o + ' di fame', gelo: 'mort' + o + ' di freddo', partito: 'partit' + o + ' altrove', veleno: 'uccis' + o + ' dal pesticida', debole: 'troppo debole: genitori parenti', caduto: 'cadut' + o + ' con il suo albero', disperso: 'non è tornat' + o + ' dal viaggio' } as Record<string, string>)[k.fate] ?? 'non c’è più';
     b.classList.toggle('vivo', k.died < 0);
     const kids = k.kids.length;
     b.append(c, el('b', '', `${k.name} ${k.female ? '♀' : '♂'}`), el('span', '', fate), el('span', '', kids ? `${kids} ${kids === 1 ? 'figlio' : 'figli'}` : 'nessun figlio'));

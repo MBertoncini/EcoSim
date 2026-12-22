@@ -59,8 +59,8 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 .carta canvas { width: 204px; height: 136px; display: block; cursor: crosshair; touch-action: none; }
 
 /* Censimento */
-.censimento .schede { display: flex; gap: 14px; padding: 2px 6px 5px; border-bottom: 1px solid var(--line); }
-.censimento .schede button { font: italic 400 18px/1.2 var(--title); color: var(--ink-2); padding: 2px 0; }
+.censimento .schede { display: flex; justify-content: space-between; gap: 6px; padding: 2px 6px 5px; border-bottom: 1px solid var(--line); }
+.censimento .schede button { font: italic 400 16px/1.2 var(--title); color: var(--ink-2); padding: 2px 0; }
 .censimento .schede button:hover { background: none; color: var(--ink); }
 .censimento .schede [aria-pressed='true'] { color: var(--ink); box-shadow: 0 2px 0 var(--red); }
 .censimento { top: 18px; right: 18px; width: 236px; padding: 6px; }
@@ -76,6 +76,7 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 .censimento b { display: block; font-weight: 700; line-height: 1.1; }
 .censimento .curva { width: 100%; height: 14px; display: block; margin-top: 2px; }
 .censimento .n { font: 400 22px/1 var(--title); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
+.censimento .n.via { font: italic 400 15px/1 var(--title); color: var(--ink-2); white-space: nowrap; }
 .censimento .assente { opacity: .45; }
 
 .notte .censimento .fig, .notte .fasi canvas, .notte .catena canvas, .notte .ciclo canvas, .notte .strumenti canvas { background: #efe5cf; border-radius: 50%; }
