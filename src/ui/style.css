@@ -54,18 +54,31 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 .cartiglio p { margin: 0; color: var(--ink-2); white-space: nowrap; }
 .cartiglio .stagione { color: var(--ink); font-weight: 700; }
 
+/* Mappa */
+.carta { top: 136px; left: 18px; width: 216px; padding: 6px; }
+.carta canvas { width: 204px; height: 136px; display: block; cursor: crosshair; touch-action: none; }
+
 /* Censimento */
+.censimento .schede { display: flex; gap: 14px; padding: 2px 6px 5px; border-bottom: 1px solid var(--line); }
+.censimento .schede button { font: italic 400 18px/1.2 var(--title); color: var(--ink-2); padding: 2px 0; }
+.censimento .schede button:hover { background: none; color: var(--ink); }
+.censimento .schede [aria-pressed='true'] { color: var(--ink); box-shadow: 0 2px 0 var(--red); }
 .censimento { top: 18px; right: 18px; width: 236px; padding: 6px; }
-.censimento button { display: grid; grid-template-columns: 34px 1fr auto; column-gap: 8px; align-items: center; width: 100%; padding: 3px 8px 3px 4px; text-align: left; border-radius: 2px; }
+.censimento .specie { position: relative; }
+.censimento .specie + .specie { border-top: 1px solid var(--line); }
+.censimento .capo { display: grid; grid-template-columns: 34px 1fr auto; column-gap: 8px; align-items: center; width: 100%; padding: 3px 8px 3px 4px; text-align: left; border-radius: 2px; }
 .censimento button:hover { background: var(--paper-2); }
-.censimento button + button { border-top: 1px solid var(--line); }
+.censimento .stadi .capo { padding-bottom: 23px; }
+.censimento .fasi { position: absolute; left: 44px; bottom: 1px; display: flex; gap: 2px; }
+.censimento .fasi button { display: flex; align-items: center; gap: 3px; min-width: 46px; height: 24px; padding: 0 5px 0 2px; border-radius: 2px; color: var(--ink-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+.censimento .fasi canvas { width: 20px; height: 20px; }
 .censimento .fig { width: 34px; height: 34px; }
 .censimento b { display: block; font-weight: 700; line-height: 1.1; }
 .censimento .curva { width: 100%; height: 14px; display: block; margin-top: 2px; }
 .censimento .n { font: 400 22px/1 var(--title); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
 .censimento .assente { opacity: .45; }
 
-.notte .censimento .fig, .notte .strumenti canvas { background: #efe5cf; border-radius: 50%; }
+.notte .censimento .fig, .notte .fasi canvas, .notte .catena canvas, .notte .ciclo canvas, .notte .strumenti canvas { background: #efe5cf; border-radius: 50%; }
 .notte .strumenti canvas { margin-bottom: 1px; }
 
 /* Diario */
@@ -73,6 +86,10 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 .diario header { display: flex; justify-content: space-between; align-items: baseline; }
 .diario h2 { font: italic 400 20px/1.2 var(--title); margin: 0; }
 .diario header button { color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
+.diario .voci { display: flex; gap: 14px; }
+.diario.catena li { grid-template-columns: 26px 1.2fr 26px 1fr 38px; align-items: center; padding: 2px 0; }
+.diario.catena canvas { width: 26px; height: 26px; }
+.diario.catena b { text-align: right; font: 400 18px/1 var(--title); font-variant-numeric: tabular-nums; }
 .diario ol { list-style: none; margin: 6px 0 0; padding: 0; }
 .diario.aperto ol { max-height: 46vh; overflow-y: auto; }
 .diario li { padding: 5px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 54px 1fr; gap: 6px; line-height: 1.28; }
@@ -91,7 +108,87 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 .strumenti button:hover { background: var(--paper-2); }
 .strumenti button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
 .strumenti .tempo button { min-width: 38px; font: 400 18px/1 var(--title); }
-.suggerimento { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 6px 14px; border-radius: 2px; white-space: nowrap; }
+.suggerimento { z-index: 6; position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 6px 14px; border-radius: 2px; white-space: nowrap; }
+
+/* Quaderno dell'evoluzione */
+.quaderno { left: 50%; top: 24px; transform: translateX(-50%); width: min(900px, calc(100vw - 32px)); max-height: calc(100vh - 124px); overflow-y: auto; padding: 14px 24px 18px; z-index: 5; box-shadow: 0 12px 60px #1a140c80; }
+.quaderno header { display: flex; justify-content: space-between; align-items: baseline; }
+.quaderno .schede { display: flex; gap: 20px; }
+.quaderno .schede button { font: italic 400 24px/1.2 var(--title); color: var(--ink-2); padding: 2px 0; }
+.quaderno .schede [aria-pressed='true'] { color: var(--ink); box-shadow: 0 2px 0 var(--red); }
+.quaderno .chiudi, .quaderno .titolo button { text-decoration: underline; text-underline-offset: 3px; color: var(--ink-2); padding: 4px 0; }
+.quaderno .scelta { display: flex; flex-wrap: wrap; gap: 4px; margin: 12px 0 10px; }
+.quaderno .scelta button { padding: 4px; border-radius: 2px; }
+.quaderno .scelta button:hover { background: var(--paper-2); }
+.quaderno .scelta [aria-pressed='true'] { background: var(--paper-2); box-shadow: 0 2px 0 var(--red); }
+.quaderno .scelta canvas { width: 34px; height: 34px; display: block; }
+.quaderno .titolo { display: flex; align-items: baseline; gap: 16px; }
+.quaderno .titolo button { margin-left: auto; }
+.quaderno h2 { font: 400 30px/1.1 var(--title); margin: 0; }
+.quaderno .titolo p { margin: 0; color: var(--ink-2); }
+.quaderno h3 { font: 700 15px/1.3 var(--text); margin: 12px 0 5px; display: flex; justify-content: space-between; gap: 8px; }
+.quaderno h3 span { font-weight: 500; color: var(--ink-2); }
+.quaderno .grafico { position: relative; }
+.quaderno .grafico canvas { display: block; cursor: crosshair; }
+.quaderno .mirino { position: absolute; top: 0; bottom: 20px; width: 1px; background: var(--ink); pointer-events: none; }
+.quaderno .lettura { position: absolute; background: var(--ink); color: var(--paper); padding: 6px 10px; border-radius: 2px; pointer-events: none; font-size: 14px; white-space: nowrap; }
+.quaderno .lettura p { margin: 0 0 2px; opacity: .8; }
+.quaderno .lettura b { margin-right: 6px; }
+.quaderno .tratti { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.quaderno .nota { margin: 10px 0 0; max-width: 72ch; }
+.quaderno .prova { font: italic 400 18px/1.3 var(--title); }
+.quaderno .lieve { color: var(--ink-2); font-size: 14px; }
+.quaderno table { width: 100%; border-collapse: collapse; margin-top: 10px; font-variant-numeric: tabular-nums; }
+.quaderno th, .quaderno td { text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.quaderno th:first-child, .quaderno td:first-child { text-align: left; }
+.albero { position: relative; margin-top: 14px; display: grid; gap: 30px; }
+.albero svg { position: absolute; inset: 0; pointer-events: none; }
+.albero path { fill: none; stroke: var(--ink-2); stroke-width: 1.5; opacity: .55; }
+.albero .rango { display: flex; justify-content: center; align-items: center; gap: 10px; position: relative; }
+.albero .rango.genitori { gap: 90px; }
+.albero .rango p { margin: 0; max-width: 16ch; }
+.albero .genitori p { max-width: none; }
+.albero .figli p { white-space: nowrap; }
+.albero .persona { display: flex; flex-direction: column; align-items: center; min-width: 104px; padding: 6px 8px; background: var(--paper); border: 1px solid var(--line); border-radius: 2px; font-size: 14px; line-height: 1.25; color: var(--ink); }
+.albero .persona:not(:disabled):hover { background: var(--paper-2); }
+.albero .persona:disabled { cursor: default; }
+.albero .persona canvas { width: 44px; height: 44px; opacity: .5; }
+.albero .persona.vivo canvas { opacity: 1; }
+.albero .persona span { color: var(--ink-2); max-width: 15ch; text-align: center; }
+.albero .vivo span:first-of-type { color: var(--leaf); }
+.albero .scelta-ora { border-color: var(--red); }
+.albero .scelta-ora canvas { width: 64px; height: 64px; }
+.notte .quaderno .scelta canvas, .notte .albero canvas { background: #efe5cf; border-radius: 50%; }
+@media (max-width: 760px) {
+  .quaderno { top: 8px; width: calc(100vw - 16px); max-height: calc(100vh - 100px); padding: 10px 14px 14px; }
+  .quaderno .tratti { grid-template-columns: 1fr; gap: 0; }
+  .quaderno .titolo { flex-wrap: wrap; gap: 4px 12px; }
+  .albero .persona { min-width: 0; flex: 1 1 0; padding: 4px 2px; font-size: 13px; }
+  .albero .rango { gap: 5px; }
+  .albero .rango.genitori { gap: 30px; }
+}
+
+/* I tuoi prati */
+.raccolta { width: min(640px, calc(100vw - 32px)); }
+.raccolta header button, .raccolta .fatti button, .raccolta .domanda button { text-decoration: underline; text-underline-offset: 3px; padding: 5px 0; color: var(--ink-2); }
+.raccolta button:hover { color: var(--ink); }
+.raccolta .prato { display: grid; grid-template-columns: 132px 1fr; gap: 16px; padding: 12px 0; align-items: center; }
+.raccolta .aperto { grid-template-columns: 204px 1fr; }
+.raccolta .elenco .prato { border-top: 1px solid var(--line); }
+.raccolta img { width: 100%; aspect-ratio: 3 / 2; display: block; background: var(--paper-2); }
+.raccolta .prato h3 { font: 400 22px/1.15 var(--title); margin: 0; overflow-wrap: anywhere; }
+.raccolta .aperto h3 { font-size: 30px; }
+.raccolta .prato p { margin: 1px 0 0; }
+.raccolta .fatti { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.raccolta .nuovi { padding: 2px 0 10px; }
+.raccolta .nuovi button { background: var(--ink); color: var(--paper); text-decoration: none; padding: 7px 16px; border-radius: 2px; }
+.raccolta .nuovi { gap: 10px; }
+.raccolta .nuovi button:hover { color: var(--paper); opacity: .88; }
+.raccolta .fatti .sicuro { color: var(--red); font-weight: 700; }
+.raccolta .domanda { background: var(--paper-2); padding: 10px 14px; margin-top: 10px; display: flex; flex-wrap: wrap; gap: 0 18px; }
+.raccolta .domanda p { margin: 0; flex: 1 0 100%; }
+.raccolta .domanda button:first-of-type { color: var(--red); font-weight: 700; }
+@media (max-width: 760px) { .raccolta .prato, .raccolta .aperto { grid-template-columns: 104px 1fr; gap: 12px; } .raccolta .aperto h3 { font-size: 24px; } }
 
 /* Cartellino entomologico */
 .cartellino { right: 18px; bottom: 18px; width: 290px; padding: 14px 16px 14px; }
@@ -100,6 +197,9 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 .cartellino h2 { font: 400 27px/1 var(--title); margin: 0; }
 .cartellino em { font: italic 400 16px/1.2 var(--title); color: var(--ink-2); display: block; margin-top: 4px; }
 .cartellino .fa { margin: 10px 0 8px; font: italic 400 18px/1.2 var(--title); color: var(--red); }
+.cartellino .ciclo { display: flex; gap: 8px; margin: 0 0 8px; }
+.cartellino .ciclo canvas { width: 30px; height: 30px; opacity: .4; }
+.cartellino .ciclo .ora { opacity: 1; box-shadow: 0 2px 0 var(--red); }
 .cartellino dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0 14px; }
 .cartellino dt { color: var(--ink-2); padding: 3px 0; }
 .cartellino dd { margin: 0; text-align: right; font-weight: 700; padding: 3px 0; }
@@ -111,19 +211,22 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 
 .avviso { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; font: 400 22px/1.4 var(--title); background: #f3ead6; color: #33271d; }
 
-@media (max-width: 1560px) { .diario { width: 300px; } }
-@media (max-width: 1420px) {
+@media (max-width: 1570px) {
   .diario { bottom: 100px; width: 290px; }
   .cartellino { bottom: 100px; }
 }
+@media (max-width: 760px), (max-height: 640px) { .carta { display: none; } }
 @media (max-width: 760px) {
   body { font-size: 14px; }
+  .censimento .schede { flex-direction: column; gap: 0; }
+  .censimento .schede button { font-size: 14px; min-height: 26px; }
   .cartiglio { top: 8px; left: 8px; padding: 5px 12px 5px 5px; gap: 8px; }
   .cartiglio canvas { width: 54px; height: 54px; }
   .cartiglio h1 { font-size: 22px; margin-bottom: 1px; }
   .cartiglio .codice { display: none; }
   .censimento { top: 8px; right: 8px; width: auto; }
-  .censimento button { grid-template-columns: 26px auto; padding: 4px 4px; min-height: 30px; }
+  .censimento .capo, .censimento .stadi .capo { grid-template-columns: 26px auto; padding: 4px 4px; min-height: 30px; }
+  .censimento .fasi { display: none; }
   .censimento .fig { width: 24px; height: 24px; }
   .censimento .voce { display: none; }
   .censimento .n { font-size: 17px; min-width: 24px; }
@@ -145,11 +248,23 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 @media (max-height: 880px) and (min-width: 761px) {
   .censimento .fig { width: 28px; height: 28px; }
   .censimento .curva { display: none; }
-  .censimento button { padding-block: 2px; }
+  .censimento .capo { padding-top: 2px; }
+  .censimento .stadi .capo { padding-bottom: 20px; }
+  .censimento .fasi button { height: 21px; }
   .cartellino { padding-block: 10px; }
   .cartellino .testa { grid-template-columns: 64px 1fr; }
   .cartellino .ritratto { width: 64px; height: 64px; }
   .cartellino .fa { margin: 6px 0 4px; }
   .cartellino dt, .cartellino dd { padding-block: 1px; }
   .cartellino .azioni { margin-top: 4px; }
+}
+/* Con un cartellino aperto lo spazio serve a lui: gli stadi della specie scelta sono già lì. */
+@media (max-height: 1040px) and (min-width: 761px) {
+  #hud:has(.cartellino:not([hidden])) .fasi, #hud:has(.cartellino:not([hidden])) .curva { display: none; }
+  #hud:has(.cartellino:not([hidden])) .capo { padding-block: 1px; }
+}
+@media (max-height: 780px) and (min-width: 761px) {
+  #hud:has(.cartellino:not([hidden])) .censimento .fig { width: 22px; height: 22px; }
+  #hud:has(.cartellino:not([hidden])) .censimento .n { font-size: 18px; }
+  .cartellino { max-height: calc(100vh - 346px); overflow-y: auto; }
 }

@@ -2,7 +2,7 @@
   "name": "ecosim",
   "private": true,
   "version": "2.0.0",
-  "description": "Un prato vivo: ecosistema di fiori e insetti, illustrato come una tavola naturalistica.",
+  "description": "Un prato vivo: ecosistema di fiori, insetti e vertebrati, illustrato come una tavola naturalistica.",
   "type": "module",
   "scripts": {
     "dev": "vite",

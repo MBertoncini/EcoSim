@@ -1,0 +1,196 @@
+import type { Kind } from './species.ts';
+import { YEAR, hueDist, type Animal, type Genes, type Hunter, type World } from './world.ts';
+
+/** Gli stadi di vita di una specie condividono gli stessi geni: si contano insieme. */
+const ADULT: Partial<Record<Kind, Kind>> = { bruco: 'farfalla', crisalide: 'farfalla', larva: 'coccinella', pupa: 'coccinella', girino: 'rana' };
+export const speciesOf = (k: Kind): Kind => ADULT[k] ?? k;
+/** Nelle colonie si riproduce solo la regina: niente alberi genealogici per le operaie. */
+const COLONY = new Set<Kind>(['ape', 'fuco', 'regina', 'formica', 'vespa', 'uovo']);
+
+export const TRAITS = ['size', 'speed', 'sense'] as const;
+export type Trait = (typeof TRAITS)[number];
+export const HUES = 24;
+
+/** Media, decimo e novantesimo percentile. */
+export type Spread = [number, number, number];
+export interface Sample {
+  time: number;
+  n: number;
+  gen: number;
+  size: Spread;
+  speed: Spread;
+  sense: Spread;
+  /** Quante farfalle per ciascuna di 24 tonalità. */
+  hues: number[] | null;
+  /** Nello stesso momento, le tonalità dei fiori aperti. */
+  flowers: number[] | null;
+}
+
+export interface Kin {
+  id: number;
+  name: string;
+  kind: Kind;
+  female: boolean;
+  gen: number;
+  genes: Genes;
+  motherId: number;
+  fatherId: number;
+  mother: string;
+  father: string;
+  born: number;
+  /** -1 finché è in vita. */
+  died: number;
+  fate: string;
+  killer: Hunter | null;
+  kids: number[];
+}
+
+const MAX = 480;
+
+/** Memoria del prato: chi è nato da chi, e come cambiano i geni. Osserva soltanto, non usa il caso. */
+export class Stirpe {
+  kin = new Map<number, Kin>();
+  series = new Map<Kind, Sample[]>();
+  /** Quanto stonano con i fiori le farfalle prese dalle cince, e quelle in vita negli stessi momenti. */
+  mismatch = { eaten: 0, alive: 0, sq: 0, n: 0 };
+  /** Quando il prato si è svegliato. */
+  start = -1;
+  private last = 0;
+  private every = 100;
+
+  /** Va chiamato a ogni passo, prima di togliere i morti. */
+  observe(w: World): void {
+    if (this.start < 0) this.start = w.time;
+    const list = w.animals;
+    let i = list.length;
+    while (i > 0 && list[i - 1].id > this.last) i--;
+    for (; i < list.length; i++) {
+      this.last = list[i].id;
+      if (!COLONY.has(list[i].kind)) this.enroll(list[i], w.time);
+    }
+    if (w.tick % this.every === 1) this.sample(w);
+    if (w.tick % 4800 === 0) for (const [id, k] of this.kin) if (k.died >= 0 && w.time - k.died > 8 * YEAR) this.kin.delete(id);
+  }
+
+  bury(a: Animal, time: number): void {
+    const k = this.kin.get(a.id);
+    if (!k) return;
+    k.died = time;
+    k.kind = a.kind;
+    k.fate = a.state;
+    k.killer = a.killer;
+  }
+
+  private enroll(a: Animal, time: number): void {
+    this.kin.set(a.id, {
+      id: a.id, name: a.name, kind: a.kind, female: a.female, gen: a.gen, genes: a.genes,
+      motherId: a.motherId, fatherId: a.fatherId, mother: a.mother, father: a.father,
+      born: time, died: -1, fate: '', killer: null, kids: [],
+    });
+    this.kin.get(a.motherId)?.kids.push(a.id);
+    this.kin.get(a.fatherId)?.kids.push(a.id);
+  }
+
+  /** Di quanti errori standard le farfalle prese stonano più delle altre: sopra 2 è difficile che sia un caso. */
+  camouflage(): number {
+    const m = this.mismatch;
+    if (m.n < 2) return 0;
+    const mean = (m.eaten - m.alive) / m.n;
+    const sd = Math.sqrt(Math.max(1e-9, (m.sq - m.n * mean * mean) / (m.n - 1)));
+    return mean / (sd / Math.sqrt(m.n));
+  }
+
+  /** Una cincia ha preso una farfalla: stonava più delle altre? */
+  taken(w: World, prey: Animal): void {
+    const clash = (a: Animal): number => {
+      const h = w.localHue(a.x, a.y);
+      return h < 0 ? -1 : hueDist(h, a.genes.hue);
+    };
+    const mine = clash(prey);
+    if (mine < 0) return;
+    let sum = 0;
+    let n = 0;
+    for (const a of w.animals) {
+      if (a.kind !== 'farfalla' || a === prey || a.dead) continue;
+      const c = clash(a);
+      if (c < 0) continue;
+      sum += c;
+      n++;
+    }
+    if (!n) return;
+    this.mismatch.eaten += mine;
+    this.mismatch.alive += sum / n;
+    this.mismatch.sq += (mine - sum / n) ** 2;
+    this.mismatch.n++;
+  }
+
+  /** Discendenti di tutte le generazioni ancora in memoria. */
+  descendants(id: number): { total: number; alive: number } {
+    const seen = new Set<number>();
+    const queue = [...(this.kin.get(id)?.kids ?? [])];
+    let alive = 0;
+    while (queue.length) {
+      const next = queue.pop()!;
+      const k = this.kin.get(next);
+      if (!k || seen.has(next)) continue;
+      seen.add(next);
+      if (k.died < 0) alive++;
+      queue.push(...k.kids);
+    }
+    return { total: seen.size, alive };
+  }
+
+  /** L'individuo da cui discende la parte più grande della popolazione attuale. */
+  founder(w: World, kind: Kind): number {
+    const score = new Map<number, number>();
+    for (const a of w.animals) {
+      if (speciesOf(a.kind) !== kind || !this.kin.has(a.id)) continue;
+      const seen = new Set<number>();
+      const queue = [a.id];
+      while (queue.length) {
+        const k = this.kin.get(queue.pop()!);
+        if (!k || seen.has(k.id)) continue;
+        seen.add(k.id);
+        score.set(k.id, (score.get(k.id) ?? 0) + 1);
+        queue.push(k.motherId, k.fatherId);
+      }
+    }
+    let best = 0;
+    for (const [id, n] of score) if (n > (score.get(best) ?? 0)) best = id;
+    return best;
+  }
+
+  private sample(w: World): void {
+    const groups = new Map<Kind, Animal[]>();
+    for (const a of w.animals) {
+      if (a.dead || a.kind === 'uovo' || a.kind === 'fuco' || a.kind === 'regina' || a.kind === 'vespa') continue;
+      const k = speciesOf(a.kind);
+      const g = groups.get(k);
+      if (g) g.push(a);
+      else groups.set(k, [a]);
+    }
+    for (const [kind, g] of groups) {
+      const spread = (t: Trait): Spread => {
+        const v = g.map((a) => a.genes[t]).sort((p, q) => p - q);
+        const at = (q: number): number => v[Math.round(q * (v.length - 1))];
+        return [v.reduce((s, x) => s + x, 0) / v.length, at(0.1), at(0.9)];
+      };
+      let hues: number[] | null = null;
+      let flowers: number[] | null = null;
+      if (kind === 'farfalla') {
+        hues = new Array<number>(HUES).fill(0);
+        for (const a of g) hues[Math.floor(a.genes.hue * HUES) % HUES]++;
+        flowers = new Array<number>(HUES).fill(0);
+        for (const p of w.plants) if (p.bloom > 0.4) flowers[Math.floor(p.hue * HUES) % HUES]++;
+      }
+      const list = this.series.get(kind) ?? [];
+      list.push({ time: w.time, n: g.length, gen: g.reduce((m, a) => Math.max(m, a.gen), 0), size: spread('size'), speed: spread('speed'), sense: spread('sense'), hues, flowers });
+      this.series.set(kind, list);
+    }
+    // Quando la storia si allunga si dirada, ma l'inizio resta sempre.
+    if (Math.max(...[...this.series.values()].map((l) => l.length)) > MAX) {
+      for (const [k, l] of this.series) this.series.set(k, l.filter((_, i) => i % 2 === 0));
+      this.every *= 2;
+    }
+  }
+}

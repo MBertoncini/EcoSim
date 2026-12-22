@@ -53,7 +53,8 @@ void main(){
   float rip=noise(vec2(w.x*.9+uTime*.35,w.y*2.4-uTime*.22))*noise(vec2(w.x*1.7-uTime*.25,w.y*3.6+uTime*.3));
   water+=vec3(.34,.35,.30)*smoothstep(.30,.80,rip)*(1.-uNight*.7);
   water-=.05*smoothstep(.3,.1,rip);
-  float star=step(.9965,hash(floor(w*5.)))*uNight;
+  vec3 q3=fract(floor(w*5.).xyx*.1031); q3+=dot(q3,q3.yzx+33.33);
+  float star=step(.9965,fract((q3.x+q3.y)*q3.z))*uNight;
   water+=star*(.5+.5*sin(uTime*2.+w.x*9.))*1.6;
   float px=fwidth(d)+.003;
   for(int i=0;i<3;i++){ float r=.93-.085*float(i)-.02*float(i*i);
@@ -97,8 +98,9 @@ void main(){
   vec2 q=(p-uCam)*uScale;
   gl_Position=vec4(q.x,-q.y,0,1);
   if(iC.z>2.5) gl_Position=vec4(iA.x+l.x*uScale.x, iA.y+l.y*uScale.y, 0, 1);
-  float col=mod(iA.w,16.), row=floor(iA.w/16.);
-  vUv=(vec2(col,row)+vec2(aCorner.x,1.-aCorner.y)*.972+.014)/vec2(16.,8.);
+  float big=step(999.5,iA.w), id=iA.w-1000.*big;
+  float col=mod(id,16.), row=floor(id/16.);
+  vUv=(vec2(col,row)+vec2(aCorner.x,1.-aCorner.y)*(.972+big*1.)+.014)/16.;
   vTint=iD; vWorld=vec2(w.x+l.x,w.y); vH=h; vKind=iC.z; vEmis=iC.w;
 }`;
 
@@ -119,7 +121,9 @@ void main(){
     // La base del ciuffo sfuma nel terreno.
     float root=smoothstep(.0,.55,vH); c*=root; t.a*=root;
   }
-  if(vKind<1.5&&vEmis<.01) c=mix(c,vec3(.95,.97,1.)*t.a,uSnow*.68*smoothstep(.4,2.6,vH));
+  // Sugli alberi la neve si posa a chiazze.
+  float hold=vKind>.2&&vKind<.4?.7*smoothstep(.40,.66,fbm(vUv*vec2(700.,1500.))):.68;
+  if(vKind<1.5&&vEmis<.01) c=mix(c,vec3(.95,.97,1.)*t.a,uSnow*hold*smoothstep(.4,2.6,vH));
   if(vKind<1.5) {
     vec3 l=lit(c,vWorld);
     l+=c*uGlow*smoothstep(.8,4.5,vH);

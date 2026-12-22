@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { isBeast } from '../src/sim/fauna.ts';
 import { World, YEAR, SEASON, hueDist } from '../src/sim/world.ts';
 import { run } from './helpers.ts';
 
@@ -41,26 +42,29 @@ describe('mondo', () => {
 });
 
 describe('interventi', () => {
-  test('il calabrone asiatico fa crollare le api e muore in inverno', () => {
-    const a = new World('vespa');
-    const b = new World('vespa');
-    run(a, 60);
-    run(b, 60);
-    b.release('vespa', b.nests[0].x, b.nests[0].y);
+  test('il calabrone asiatico svuota l’alveare che attacca e muore in inverno', () => {
+    // Tre mondi insieme: in uno solo il caso pesa troppo.
     let bees = 0;
     let hunted = 0;
-    run(a, 200, (c) => (bees += c.ape));
-    run(b, 200, (c) => (hunted += c.ape));
+    for (const code of ['vespa', 'alfa', 'beta']) {
+      const a = new World(code);
+      const b = new World(code);
+      run(a, 60);
+      run(b, 60);
+      b.release('vespa', b.nests[0].x, b.nests[0].y);
+      run(a, 200, () => (bees += a.nests[0].workers));
+      run(b, 200, () => (hunted += b.nests[0].workers));
+      run(b, YEAR / 2);
+      expect(b.count('vespa')).toBe(0);
+    }
     expect(hunted).toBeLessThan(bees * 0.85);
-    run(b, YEAR);
-    expect(b.count('vespa')).toBe(0);
   });
 
   test('il pesticida uccide anche gli insetti utili', () => {
     const w = new World('veleno');
     run(w, 60);
     const hive = w.nests[0];
-    const near = () => w.animals.filter((a) => a.kind !== 'crisalide' && Math.hypot(a.x - hive.x, a.y - hive.y) < 17).length;
+    const near = () => w.animals.filter((a) => a.kind !== 'crisalide' && !isBeast(a) && Math.hypot(a.x - hive.x, a.y - hive.y) < 17).length;
     const before = near();
     w.spray(hive.x, hive.y);
     run(w, 25);

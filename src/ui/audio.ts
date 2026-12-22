@@ -7,6 +7,8 @@ export class Ambience {
   private buzz!: GainNode;
   private crickets!: GainNode;
   private nextBird = 0;
+  private nextCroak = 0;
+  private nextHoot = 0;
   on = false;
 
   toggle(): boolean {
@@ -84,7 +86,7 @@ export class Ambience {
     this.crickets.connect(this.master);
   }
 
-  update(s: { light: number; act: number; rain: boolean; bees: number; time: number }): void {
+  update(s: { light: number; act: number; rain: boolean; bees: number; frogs: number; owls: number; time: number }): void {
     if (!this.ctx || !this.on) return;
     const t = this.ctx.currentTime;
     const set = (g: GainNode, v: number): void => void g.gain.setTargetAtTime(v, t, 0.8);
@@ -92,6 +94,51 @@ export class Ambience {
     set(this.rain, s.rain && s.act > 0.15 ? 0.09 : 0);
     set(this.buzz, Math.min(0.022, s.bees * 0.005));
     set(this.crickets, (1 - s.light) * s.act * (s.rain ? 0 : 0.014));
+    if (s.frogs > 0 && t > this.nextCroak) {
+      // Il maschio di rana verde: una raffica di impulsi bassi e nasali.
+      this.nextCroak = t + (1.5 + Math.random() * 4) / Math.sqrt(s.frogs);
+      const o = this.ctx.createOscillator();
+      const f = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.value = 95 + Math.random() * 25;
+      f.type = 'bandpass';
+      f.frequency.value = 900 + Math.random() * 300;
+      f.Q.value = 2.5;
+      g.gain.setValueAtTime(0, t);
+      const n = 7 + Math.floor(Math.random() * 5);
+      for (let i = 0; i < n; i++) {
+        g.gain.linearRampToValueAtTime(0.05, t + i * 0.055 + 0.015);
+        g.gain.linearRampToValueAtTime(0.004, t + i * 0.055 + 0.05);
+      }
+      g.gain.linearRampToValueAtTime(0, t + n * 0.055 + 0.03);
+      o.connect(f).connect(g).connect(this.master);
+      o.start(t);
+      o.stop(t + n * 0.055 + 0.1);
+    }
+    if (s.owls > 0 && t > this.nextHoot) {
+      // L'allocco: una nota lunga, una pausa, poi il tremolo.
+      this.nextHoot = t + 9 + Math.random() * 14;
+      const far = 0.012 + Math.random() * 0.02;
+      for (const [at, len, shake] of [[0, 0.7, 0], [1.5, 0.15, 0], [1.9, 1.5, 1]]) {
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        const from = t + at;
+        o.frequency.setValueAtTime(690, from);
+        o.frequency.linearRampToValueAtTime(760, from + len * 0.3);
+        o.frequency.linearRampToValueAtTime(670, from + len);
+        g.gain.setValueAtTime(0, from);
+        const n = shake ? 14 : 1;
+        for (let i = 0; i < n; i++) {
+          g.gain.linearRampToValueAtTime(far, from + ((i + 0.45) / n) * len);
+          if (shake) g.gain.linearRampToValueAtTime(far * 0.3, from + ((i + 0.95) / n) * len);
+        }
+        g.gain.linearRampToValueAtTime(0, from + len + 0.08);
+        o.connect(g).connect(this.master);
+        o.start(from);
+        o.stop(from + len + 0.15);
+      }
+    }
     if (s.light > 0.5 && !s.rain && t > this.nextBird) {
       this.nextBird = t + 4 + Math.random() * 9;
       const f = 2900 + Math.random() * 1300;

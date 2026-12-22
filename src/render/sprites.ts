@@ -1,4 +1,5 @@
 import { Rng } from '../sim/rng.ts';
+import { drawWood } from './bosco.ts';
 
 /**
  * L'atlante delle figure: ogni pianta e insetto è disegnato qui, a inchiostro e acquerello.
@@ -6,7 +7,7 @@ import { Rng } from '../sim/rng.ts';
  */
 export const CELL_PX = 256;
 export const COLS = 16;
-export const ROWS = 8;
+export const ROWS = 16;
 
 export const S = {
   grass: 0, // 0-7
@@ -45,19 +46,32 @@ export const S = {
   mote: 68,
   ring: 69,
   bundle: 70,
+  eggsButterfly: 71,
+  eggsLadybug: 72,
+  eggSac: 73,
+  spawn: 74,
+  grub: 75,
+  pupa: 76,
+  tadpole: 77,
+  tail: 78,
+  frog: 79,
+  frogLeap: 80,
+  drone: 81,
+  queen: 82,
+  tongue: 83,
 } as const;
 
-type Ctx = CanvasRenderingContext2D;
-const INK = 'rgba(48,36,28,';
-const TAU = Math.PI * 2;
+export type Ctx = CanvasRenderingContext2D;
+export const INK = 'rgba(48,36,28,';
+export const TAU = Math.PI * 2;
 
-function blob(c: Ctx, x: number, y: number, rx: number, ry: number, rot = 0): void {
+export function blob(c: Ctx, x: number, y: number, rx: number, ry: number, rot = 0): void {
   c.beginPath();
   c.ellipse(x, y, rx, ry, rot, 0, TAU);
 }
 
 /** Riempimento ad acquerello: velatura, pigmento che si raccoglie ai bordi, tratto a china. */
-function wash(c: Ctx, fill: string | CanvasGradient, edge = 'rgba(0,0,0,.18)', ink = 0.75, width = 2): void {
+export function wash(c: Ctx, fill: string | CanvasGradient, edge = 'rgba(0,0,0,.18)', ink = 0.75, width = 2): void {
   c.fillStyle = fill;
   c.fill();
   c.save();
@@ -93,7 +107,7 @@ function blade(c: Ctx, x: number, y: number, len: number, lean: number, w: numbe
   c.stroke();
 }
 
-function leaf(c: Ctx, x: number, y: number, len: number, ang: number, w: number, fill: string): void {
+export function leaf(c: Ctx, x: number, y: number, len: number, ang: number, w: number, fill: string): void {
   c.save();
   c.translate(x, y);
   c.rotate(ang);
@@ -787,6 +801,285 @@ function insects(at: (i: number, fn: (c: Ctx, r: Rng) => void) => void): void {
   });
 }
 
+/** Uova, larve, pupe, girini, rane, fuchi e regine: gli stadi e i sessi che mancavano alla tavola. */
+function stages(at: (i: number, fn: (c: Ctx, r: Rng) => void) => void): void {
+  at(S.eggsButterfly, (c) => {
+    for (const [x, y] of [[92, 104], [134, 90], [170, 118], [78, 146], [120, 136], [158, 160], [112, 180]] as const) {
+      blob(c, x, y, 24, 26);
+      const g = c.createRadialGradient(x - 8, y - 10, 2, x, y, 28);
+      g.addColorStop(0, '#fffbe0');
+      g.addColorStop(1, '#d9d77c');
+      wash(c, g, 'rgba(90,90,0,.25)', 0.8, 4);
+      for (const k of [-10, 0, 10]) {
+        c.beginPath();
+        c.moveTo(x + k * 0.3, y - 23);
+        c.quadraticCurveTo(x + k * 1.5, y, x + k * 0.3, y + 23);
+        c.strokeStyle = `${INK}.25)`;
+        c.lineWidth = 2;
+        c.stroke();
+      }
+    }
+  });
+  at(S.eggsLadybug, (c, r) => {
+    for (let i = 0; i < 12; i++) {
+      const x = 74 + (i % 4) * 34 + (i > 3 && i < 8 ? 14 : 0) + r.gauss() * 3;
+      const y = 92 + Math.floor(i / 4) * 38 + r.gauss() * 3;
+      blob(c, x, y, 13, 27, r.gauss() * 0.12);
+      const g = c.createLinearGradient(x - 13, y, x + 13, y);
+      g.addColorStop(0, '#ffd565');
+      g.addColorStop(1, '#e58a1c');
+      wash(c, g, 'rgba(120,50,0,.25)', 0.8, 4);
+    }
+  });
+  at(S.eggSac, (c, r) => {
+    blob(c, 128, 132, 74, 66);
+    const g = c.createRadialGradient(108, 108, 8, 128, 132, 80);
+    g.addColorStop(0, '#fff3c4');
+    g.addColorStop(1, '#d8ab4e');
+    wash(c, g, 'rgba(110,70,0,.25)', 0.7, 4);
+    for (let i = 0; i < 90; i++) {
+      const a = r.range(0, TAU);
+      const d = r.range(20, 74);
+      const x = 128 + Math.cos(a) * d;
+      const y = 132 + Math.sin(a) * d * 0.9;
+      c.beginPath();
+      c.moveTo(x, y);
+      c.quadraticCurveTo(x + r.gauss() * 18, y + r.gauss() * 18, x + r.gauss() * 26, y + r.gauss() * 26);
+      c.strokeStyle = r.chance(0.6) ? 'rgba(255,248,215,.75)' : 'rgba(140,95,30,.4)';
+      c.lineWidth = 1.8;
+      c.stroke();
+    }
+  });
+  at(S.spawn, (c, r) => {
+    const spots: [number, number][] = [];
+    for (let i = 0; i < 400 && spots.length < 24; i++) {
+      const a = r.range(0, TAU);
+      const d = Math.sqrt(r.next()) * 88;
+      const x = 128 + Math.cos(a) * d;
+      const y = 128 + Math.sin(a) * d * 0.8;
+      if (spots.every(([u, v]) => Math.hypot(u - x, v - y) > 25)) spots.push([x, y]);
+    }
+    for (const [x, y] of spots) {
+      blob(c, x, y, 21, 20);
+      wash(c, 'rgba(226,240,232,.55)', 'rgba(60,100,100,.15)', 0.45, 2.4);
+      blob(c, x + 1, y + 2, 7, 7);
+      c.fillStyle = '#241d1a';
+      c.fill();
+      blob(c, x - 8, y - 9, 4, 3, -0.6);
+      c.fillStyle = 'rgba(255,255,255,.85)';
+      c.fill();
+    }
+  });
+  at(S.grub, (c) => {
+    legs(c, [[24, 84, 66, 66, 84, 46], [26, 102, 76, 98, 98, 112], [24, 118, 66, 134, 84, 158]], 9, '#1e1b20');
+    c.beginPath();
+    c.moveTo(128, 60);
+    c.bezierCurveTo(176, 74, 186, 140, 128, 240);
+    c.bezierCurveTo(70, 140, 80, 74, 128, 60);
+    c.closePath();
+    wash(c, '#4d5361', 'rgba(0,0,20,.35)', 0.95, 4);
+    for (let i = 0; i < 8; i++) {
+      const y = 84 + i * 18;
+      const w = 38 - Math.abs(i - 2) * 4.2;
+      c.beginPath();
+      c.moveTo(128 - w, y);
+      c.quadraticCurveTo(128, y + 9, 128 + w, y);
+      c.strokeStyle = 'rgba(18,16,22,.7)';
+      c.lineWidth = 3;
+      c.stroke();
+      for (const s of [1, -1]) {
+        blob(c, 128 + s * w * 0.62, y + 9, 5.5, 5);
+        c.fillStyle = i === 2 || i === 5 ? '#f08a24' : '#22202a';
+        c.fill();
+      }
+    }
+    blob(c, 128, 50, 22, 18);
+    wash(c, '#211d22', 'rgba(0,0,0,.4)', 0.95, 3);
+  });
+  at(S.pupa, (c) => {
+    c.beginPath();
+    c.moveTo(128, 34);
+    c.bezierCurveTo(204, 44, 198, 170, 142, 226);
+    c.lineTo(114, 226);
+    c.bezierCurveTo(58, 170, 52, 44, 128, 34);
+    c.closePath();
+    const g = c.createRadialGradient(104, 86, 8, 128, 130, 110);
+    g.addColorStop(0, '#ffc06a');
+    g.addColorStop(1, '#d4621c');
+    wash(c, g, 'rgba(90,30,0,.3)', 0.9, 4);
+    for (const s of [1, -1]) {
+      for (const [x, y, q] of [[22, 70, 9], [38, 108, 12], [20, 134, 8], [32, 160, 10], [14, 190, 7]] as const) {
+        blob(c, 128 + s * x, y, q, q * 0.85);
+        c.fillStyle = '#241a1a';
+        c.fill();
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      c.beginPath();
+      c.moveTo(82 + i * 7, 122 + i * 24);
+      c.quadraticCurveTo(128, 134 + i * 24, 174 - i * 7, 122 + i * 24);
+      c.strokeStyle = `${INK}.35)`;
+      c.lineWidth = 3;
+      c.stroke();
+    }
+  });
+  at(S.tadpole, (c) => {
+    blob(c, 128, 128, 66, 84);
+    const g = c.createRadialGradient(108, 96, 6, 128, 128, 92);
+    g.addColorStop(0, '#7d7a55');
+    g.addColorStop(1, '#37372a');
+    wash(c, g, 'rgba(0,0,0,.3)', 0.85, 5);
+    for (const s of [1, -1]) {
+      blob(c, 128 + s * 40, 82, 12, 13);
+      c.fillStyle = '#e9d58a';
+      c.fill();
+      blob(c, 128 + s * 42, 81, 7, 8);
+      c.fillStyle = '#14110e';
+      c.fill();
+    }
+  });
+  at(S.tail, (c) => {
+    c.beginPath();
+    c.moveTo(114, 6);
+    c.bezierCurveTo(74, 70, 96, 170, 128, 250);
+    c.bezierCurveTo(160, 170, 182, 70, 142, 6);
+    c.closePath();
+    wash(c, 'rgba(120,118,84,.6)', 'rgba(0,0,0,.15)', 0.5, 3);
+    c.beginPath();
+    c.moveTo(128, 6);
+    c.lineTo(128, 226);
+    c.strokeStyle = 'rgba(50,50,36,.85)';
+    c.lineWidth = 15;
+    c.stroke();
+  });
+  const frog = (c: Ctx, r: Rng, leap: boolean): void => {
+    // Zampe: raccolte da ferma, distese nel salto
+    const limb = (pts: [number, number][], w: number): void => {
+      for (const s of [1, -1]) {
+        const path = (): void => {
+          c.beginPath();
+          pts.forEach(([x, y], i) => (i ? c.lineTo(128 + s * x, y) : c.moveTo(128 + s * x, y)));
+        };
+        path();
+        c.strokeStyle = `${INK}.85)`;
+        c.lineWidth = w + 5;
+        c.stroke();
+        path();
+        c.strokeStyle = '#6f9a3c';
+        c.lineWidth = w;
+        c.stroke();
+        const [ex, ey] = pts[pts.length - 1];
+        for (const a of [-0.55, 0, 0.55]) {
+          const base = leap && pts[0][1] > 130 ? Math.PI / 2 : s > 0 ? -0.5 : Math.PI + 0.5;
+          c.beginPath();
+          c.moveTo(128 + s * ex, ey);
+          c.lineTo(128 + s * ex + Math.cos(base + a) * 17, ey + Math.sin(base + a) * 17);
+          c.strokeStyle = '#55752f';
+          c.lineWidth = 5;
+          c.stroke();
+        }
+      }
+    };
+    if (leap) {
+      limb([[24, 158], [58, 178], [34, 208], [48, 232]], 17);
+      limb([[34, 92], [62, 78], [66, 48]], 11);
+    } else {
+      limb([[26, 176], [76, 142], [54, 196], [92, 206]], 19);
+      limb([[38, 108], [68, 118], [74, 92]], 12);
+    }
+    c.beginPath();
+    c.moveTo(128, 26);
+    c.bezierCurveTo(168, 32, 188, 78, 176, 124);
+    c.bezierCurveTo(172, 170, 156, 206, 128, 210);
+    c.bezierCurveTo(100, 206, 84, 170, 80, 124);
+    c.bezierCurveTo(68, 78, 88, 32, 128, 26);
+    c.closePath();
+    const g = c.createRadialGradient(108, 84, 8, 128, 120, 104);
+    g.addColorStop(0, '#b9d75c');
+    g.addColorStop(1, '#5d8a33');
+    wash(c, g, 'rgba(20,50,0,.3)', 0.9, 4);
+    for (let i = 0; i < 15; i++) {
+      const s = i % 2 ? 1 : -1;
+      blob(c, 128 + s * r.range(16, 40), r.range(88, 188), r.range(5, 9), r.range(4, 8), r.range(0, 3));
+      c.fillStyle = 'rgba(46,58,24,.65)';
+      c.fill();
+    }
+    for (const [x, col, w] of [[0, 'rgba(226,240,140,.9)', 5], [33, 'rgba(176,132,60,.8)', 6], [-33, 'rgba(176,132,60,.8)', 6]] as const) {
+      c.beginPath();
+      c.moveTo(128 + x, 82);
+      c.quadraticCurveTo(128 + x * 1.15, 140, 128 + x * 0.55, 200);
+      c.strokeStyle = col;
+      c.lineWidth = w;
+      c.stroke();
+    }
+    for (const s of [1, -1]) {
+      blob(c, 128 + s * 37, 60, 18, 19);
+      wash(c, '#e2b93d', 'rgba(80,50,0,.3)', 0.9, 3.5);
+      blob(c, 128 + s * 40, 59, 9, 6);
+      c.fillStyle = '#120e0a';
+      c.fill();
+      blob(c, 128 + s * 8, 36, 2.5, 2.5);
+      c.fill();
+    }
+  };
+  at(S.frog, (c, r) => frog(c, r, false));
+  at(S.frogLeap, (c, r) => frog(c, r, true));
+  const bee = (c: Ctx, r: Rng, queen: boolean): void => {
+    const end = queen ? 250 : 222;
+    const w = queen ? 40 : 58;
+    antennae(c, 50, 14, 30, 26, 20, 5, '#2a2018');
+    legs(c, [[20, 92, 54, 80, 64, 60], [22, 104, 62, 112, 76, 134], [18, 116, 52, 148, 60, 184]], 6, queen ? '#a8652a' : '#3a2a1a');
+    c.save();
+    c.beginPath();
+    c.moveTo(128, 112);
+    c.bezierCurveTo(128 + w, 122, 128 + w, end - 40, 128 + (queen ? 4 : 26), end);
+    c.lineTo(128 - (queen ? 4 : 26), end);
+    c.bezierCurveTo(128 - w, end - 40, 128 - w, 122, 128, 112);
+    c.closePath();
+    wash(c, queen ? '#c9762a' : '#8a6a3a', 'rgba(80,35,0,.4)', 0.9, 4);
+    c.clip();
+    for (let i = 0; i < 6; i++) {
+      c.beginPath();
+      c.moveTo(66, 142 + i * 20);
+      c.quadraticCurveTo(128, 156 + i * 20, 190, 142 + i * 20);
+      c.strokeStyle = queen ? 'rgba(80,38,14,.7)' : 'rgba(38,26,18,.9)';
+      c.lineWidth = queen ? 5 : 11;
+      c.stroke();
+    }
+    c.restore();
+    const t = queen ? 28 : 37;
+    blob(c, 128, 94, t, 30);
+    wash(c, queen ? '#6d4524' : '#a07c46', 'rgba(60,30,0,.4)', 0.85, 3.5);
+    for (let i = 0; i < (queen ? 30 : 100); i++) {
+      const a = r.range(0, TAU);
+      const d = r.range(8, t);
+      c.beginPath();
+      c.moveTo(128 + Math.cos(a) * d, 94 + Math.sin(a) * d);
+      c.lineTo(128 + Math.cos(a) * (d + 8), 94 + Math.sin(a) * (d + 8));
+      c.strokeStyle = 'rgba(225,190,125,.7)';
+      c.lineWidth = 2.2;
+      c.stroke();
+    }
+    blob(c, 128, 54, queen ? 22 : 30, queen ? 17 : 22);
+    wash(c, '#4b3420', 'rgba(0,0,0,.35)', 0.9, 3);
+    // Gli occhi enormi del fuco servono a vedere la regina contro il cielo
+    for (const s of [1, -1]) {
+      blob(c, 128 + s * (queen ? 16 : 15), 53, queen ? 7 : 15, queen ? 11 : 20, s * 0.3);
+      c.fillStyle = queen ? '#17110e' : '#3a1f14';
+      c.fill();
+    }
+  };
+  at(S.drone, (c, r) => bee(c, r, false));
+  at(S.queen, (c, r) => bee(c, r, true));
+  at(S.tongue, (c) => {
+    c.fillStyle = '#e88a86';
+    c.fillRect(100, 0, 56, 256);
+    blob(c, 128, 26, 60, 24);
+    c.fillStyle = '#d96a6c';
+    c.fill();
+  });
+}
+
 function scenery(at: (i: number, fn: (c: Ctx, r: Rng) => void) => void): void {
   at(S.skep, (c, r) => {
     // Bugno di paglia, l'arnia delle vecchie incisioni.
@@ -1069,16 +1362,23 @@ function light(at: (i: number, fn: (c: Ctx, r: Rng) => void) => void): void {
   });
 }
 
+/** Da 1000 in su le celle sono grandi il doppio: servono ad alberi e vertebrati. */
+function cellBox(i: number): [number, number, number] {
+  const n = i % 1000;
+  return [(n % COLS) * CELL_PX, Math.floor(n / COLS) * CELL_PX, i >= 1000 ? CELL_PX * 2 : CELL_PX];
+}
+
 export function drawAtlas(): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = CELL_PX * COLS;
   canvas.height = CELL_PX * ROWS;
   const c = canvas.getContext('2d')!;
   const at = (i: number, fn: (c: Ctx, r: Rng) => void): void => {
+    const [x, y, size] = cellBox(i);
     c.save();
-    c.translate((i % COLS) * CELL_PX, Math.floor(i / COLS) * CELL_PX);
+    c.translate(x, y);
     c.beginPath();
-    c.rect(2, 2, CELL_PX - 4, CELL_PX - 4);
+    c.rect(2, 2, size - 4, size - 4);
     c.clip();
     c.lineCap = 'round';
     c.lineJoin = 'round';
@@ -1107,8 +1407,10 @@ export function drawAtlas(): HTMLCanvasElement {
     wash(k, '#8d7448', 'rgba(70,40,0,.3)', 0.7, 3);
   });
   insects(at);
+  stages(at);
   scenery(at);
   light(at);
+  drawWood(at);
   return canvas;
 }
 
@@ -1125,7 +1427,8 @@ export function stamp(
   const tmp = document.createElement('canvas');
   tmp.width = tmp.height = CELL_PX;
   const t = tmp.getContext('2d')!;
-  const src = [(cell % COLS) * CELL_PX, Math.floor(cell / COLS) * CELL_PX, CELL_PX, CELL_PX] as const;
+  const [sx, sy, ss] = cellBox(cell);
+  const src = [sx, sy, ss, ss] as const;
   t.drawImage(atlas, ...src, 0, 0, CELL_PX, CELL_PX);
   if (opts.tint) {
     t.globalCompositeOperation = 'multiply';

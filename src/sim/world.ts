@@ -1,8 +1,10 @@
 import { Rng, hashCode, makeNoise } from './rng.ts';
-import { ANIMALS, FLOWERS, SEASONS, makeName, type Kind } from './species.ts';
+import { Fauna, dependent, isBeast } from './fauna.ts';
+import { Stirpe } from './stirpe.ts';
+import { ANIMALS, EGGS, FLOWERS, SEASONS, VERT, makeName, type Beast, type Kind, type Layer } from './species.ts';
 
-export const W = 200;
-export const H = 130;
+export const W = 480;
+export const H = 320;
 export const CELL = 2;
 export const GW = W / CELL;
 export const GH = H / CELL;
@@ -14,6 +16,11 @@ export const YEAR = SEASON * 4;
 const BUCKET = 6;
 const BW = Math.ceil(W / BUCKET);
 const BH = Math.ceil(H / BUCKET);
+const RANGE = 10;
+const RW = Math.ceil(W / RANGE);
+const RH = Math.ceil(H / RANGE);
+/** Quanto è più grande del primo prato, 200 per 130. */
+export const SCALE = (W * H) / 26000;
 
 export interface Genes {
   hue: number;
@@ -45,6 +52,30 @@ export interface Plant {
   pollenHue: number;
   pollenTall: number;
   dead: boolean;
+}
+
+export interface Tree {
+  id: number;
+  /** 0 quercia, 1 betulla, 2 abete. */
+  sp: number;
+  x: number;
+  y: number;
+  s: number;
+}
+
+export interface Pond {
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+}
+
+/** Il padre, ricordato dalla femmina fino alla deposizione. */
+export interface Sire {
+  id: number;
+  name: string;
+  gen: number;
+  genes: Genes;
 }
 
 export interface Animal {
@@ -79,6 +110,44 @@ export interface Animal {
   moving: boolean;
   dead: boolean;
   pollen: { sp: number; hue: number; tall: number } | null;
+  /** Compagno durante l'accoppiamento. */
+  partner: number;
+  /** Seme conservato: una femmina con `sire` è fecondata e cerca dove deporre. */
+  sire: Sire | null;
+  motherId: number;
+  fatherId: number;
+  /** Corteggiatore più recente e quando si è fatto avanti. */
+  suitor: number;
+  suitorTick: number;
+  dance: number;
+  /** Per le uova: di quale specie e quante. */
+  of: Layer | null;
+  clutch: number;
+  /** Prede catturate. */
+  meals: number;
+  /** Ha assaggiato una coccinella e non lo rifarà. */
+  wary: boolean;
+  killer: Hunter | null;
+  /** Vertebrati: cibo portato ai piccoli, posatoio, quanto ancora sta fermo. */
+  cargo: number;
+  perch: number;
+  stay: number;
+}
+
+export interface Queen {
+  name: string;
+  age: number;
+  maxAge: number;
+  genes: Genes;
+  /** Geni del maschio incontrato nel volo nuziale: bastano per tutta la vita. */
+  sire: Genes;
+  gen: number;
+}
+
+export interface Brood {
+  /** 0..24: uovo, larva da 6, pupa da 14. */
+  age: number;
+  caste: 'operaia' | 'fuco' | 'regina';
 }
 
 export interface Nest {
@@ -90,8 +159,11 @@ export interface Nest {
   /** Ultima fonte di cibo segnalata: danza delle api, pista delle formiche. */
   tip: number;
   timer: number;
-  genes: Genes;
-  gen: number;
+  queen: Queen | null;
+  brood: Brood[];
+  workers: number;
+  drones: number;
+  orphan: boolean;
 }
 
 export interface Corpse {
@@ -109,15 +181,6 @@ export interface Spray {
   t: number;
 }
 
-export interface BirdStrike {
-  t: number;
-  x: number;
-  y: number;
-  dir: number;
-  hit: boolean;
-  target: number;
-}
-
 export type Tone = 'nota' | 'nascita' | 'morte' | 'pericolo' | 'stagione';
 
 export interface DiaryEntry {
@@ -126,21 +189,54 @@ export interface DiaryEntry {
   tone: Tone;
 }
 
-export interface Counts {
-  fiori: number;
-  afidi: number;
-  ape: number;
-  bruco: number;
-  crisalide: number;
-  farfalla: number;
-  coccinella: number;
-  formica: number;
-  ragno: number;
-  vespa: number;
-}
+export type EggKey = `uova_${Layer}`;
+export type YoungKey = `piccoli_${Beast}`;
+export type Counts = Record<Exclude<Kind, 'uovo'> | EggKey | YoungKey | 'fiori' | 'afidi' | 'covata' | 'covata_formica', number>;
+/** Chi può mangiare qualcuno. */
+export type Hunter = Kind;
 
-export const BIRD_TIME = 2.6;
+const COUNT_KEYS: (keyof Counts)[] = [
+  'fiori', 'afidi', 'ape', 'fuco', 'regina', 'covata', 'uova_farfalla', 'bruco', 'crisalide', 'farfalla', 'uova_coccinella', 'larva', 'pupa', 'coccinella',
+  'formica', 'covata_formica', 'uova_ragno', 'ragno', 'uova_rana', 'girino', 'rana', 'vespa',
+  'cinciallegra', 'uova_cinciallegra', 'piccoli_cinciallegra', 'topo', 'piccoli_topo', 'lepre', 'piccoli_lepre', 'riccio', 'piccoli_riccio',
+  'volpe', 'piccoli_volpe', 'allocco', 'uova_allocco', 'piccoli_allocco',
+];
 
+export const LARVA_AGE = 6;
+export const PUPA_AGE = 14;
+export const BROOD_TIME = 24;
+
+/** Corteggiamento e accoppiamento, per specie. */
+const MATING: Partial<Record<Kind, { court: string; secs: number; cost: [number, number]; rest: [number, number]; adult: number }>> = {
+  farfalla: { court: 'corteggia', secs: 5, cost: [0.22, 0.12], rest: [30, 22], adult: 0 },
+  coccinella: { court: 'segue l’odore di una femmina', secs: 6, cost: [0.25, 0.12], rest: [40, 25], adult: 0 },
+  ragno: { court: 'segue il filo di una femmina', secs: 5, cost: [0.1, 0.1], rest: [130, 60], adult: 110 },
+  rana: { court: 'nuota verso una femmina', secs: 9, cost: [0.2, 0.1], rest: [260, 40], adult: 170 },
+  cinciallegra: { court: 'canta per una femmina', secs: 3, cost: [0.1, 0.05], rest: [0, 30], adult: VERT.cinciallegra.adult },
+  topo: { court: 'segue una femmina', secs: 3, cost: [0.1, 0.05], rest: [0, 25], adult: VERT.topo.adult },
+  lepre: { court: 'insegue una femmina', secs: 4, cost: [0.1, 0.08], rest: [0, 25], adult: VERT.lepre.adult },
+  riccio: { court: 'gira intorno a una femmina', secs: 6, cost: [0.1, 0.08], rest: [0, 40], adult: VERT.riccio.adult },
+  volpe: { court: 'risponde al richiamo di una femmina', secs: 6, cost: [0.1, 0.05], rest: [0, 60], adult: VERT.volpe.adult },
+  allocco: { court: 'risponde al canto di una femmina', secs: 3, cost: [0.1, 0.05], rest: [0, 60], adult: VERT.allocco.adult },
+};
+
+const HIDDEN = new Set([
+  'nell’alveare', 'nel formicaio', 'nel nido', 'nella tana', 'nel covo', 'sotto le foglie', 'cova', 'allatta', 'in letargo',
+  'dorme nel cavo di un albero', 'dorme nella tana', 'dorme sotto le foglie', 'trattiene il fiato nella tana',
+  'sverna tra le foglie secche', 'sverna sotto la corteccia',
+]);
+/** Al riparo in un nido, una tana o un rifugio: non si vede e non si può catturare. */
+export const hidden = (a: Animal): boolean => HIDDEN.has(a.state) || (a.kind === 'uovo' && a.home > 0);
+/** Un animale può riprodursi solo da adulto. */
+export const mature = (a: Animal): boolean => a.age >= (MATING[a.kind]?.adult ?? Infinity);
+
+const FROG_FOOD = new Set<Kind>(['ape', 'fuco', 'regina', 'farfalla', 'formica', 'coccinella', 'larva', 'bruco', 'vespa']);
+/** Stadi immobili: non lasciano un corpo da raccogliere. */
+const STILL = new Set<Kind>(['uovo', 'crisalide', 'pupa']);
+
+
+/** Come Math.hypot, ma molto più svelta: qui si chiama centinaia di migliaia di volte al secondo. */
+export const dist = (x: number, y: number): number => Math.sqrt(x * x + y * y);
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 const smooth = (a: number, b: number, v: number): number => {
   const t = clamp((v - a) / (b - a), 0, 1);
@@ -167,7 +263,11 @@ export class World {
   nests: Nest[] = [];
   corpses: Corpse[] = [];
   sprays: Spray[] = [];
-  bird: BirdStrike | null = null;
+  trees: Tree[] = [];
+  ponds: Pond[] = [];
+  /** Ombra delle chiome, 0..1. */
+  readonly shade = new Float32Array(GW * GH);
+  readonly fauna: Fauna;
   diary: DiaryEntry[] = [];
   history: Counts[] = [];
   rain = 0;
@@ -175,8 +275,10 @@ export class World {
   snow = 0;
   rescues = 0;
   births = 0;
-  readonly pondX: number;
-  readonly pondY: number;
+  readonly stirpe = new Stirpe();
+  matings = 0;
+  /** Catene osservate: «chi>chi» e quante volte. */
+  readonly eaten = new Map<string, number>();
   temp = 15;
   light = 1;
   /** Attività degli insetti, 0 = letargo. */
@@ -190,10 +292,17 @@ export class World {
   private animalById = new Map<number, Animal>();
   private absent: Partial<Record<Kind | 'afidi', number>> = {};
   private lastNote = new Map<string, number>();
-  private birdTimer = 30;
+  /** Griglia degli animali come liste concatenate: si rifà a ogni passo senza allocare nulla. */
+  private heads = new Int32Array(RW * RH);
+  private nexts = new Int32Array(2048);
+  private ranged: Animal[] = [];
   private rainTimer = 45;
   private seasonSeen = 0;
   private genSeen = 0;
+  private tadpoles = 0;
+  private frogs = 0;
+  private hornets: Animal[] = [];
+  private queens: Animal[] = [];
   private hueStart = -1;
 
   constructor(code: string) {
@@ -203,16 +312,20 @@ export class World {
     const r = this.rng;
     const n1 = makeNoise(seed);
     const n2 = makeNoise(seed ^ 0x5bd1e995);
-    this.pondX = r.chance(0.5) ? r.range(52, 72) : r.range(128, 148);
-    this.pondY = r.range(56, 82);
-    const rx = r.range(22, 28);
-    const ry = r.range(15, 20);
+    // Uno stagno grande verso il centro e due più piccoli, lontani tra loro.
+    const flip = r.chance(0.5);
+    const at = (x: number): number => (flip ? W - x : x);
+    this.ponds = [
+      { x: at(r.range(230, 280)), y: r.range(170, 205), rx: r.range(38, 46), ry: r.range(23, 28) },
+      { x: at(r.range(395, 425)), y: r.range(75, 110), rx: r.range(21, 26), ry: r.range(13, 17) },
+      { x: at(r.range(110, 145)), y: r.range(245, 268), rx: r.range(20, 25), ry: r.range(12, 16) },
+    ];
     for (let j = 0; j < GH; j++) {
       for (let i = 0; i < GW; i++) {
         const x = (i + 0.5) * CELL;
         const y = (j + 0.5) * CELL;
         const k = j * GW + i;
-        const d = Math.hypot((x - this.pondX) / rx, (y - this.pondY) / ry) + (n1(x * 0.06, y * 0.06) - 0.5) * 0.9;
+        const d = Math.min(...this.ponds.map((p) => dist((x - p.x) / p.rx, (y - p.y) / p.ry))) + (n1(x * 0.06, y * 0.06) - 0.5) * 0.9;
         this.pond[k] = d;
         const m = 0.22 + n1(x * 0.03 + 50, y * 0.03) * 0.5 + 0.5 * Math.exp(-Math.max(0, d - 1) * 2.2);
         this.baseMoist[k] = clamp(m, 0.05, 1);
@@ -220,14 +333,79 @@ export class World {
         this.soil[k] = clamp(0.35 + n2(x * 0.045, y * 0.045) * 0.6, 0.2, 1);
       }
     }
+    this.growWood(flip, makeNoise(seed ^ 0x2f6e2b1));
+    this.fauna = new Fauna(this);
     this.updateSky();
     this.populate();
+    this.fauna.populate();
+    this.fauna.census();
     this.reindex();
     this.record();
     this.note('Si apre la tavola. È una mattina di primavera, il prato si sveglia.', 'stagione');
   }
 
   // ---------------------------------------------------------------- terreno
+
+  /** Il bosco chiude il prato su due lati; qualche albero vive da solo in mezzo ai fiori. */
+  private growWood(flip: boolean, noise: (x: number, y: number) => number): void {
+    const r = this.rng;
+    const spots: [number, number, boolean][] = [];
+    const dense = (x: number, y: number): number => {
+      const side = flip ? W - x : x;
+      const edge = Math.min(side * 0.62, y * 1.05) + (noise(x * 0.02, y * 0.02) - 0.5) * 70;
+      return 1 - smooth(26, 78, edge);
+    };
+    const room = (x: number, y: number, gap: number): boolean => this.inside(x, y, 9) && this.pond[this.cell(x, y)] > 1.2 && spots.every(([u, v]) => dist(u - x, (v - y) * 1.3) > gap);
+    for (let i = 0; i < 6000 && spots.length < 100; i++) {
+      const x = r.range(9, W - 9);
+      const y = r.range(10, H - 10);
+      if (r.chance(dense(x, y)) && room(x, y, 14)) spots.push([x, y, true]);
+    }
+    const lone = spots.length + 13;
+    for (let i = 0; i < 3000 && spots.length < lone; i++) {
+      const x = r.range(20, W - 20);
+      const y = r.range(40, H - 14);
+      if (dense(x, y) < 0.1 && room(x, y, 44)) spots.push([x, y, false]);
+    }
+    this.trees = spots.map(([x, y, wood]) => {
+      const n = noise(x * 0.03 + 40, y * 0.03);
+      return { id: this.nextId++, x, y, sp: wood ? (n > 0.56 ? 2 : r.chance(0.3) ? 1 : 0) : r.chance(0.65) ? 0 : 1, s: r.range(0.8, 1.2) };
+    });
+    for (let k = 0; k < this.shade.length; k++) {
+      const x = ((k % GW) + 0.5) * CELL;
+      const y = (Math.floor(k / GW) + 0.5) * CELL;
+      for (const t of this.trees) {
+        if (Math.abs(t.x - x) > 18 || Math.abs(t.y - y) > 18) continue;
+        this.shade[k] = Math.max(this.shade[k], 1 - smooth(3, 13 * t.s, dist(t.x - x, t.y - y)));
+      }
+    }
+  }
+
+  /** Con `every` considera un albero ogni tanti. */
+  nearestTree(x: number, y: number, r: number, every = 1): Tree | undefined {
+    let best: Tree | undefined;
+    for (const t of this.trees) {
+      if (t.id % every) continue;
+      const d = dist(t.x - x, t.y - y);
+      if (d < r) {
+        r = d;
+        best = t;
+      }
+    }
+    return best;
+  }
+  private nearestPond(x: number, y: number): Pond {
+    return this.ponds.reduce((a, b) => (dist(b.x - x, b.y - y) < dist(a.x - x, a.y - y) ? b : a));
+  }
+  newId(): number {
+    return this.nextId++;
+  }
+  rename(a: Animal): void {
+    a.name = makeName(a.id, a.female);
+  }
+  plantSeed(from: Plant, x: number, y: number): void {
+    if (this.canRoot(x, y, from.sp)) this.bucketOf(x, y).push(this.addPlant(from.sp, x, y, 0.08, from));
+  }
 
   cell(x: number, y: number): number {
     const i = clamp(Math.floor(x / CELL), 0, GW - 1);
@@ -264,18 +442,19 @@ export class World {
     const sun = Math.sin(((this.hour - 6) / 12) * Math.PI);
     this.light = smooth(-0.12, 0.35, sun);
     const seasonal = 13 + 11 * Math.sin((this.yearPhase + 0.02) * Math.PI * 2 - 0.35);
-    this.temp = seasonal + sun * 4 + (this.rain > 0 ? -3 : 0) + (this.drought > 0 ? 4 : 0);
+    const frost = 3 * Math.max(0, Math.sin((this.yearPhase - 0.72) * Math.PI * 3.6));
+    this.temp = seasonal - frost + sun * 4 + (this.rain > 0 ? -3 : 0) + (this.drought > 0 ? 4 : 0);
     this.act = smooth(4, 12, this.temp);
   }
 
   // ---------------------------------------------------------- popolamento
 
-  private freshGenes(hue = 0): Genes {
+  freshGenes(hue = 0): Genes {
     const r = this.rng;
     return { hue, size: r.range(0.85, 1.15), speed: r.range(0.85, 1.15), sense: r.range(0.85, 1.15) };
   }
 
-  private mixGenes(a: Genes, b: Genes): Genes {
+  mixGenes(a: Genes, b: Genes): Genes {
     const r = this.rng;
     const mix = (p: number, q: number): number => clamp((r.chance(0.5) ? p : q) + r.gauss() * 0.045, 0.6, 1.6);
     return {
@@ -286,7 +465,7 @@ export class World {
     };
   }
 
-  private dryPlace(cx = W / 2, cy = H / 2, rx = W / 2 - 10, ry = H / 2 - 10): [number, number] {
+  dryPlace(cx = W / 2, cy = H / 2, rx = W / 2 - 10, ry = H / 2 - 10): [number, number] {
     for (let i = 0; i < 60; i++) {
       const x = cx + this.rng.range(-rx, rx);
       const y = cy + this.rng.range(-ry, ry);
@@ -329,7 +508,7 @@ export class World {
   addAnimal(kind: Kind, x: number, y: number, genes: Genes, mum?: Animal, dad?: Animal): Animal {
     const r = this.rng;
     const id = this.nextId++;
-    const female = kind === 'ape' || kind === 'formica' ? true : r.chance(0.5);
+    const female = kind === 'ape' || kind === 'formica' || kind === 'regina' ? true : kind === 'fuco' ? false : r.chance(0.5);
     const a: Animal = {
       id,
       kind,
@@ -361,32 +540,57 @@ export class World {
       moving: false,
       dead: false,
       pollen: null,
+      partner: 0,
+      sire: null,
+      motherId: mum ? mum.id : 0,
+      fatherId: dad ? dad.id : 0,
+      suitor: 0,
+      suitorTick: -99,
+      dance: 0,
+      of: null,
+      clutch: 0,
+      meals: 0,
+      wary: false,
+      killer: null,
+      cargo: 0,
+      perch: 0,
+      stay: 0,
     };
     this.animals.push(a);
     this.animalById.set(id, a);
     return a;
   }
 
-  private addNest(type: Nest['type'], x: number, y: number, food: number, genes: Genes, gen = 1): Nest {
-    const n: Nest = { id: this.nextId++, type, x, y, food, tip: 0, timer: 0, genes, gen };
+  private addNest(type: Nest['type'], x: number, y: number, food: number, queen: Queen): Nest {
+    const n: Nest = { id: this.nextId++, type, x, y, food, tip: 0, timer: 0, queen, brood: [], workers: 0, drones: 0, orphan: false };
     this.nests.push(n);
     return n;
   }
 
-  private worker(n: Nest): Animal {
-    const kind: Kind = n.type === 'alveare' ? 'ape' : 'formica';
-    const a = this.addAnimal(kind, n.x, n.y, this.mixGenes(n.genes, n.genes));
+  private freshQueen(type: Nest['type'], genes = this.freshGenes(), sire = this.freshGenes(), gen = 1): Queen {
+    const r = this.rng;
+    return { name: makeName(this.nextId++, true), age: 0, maxAge: YEAR * (type === 'alveare' ? r.range(1.1, 2.2) : r.range(2.5, 5)), genes, sire, gen };
+  }
+
+  /** Chi esce dalla covata. I fuchi nascono da uova non fecondate: hanno solo la madre. */
+  private emerge(n: Nest, caste: Brood['caste']): Animal {
+    const q = n.queen;
+    const mum = q?.genes ?? this.freshGenes();
+    const kind: Kind = caste === 'operaia' ? (n.type === 'alveare' ? 'ape' : 'formica') : caste;
+    const a = this.addAnimal(kind, n.x, n.y, this.mixGenes(mum, caste === 'fuco' ? mum : (q?.sire ?? mum)));
     a.home = n.id;
-    a.gen = n.gen;
-    a.mother = 'la regina';
+    a.gen = (q?.gen ?? 1) + (caste === 'operaia' ? 0 : 1);
+    a.mother = q?.name ?? 'la vecchia regina';
+    if (caste !== 'operaia') a.state = 'nell’alveare';
     return a;
   }
 
   private populate(): void {
     const r = this.rng;
     // I fiori nascono in macchie, come in un prato vero.
-    for (let c = 0; c < 46; c++) {
+    for (let c = 0; c < 290; c++) {
       const [cx, cy] = this.dryPlace();
+      if (this.shade[this.cell(cx, cy)] > 0.3) continue;
       let best = 0;
       let score = -9;
       const m = this.baseMoist[this.cell(cx, cy)];
@@ -411,26 +615,58 @@ export class World {
         }
       }
     }
-    const [hx, hy] = this.dryPlace(this.pondX > W / 2 ? 66 : 134, 48, 26, 20);
-    const hive = this.addNest('alveare', hx, hy, 22, this.freshGenes());
-    for (let i = 0; i < 18; i++) this.worker(hive);
-    for (let i = 0; i < 2; i++) {
-      const [ax, ay] = this.dryPlace();
-      const nest = this.addNest('formicaio', ax, ay, 6, this.freshGenes());
-      for (let k = 0; k < 11; k++) this.worker(nest);
+    for (let i = 0; i < 4; i++) {
+      const p = this.ponds[i % 3];
+      const [hx, hy] = this.dryPlace(p.x + (p.x > W / 2 ? -70 : 70), i < 3 ? p.y : H * 0.6, 40, 40);
+      if (this.nests.some((n) => dist(n.x - hx, n.y - hy) < 26)) continue;
+      const hive = this.addNest('alveare', hx, hy, 22, this.freshQueen('alveare'));
+      for (let k = 0; k < 18; k++) this.emerge(hive, 'operaia');
     }
-    this.settle('farfalla', 14);
-    this.settle('coccinella', 12);
-    this.settle('ragno', 7);
+    for (let i = 0; i < 11; i++) {
+      const [ax, ay] = this.dryPlace();
+      if (this.nests.some((n) => dist(n.x - ax, n.y - ay) < 14)) continue;
+      const nest = this.addNest('formicaio', ax, ay, 6, this.freshQueen('formicaio'));
+      for (let k = 0; k < 11; k++) this.emerge(nest, 'operaia');
+    }
+    this.settle('farfalla', 70);
+    this.settle('coccinella', 65);
+    this.settle('ragno', 50);
+    this.settle('rana', 13);
     for (const a of this.animals) a.age = r.range(0, a.maxAge * 0.5);
+    for (const n of this.nests) n.queen!.age = r.range(0, n.queen!.maxAge * 0.4);
   }
 
   private settle(kind: Kind, n: number, x?: number, y?: number): void {
     const hue = this.rng.next();
     for (let i = 0; i < n; i++) {
-      const [ax, ay] = x === undefined || y === undefined ? this.dryPlace() : [x + this.rng.gauss() * 2, y + this.rng.gauss() * 2];
-      this.addAnimal(kind, ax, ay, this.freshGenes(kind === 'farfalla' ? (hue + this.rng.gauss() * 0.16 + 1) % 1 : 0));
+      const [ax, ay] = kind === 'rana' ? this.shore() : x === undefined || y === undefined ? this.dryPlace() : [x + this.rng.gauss() * 2, y + this.rng.gauss() * 2];
+      const a = this.addAnimal(kind, ax, ay, this.freshGenes(kind === 'farfalla' ? (hue + this.rng.gauss() * 0.16 + 1) % 1 : 0));
+      // Chi arriva da fuori è adulto, e i sessi si alternano: così la specie può ripartire.
+      a.age = MATING[kind]?.adult ?? 0;
+      a.female = i % 2 === 0;
+      a.name = makeName(a.id, a.female);
     }
+  }
+
+  /** Un punto della riva, vicino a (x, y) se indicato. */
+  private shore(x?: number, y?: number): [number, number] {
+    const p = x === undefined || y === undefined ? this.rng.pick(this.ponds) : this.nearestPond(x, y);
+    for (let i = 0; i < 80; i++) {
+      const sx = x === undefined ? p.x + this.rng.range(-1.7, 1.7) * p.rx : x + this.rng.gauss() * 9;
+      const sy = y === undefined ? p.y + this.rng.range(-1.7, 1.7) * p.ry : y + this.rng.gauss() * 7;
+      const d = this.pond[this.cell(sx, sy)];
+      if (this.inside(sx, sy, 9) && d > 1 && d < 1.3) return [sx, sy];
+    }
+    return [p.x, p.y];
+  }
+  private water(x: number, y: number): [number, number] {
+    const p = this.nearestPond(x, y);
+    for (let i = 0; i < 60; i++) {
+      const wx = p.x + this.rng.range(-1, 1) * p.rx;
+      const wy = p.y + this.rng.range(-1, 1) * p.ry;
+      if (this.pond[this.cell(wx, wy)] < 0.82) return [wx, wy];
+    }
+    return [p.x, p.y];
   }
 
   // ------------------------------------------------------- indice spaziale
@@ -453,14 +689,40 @@ export class World {
       for (let i = x0; i <= x1; i++) {
         for (const p of this.buckets[j * BW + i]) {
           if (p.dead) continue;
-          const d = Math.hypot(p.x - x, p.y - y);
+          const d = dist(p.x - x, p.y - y);
           if (d <= r) fn(p, d);
         }
       }
     }
   }
 
-  private bestPlant(a: Animal, r: number, score: (p: Plant, d: number) => number): Plant | null {
+  /** Visita gli animali vivi entro un raggio. */
+  around(x: number, y: number, r: number, fn: (a: Animal, d: number) => void): void {
+    const x0 = Math.max(0, Math.floor((x - r) / RANGE));
+    const x1 = Math.min(RW - 1, Math.floor((x + r) / RANGE));
+    const y0 = Math.max(0, Math.floor((y - r) / RANGE));
+    const y1 = Math.min(RH - 1, Math.floor((y + r) / RANGE));
+    for (let j = y0; j <= y1; j++) {
+      for (let i = x0; i <= x1; i++) {
+        for (let n = this.heads[j * RW + i]; n > 0; n = this.nexts[n]) {
+          const a = this.ranged[n - 1];
+          if (a.dead) continue;
+          const d = dist(a.x - x, a.y - y);
+          if (d <= r) fn(a, d);
+        }
+      }
+    }
+  }
+  /** Come `around`, ma si ferma al primo animale adatto. */
+  private first(x: number, y: number, r: number, ok: (a: Animal, d: number) => boolean): Animal | undefined {
+    let hit: Animal | undefined;
+    this.around(x, y, r, (a, d) => {
+      if (!hit && ok(a, d)) hit = a;
+    });
+    return hit;
+  }
+
+  bestPlant(a: Animal, r: number, score: (p: Plant, d: number) => number): Plant | null {
     let best: Plant | null = null;
     let top = 0;
     this.near(a.x, a.y, r, (p, d) => {
@@ -502,11 +764,29 @@ export class World {
       this.updateNests();
       this.updateSprays();
     }
+    this.hornets.length = 0;
+    this.queens.length = 0;
+    const crowd = (this.ranged = this.animals);
+    if (this.nexts.length <= crowd.length) this.nexts = new Int32Array(crowd.length * 2);
+    this.heads.fill(0);
+    for (let i = crowd.length; i > 0; i--) {
+      const a = crowd[i - 1];
+      if (a.kind === 'vespa') this.hornets.push(a);
+      else if (a.kind === 'regina') this.queens.push(a);
+      const c = Math.floor(a.y / RANGE) * RW + Math.floor(a.x / RANGE);
+      this.nexts[i] = this.heads[c];
+      this.heads[c] = i;
+    }
+    if (this.tick % 10 === 5) this.fauna.census();
     const n = this.animals.length;
     for (let i = 0; i < n; i++) this.updateAnimal(this.animals[i]);
-    this.updateBird();
+    this.stirpe.observe(this);
     if (this.animals.some((a) => a.dead)) {
-      for (const a of this.animals) if (a.dead) this.animalById.delete(a.id);
+      for (const a of this.animals) {
+        if (!a.dead) continue;
+        this.animalById.delete(a.id);
+        this.stirpe.bury(a, this.time);
+      }
       this.animals = this.animals.filter((a) => !a.dead);
     }
     for (const c of this.corpses) {
@@ -524,7 +804,7 @@ export class World {
     const r = this.rng;
     if (this.rain > 0) {
       this.rain -= DT;
-      if (this.rain <= 0) this.note(this.season === 3 ? 'Smette di nevicare.' : 'Spiove. Il prato luccica.', 'nota');
+      if (this.rain <= 0) this.note(this.temp < 5 ? 'Smette di nevicare.' : 'Spiove. Il prato luccica.', 'nota');
     }
     if (this.drought > 0) {
       this.drought -= DT;
@@ -532,11 +812,11 @@ export class World {
     }
     this.rainTimer -= DT;
     if (this.rainTimer <= 0) {
-      this.rainTimer = r.range(45, 110);
+      this.rainTimer = this.season === 3 ? r.range(28, 60) : r.range(45, 110);
       if (this.drought <= 0) this.rain = r.range(10, 20);
     }
     const snowing = this.rain > 0 && this.temp < 4;
-    this.snow = clamp(this.snow + (snowing ? 0.012 : this.temp > 3 ? -0.006 : -0.0004) * DT * 10, 0, 1);
+    this.snow = clamp(this.snow + (snowing ? 0.012 : this.temp > 3 ? -0.0035 : -0.0004) * DT * 10, 0, 1);
   }
 
   private updateSoil(): void {
@@ -564,7 +844,7 @@ export class World {
   private canRoot(x: number, y: number, sp: number): boolean {
     if (!this.inside(x, y, 8)) return false;
     const d = this.pond[this.cell(x, y)];
-    if (d < (sp === 4 ? 1.02 : 1.14)) return false;
+    if (d < (sp === 4 ? 1.02 : 1.14) || this.shade[this.cell(x, y)] > 0.8) return false;
     let crowd = 0;
     let kin = 0;
     let touching = false;
@@ -575,7 +855,7 @@ export class World {
     });
     // Troppi parenti vicini attirano gli stessi parassiti: è ciò che tiene vario il prato.
     if (touching || crowd > 4 || kin > 2) return false;
-    return !this.nests.some((n) => Math.hypot(n.x - x, n.y - y) < 4.5);
+    return !this.nests.some((n) => dist(n.x - x, n.y - y) < 4.5);
   }
 
   private updatePlant(p: Plant, dt: number): void {
@@ -585,7 +865,7 @@ export class World {
     const k = this.cell(p.x, p.y);
     const fit = clamp(1.25 - Math.abs(this.wet[k] - f.moist) * 2.1, 0, 1);
     const warm = smooth(3, 13, this.temp);
-    const grow = this.light * warm * fit * smooth(0.05, 0.4, this.soil[k]);
+    const grow = this.light * (1 - 0.6 * this.shade[k]) * warm * fit * smooth(0.05, 0.4, this.soil[k]);
     p.age += dt;
     p.size = clamp(p.size + grow * 0.022 * dt, 0.05, 1);
     // Il trifoglio fissa l'azoto: arricchisce il suolo invece di impoverirlo.
@@ -649,49 +929,109 @@ export class World {
   // ------------------------------------------------------------------ nidi
 
   private updateNests(): void {
-    const r = this.rng;
     for (const n of this.nests) {
-      const kind: Kind = n.type === 'alveare' ? 'ape' : 'formica';
-      let size = 0;
-      for (const a of this.animals) if (a.home === n.id) size++;
-      n.food = Math.max(0, n.food - size * 0.0016 * (0.25 + 0.75 * this.act));
-      n.timer -= 1;
-      const cap = kind === 'ape' ? 30 : 20;
-      if (n.timer <= 0 && this.act > 0.5 && size < cap && n.food > (kind === 'ape' ? 3 : 1)) {
-        this.worker(n);
-        n.food -= kind === 'ape' ? 0.75 : 0.5;
-        n.timer = 3.2;
-        // La regina viene sostituita di tanto in tanto: la colonia evolve lentamente.
-        if (r.chance(0.04)) {
-          n.genes = this.mixGenes(n.genes, n.genes);
-          n.gen++;
-        }
-      }
-      if (size === 0 && n.food < 1) {
+      n.workers = 0;
+      n.drones = 0;
+    }
+    for (const a of this.animals) {
+      if (!a.home) continue;
+      const n = this.nest(a.home);
+      if (!n) continue;
+      if (a.kind === 'fuco') n.drones++;
+      else if (a.kind !== 'regina') n.workers++;
+    }
+    for (const n of [...this.nests]) {
+      const bees = n.type === 'alveare';
+      n.food = Math.max(0, n.food - (n.workers + n.drones) * 0.0016 * (0.25 + 0.75 * this.act));
+      this.reign(n);
+      this.raise(n);
+      if (n.workers === 0 && (n.food < 1 || !n.queen) && !n.brood.length) {
         n.food = -1;
-        this.note(kind === 'ape' ? 'Un alveare è rimasto muto: la colonia è crollata.' : 'Un formicaio è stato abbandonato.', 'morte');
-      }
-      if (kind === 'ape' && n.food > 34 && size > 24 && this.season < 2 && this.nests.filter((o) => o.type === 'alveare').length < 3) {
-        const [x, y] = this.dryPlace(n.x, n.y, 55, 40);
-        const far = this.nests.every((o) => Math.hypot(o.x - x, o.y - y) > 22);
-        if (far) {
-          const born = this.addNest('alveare', x, y, 13, this.mixGenes(n.genes, n.genes), n.gen + 1);
-          n.food -= 15;
-          let moved = 0;
-          for (const a of this.animals) {
-            if (a.home === n.id && moved < 12) {
-              a.home = born.id;
-              a.state = 'sciama';
-              a.target = 0;
-              moved++;
-            }
-          }
-          this.note('Sciamatura! Mezza colonia parte con la vecchia regina e fonda un nuovo alveare.', 'nascita');
-          break;
-        }
-      }
+        this.note(bees ? 'Un alveare è rimasto muto: la colonia è crollata.' : 'Un formicaio è stato abbandonato.', 'morte');
+      } else if (bees) this.swarm(n);
     }
     this.nests = this.nests.filter((n) => n.food >= 0);
+  }
+
+  /** La regina depone, invecchia e viene sostituita. */
+  private reign(n: Nest): void {
+    const r = this.rng;
+    const bees = n.type === 'alveare';
+    const q = n.queen;
+    n.timer -= 1;
+    if (!q) {
+      // Senza regina: le operaie nutrono una larva giovane a pappa reale.
+      const heir = n.brood.some((b) => b.caste === 'regina') || this.queens.some((a) => !a.dead && a.home === n.id);
+      if (!heir && !this.crownLarva(n) && !n.orphan) {
+        n.orphan = true;
+        this.note('Un alveare è rimasto senza regina e senza uova: non nasceranno altre api.', 'morte');
+      }
+      return;
+    }
+    q.age += 1;
+    if (q.age > q.maxAge && this.act > 0.5) {
+      if (!bees) {
+        const other = this.nests.find((o) => o.type === 'formicaio' && o !== n && o.queen)?.queen;
+        n.queen = this.freshQueen(n.type, this.mixGenes(q.genes, q.sire), other ? this.mixGenes(other.genes, other.sire) : this.freshGenes(), q.gen + 1);
+        this.note(`In un formicaio la regina ${q.name} è morta. Le succede la figlia ${n.queen.name}.`, 'nascita');
+      } else if (this.season < 2 && this.crownLarva(n)) {
+        n.queen = null;
+        this.note(`La regina ${q.name} è morta di vecchiaia. Le operaie allevano un’erede a pappa reale.`, 'morte');
+        return;
+      }
+    }
+    const cap = bees ? 30 : 20;
+    if (n.timer <= 0 && this.act > 0.5 && n.workers + n.brood.length < cap + 4 && n.workers < cap && n.food > (bees ? 3 : 1)) {
+      const drone = bees && this.season < 2 && n.workers > 12 && n.food > 7 && n.drones < 5 && r.chance(0.2);
+      n.brood.push({ age: 0, caste: drone ? 'fuco' : 'operaia' });
+      n.timer = 3.2;
+    }
+  }
+
+  private crownLarva(n: Nest): boolean {
+    const young = n.brood.find((b) => b.caste === 'operaia' && b.age < 10);
+    if (!young) return false;
+    young.caste = 'regina';
+    return true;
+  }
+
+  /** Uovo, larva, pupa: la covata cresce al caldo del nido e consuma scorte. */
+  private raise(n: Nest): void {
+    const bees = n.type === 'alveare';
+    const pace = bees ? Math.max(0.35, this.act) : this.act;
+    const cost = (bees ? 0.75 : 0.5) / (PUPA_AGE - LARVA_AGE);
+    const grown: Brood[] = [];
+    n.brood = n.brood.filter((b) => {
+      if (b.age >= LARVA_AGE && b.age < PUPA_AGE) {
+        if (n.food < cost) return !this.rng.chance(0.08);
+        n.food -= cost * pace;
+      }
+      b.age += pace * (b.caste === 'regina' ? 1.4 : 1);
+      if (b.age < BROOD_TIME) return true;
+      grown.push(b);
+      return false;
+    });
+    for (const b of grown) this.emerge(n, b.caste);
+  }
+
+  private swarm(n: Nest): void {
+    if (!n.queen || n.food <= 34 || n.workers <= 24 || this.season > 1 || this.nests.filter((o) => o.type === 'alveare').length >= 12 || this.nests.filter((o) => o.type === 'alveare' && dist(o.x - n.x, o.y - n.y) < 75).length >= 3) return;
+    const [x, y] = this.dryPlace(n.x, n.y, 55, 40);
+    if (this.nests.some((o) => dist(o.x - x, o.y - y) <= 22)) return;
+    const born = this.addNest('alveare', x, y, 13, n.queen);
+    n.food -= 15;
+    n.queen = null;
+    n.brood.push({ age: LARVA_AGE, caste: 'regina' });
+    let moved = 0;
+    for (const a of this.animals) {
+      if (a.kind === 'ape' && a.home === n.id && moved < 12) {
+        a.home = born.id;
+        a.state = 'sciama';
+        a.target = 0;
+        moved++;
+      }
+    }
+    this.note(`Sciamatura! Mezza colonia parte con la vecchia regina ${born.queen!.name}. Nell’alveare cresce la sua erede.`, 'nascita');
   }
 
   private updateSprays(): void {
@@ -699,7 +1039,8 @@ export class World {
       s.t += 1;
       const power = 0.14 * (1 - s.t / 50);
       for (const a of this.animals) {
-        if (Math.hypot(a.x - s.x, a.y - s.y) < s.r && this.rng.chance(power)) this.kill(a, 'veleno');
+        // Un insetticida non uccide i vertebrati: li lascia senza cibo.
+        if (!isBeast(a) && dist(a.x - s.x, a.y - s.y) < s.r && this.rng.chance(power)) this.kill(a, 'veleno');
       }
       this.near(s.x, s.y, s.r, (p) => {
         p.aphids *= 1 - power * 1.4;
@@ -710,34 +1051,47 @@ export class World {
 
   // --------------------------------------------------------------- animali
 
-  private kill(a: Animal, how: string): void {
+  eat(hunter: Hunter, prey: Animal, by?: Animal): void {
+    if (prey.dead) return;
+    prey.killer = hunter;
+    this.kill(prey, 'predato');
+    this.tally(hunter, prey.kind === 'uovo' ? (`uova_${prey.of!}` as EggKey) : prey.kind, 1);
+    if (by) by.meals++;
+  }
+  private tally(hunter: Hunter, prey: keyof Counts, n: number): void {
+    const key = `${hunter}>${prey}`;
+    this.eaten.set(key, (this.eaten.get(key) ?? 0) + n);
+  }
+
+  kill(a: Animal, how: string): void {
     if (a.dead) return;
     a.dead = true;
     a.state = how;
-    if (how !== 'predato' && a.kind !== 'crisalide') this.corpses.push({ x: a.x, y: a.y, kind: a.kind, t: 0, taken: false });
+    if (how !== 'predato' && !STILL.has(a.kind) && !this.isWater(a.x, a.y)) this.corpses.push({ x: a.x, y: a.y, kind: a.kind, t: 0, taken: false });
     if (a.kind === 'ragno') this.feedSoil(a.x, a.y, 0.05);
   }
 
   /** Muove verso un punto; restituisce la distanza rimasta. */
-  private go(a: Animal, x: number, y: number, z: number, speed: number): number {
+  go(a: Animal, x: number, y: number, z: number, speed: number): number {
     const dx = x - a.x;
     const dy = y - a.y;
-    const d = Math.hypot(dx, dy);
+    const d = dist(dx, dy);
     const v = speed * a.genes.speed * DT;
     a.z += (z - a.z) * (d < 2 ? 0.3 : 0.08);
     if (d < 0.02) return d;
     let heading = Math.atan2(dy, dx);
     const flies = ANIMALS[a.kind].flies;
     if (d > 1.5) {
-      const wob = a.kind === 'farfalla' ? 0.95 : flies ? 0.35 : 0.3;
+      const wob = isBeast(a) ? 0.1 : a.kind === 'farfalla' ? 0.95 : flies ? 0.35 : 0.3;
       heading += Math.sin(this.time * (flies ? 5 : 2.4) + a.id * 1.7) * wob;
     }
     const m = Math.min(v, d);
     let nx = a.x + Math.cos(heading) * m;
     let ny = a.y + Math.sin(heading) * m;
-    if (!flies && this.isWater(nx, ny)) {
+    if (!flies && !ANIMALS[a.kind].swims && this.isWater(nx, ny)) {
       // Chi cammina costeggia lo stagno, sempre dallo stesso lato.
-      heading = Math.atan2(a.y - this.pondY, a.x - this.pondX) + (a.id % 2 ? 1.45 : -1.45);
+      const pond = this.nearestPond(a.x, a.y);
+      heading = Math.atan2(a.y - pond.y, a.x - pond.x) + (a.id % 2 ? 1.45 : -1.45);
       nx = a.x + Math.cos(heading) * v;
       ny = a.y + Math.sin(heading) * v;
     }
@@ -746,20 +1100,20 @@ export class World {
     const turn = ((heading - a.dir + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
     a.dir += turn * 0.35;
     a.moving = true;
-    return Math.hypot(x - a.x, y - a.y);
+    return dist(x - a.x, y - a.y);
   }
 
-  private wander(a: Animal, speed: number, z: number): void {
+  wander(a: Animal, speed: number, z: number): void {
     a.timer -= DT;
-    if (a.timer <= 0 || Math.hypot(a.tx - a.x, a.ty - a.y) < 1.2) {
+    if (a.timer <= 0 || dist(a.tx - a.x, a.ty - a.y) < 1.2) {
       a.timer = this.rng.range(3, 8);
       const ang = a.dir + this.rng.gauss() * 1.1;
       const d = this.rng.range(8, 22);
       a.tx = a.x + Math.cos(ang) * d;
       a.ty = a.y + Math.sin(ang) * d;
       if (!this.inside(a.tx, a.ty, 10)) {
-        a.tx = W / 2 + this.rng.range(-50, 50);
-        a.ty = H / 2 + this.rng.range(-30, 30);
+        a.tx = clamp(a.x + this.rng.range(-40, 40), 14, W - 14);
+        a.ty = clamp(a.y + this.rng.range(-30, 30), 14, H - 14);
       }
     }
     this.go(a, a.tx, a.ty, z, speed);
@@ -767,6 +1121,21 @@ export class World {
 
   /** Di notte, col freddo o con la pioggia ci si ripara su una pianta. */
   private shelter(a: Animal, label: string): void {
+    if (label.startsWith('sverna')) {
+      // D'inverno serve di meglio: coccinelle a grappoli sulla corteccia, farfalle immobili nell'edera.
+      // Le coccinelle si radunano a fiuto sugli stessi pochi alberi, anno dopo anno.
+      if (!a.home) a.home = (a.kind === 'coccinella' && this.nearestTree(a.x, a.y, 150, 7)?.id) || (this.nearestTree(a.x, a.y, 150)?.id ?? 0);
+      const t = this.trees.find((o) => o.id === a.home);
+      if (t) {
+        const bug = a.kind === 'coccinella';
+        const x = t.x + (((a.id * 37) % 11) / 11 - 0.5) * (bug ? 2.4 : 3) * t.s;
+        const z = bug ? 1.6 + ((a.id * 53) % 13) * 0.32 : 5 + ((a.id * 53) % 17) * 0.4;
+        a.state = dist(x - a.x, t.y + 0.7 - a.y) > 0.3 ? 'cerca un rifugio per l’inverno' : bug ? 'sverna in gruppo sulla corteccia' : 'sverna immobile nell’edera';
+        if (a.state.startsWith('cerca')) this.go(a, x, t.y + 0.7, z, ANIMALS[a.kind].speed);
+        else a.z += (z - a.z) * 0.1;
+        return;
+      }
+    }
     if (a.state !== label) {
       a.state = label;
       const p = this.bestPlant(a, 14, (o, d) => (o.size > 0.4 ? 1 / (1 + d) : 0));
@@ -775,29 +1144,200 @@ export class World {
     const p = this.plant(a.target);
     if (p) {
       const side = a.id % 2 ? 0.35 : -0.35;
-      if (Math.hypot(p.x + side - a.x, p.y + 0.15 - a.y) > 0.1) this.go(a, p.x + side, p.y + 0.15, this.plantTop(p) * 0.6, ANIMALS[a.kind].speed * 0.6);
+      if (dist(p.x + side - a.x, p.y + 0.15 - a.y) > 0.1) this.go(a, p.x + side, p.y + 0.15, this.plantTop(p) * 0.6, ANIMALS[a.kind].speed * 0.6);
       else a.z += (this.plantTop(p) * 0.6 - a.z) * 0.1;
     } else a.z *= 0.95;
   }
 
+  // ------------------------------------------------------ riproduzione
+
+  /** La femmina disponibile più vicina: adulta, nutrita, non ancora fecondata. */
   private findMate(a: Animal, r: number): Animal | null {
     let best: Animal | null = null;
     let bd = r;
-    for (const b of this.animals) {
-      if (b.kind !== a.kind || b.female === a.female || b.dead || b.cooldown > 0 || b.energy < 0.5) continue;
-      const d = Math.hypot(b.x - a.x, b.y - a.y);
+    this.around(a.x, a.y, r, (b, d) => {
+      if (b.kind !== a.kind || !b.female || hidden(b) || b.sire || b.partner || b.cooldown > 0 || b.energy < 0.45 || !mature(b)) return;
+      if (b.suitor !== a.id && this.tick - b.suitorTick < 10) return;
       if (d < bd) {
         bd = d;
         best = b;
       }
-    }
+    });
     return best;
+  }
+
+  /** Il maschio cerca e corteggia, la femmina sceglie. Vero se il maschio è occupato. */
+  courtship(a: Animal, r: number, speed: number): boolean {
+    if (a.female || a.cooldown > 0 || a.energy < 0.5 || (this.season === 3 && !isBeast(a)) || !mature(a)) return false;
+    const f = this.findMate(a, r);
+    if (!f) return false;
+    const info = MATING[a.kind]!;
+    a.state = info.court;
+    a.target = 0;
+    const d = this.go(a, f.x, f.y, f.z + (ANIMALS[a.kind].flies ? 0.5 : 0), speed);
+    const big = isBeast(a);
+    if (d < (big ? 14 : 5)) {
+      f.suitor = a.id;
+      f.suitorTick = this.tick;
+    }
+    if (d > (big ? 3 : 0.9)) return true;
+    a.dance += DT;
+    if (a.dance < 2.5) return true;
+    a.dance = 0;
+    // Preferisce chi è in forze, grande e agile: è la selezione sessuale.
+    if (this.rng.chance(clamp(0.15 + 0.3 * a.energy + 0.4 * (a.genes.size * a.genes.speed - 0.5), 0.1, 0.95))) {
+      a.partner = f.id;
+      f.partner = a.id;
+      a.timer = f.timer = info.secs;
+    } else {
+      a.state = 'respinto';
+      a.cooldown = 9;
+    }
+    return true;
+  }
+
+  private mating(a: Animal): void {
+    const b = this.animal(a.partner);
+    if (!b || b.dead || b.partner !== a.id) {
+      a.partner = 0;
+      a.timer = 0;
+      a.state = 'esplora';
+      return;
+    }
+    a.state = 'si accoppia';
+    if (a.female) return;
+    // Le farfalle si uniscono coda a coda; il maschio di rana stringe la femmina da dietro.
+    const back = isBeast(a) ? 2.4 : a.kind === 'farfalla' ? 1.1 : a.kind === 'ragno' ? 0.5 : 0.6;
+    if (this.go(a, b.x - Math.cos(b.dir) * back, b.y - Math.sin(b.dir) * back, b.z + 0.1, 2) < 0.15) {
+      a.dir = a.kind === 'farfalla' ? b.dir + Math.PI : b.dir;
+      a.moving = false;
+    }
+    a.timer -= DT;
+    if (a.timer > 0) return;
+    const info = MATING[a.kind]!;
+    b.sire = { id: a.id, name: a.name, gen: a.gen, genes: { ...a.genes } };
+    b.energy -= info.cost[0];
+    a.energy -= info.cost[1];
+    b.cooldown = info.rest[0];
+    a.cooldown = info.rest[1];
+    a.partner = b.partner = 0;
+    a.timer = b.timer = 0;
+    a.state = 'esplora';
+    b.state = b.kind === 'ragno' ? 'in agguato' : 'esplora';
+    this.matings++;
+    this.fauna.mated(b, a);
+    if (a.kind === 'ragno') {
+      b.timer = 60;
+      if (this.rng.chance(0.15 + 0.5 * (1 - b.energy))) {
+        this.eat('ragno', a, b);
+        b.energy = Math.min(1, b.energy + 0.35);
+        b.state = 'avvolge la preda';
+        b.timer = 6;
+        this.noteOnce('cannibale', YEAR, `La femmina di ragno ${b.name} ha mangiato ${a.name} subito dopo l’accoppiamento.`, 'morte');
+      }
+    }
+  }
+
+  lay(mum: Animal, x: number, y: number, z: number, plant = 0): Animal {
+    const of = mum.kind as Layer;
+    const dad = mum.sire!;
+    const e = this.addAnimal('uovo', x, y, { ...mum.genes });
+    e.of = of;
+    e.state = 'si sviluppa';
+    e.clutch = this.rng.int(...EGGS[of].clutch);
+    e.z = e.pz = z;
+    e.target = plant;
+    e.maxAge = 99999;
+    e.sire = dad;
+    e.mother = mum.name;
+    e.motherId = mum.id;
+    e.father = dad.name;
+    e.gen = Math.max(mum.gen, dad.gen) + 1;
+    mum.sire = null;
+    mum.energy -= 0.08;
+    return e;
+  }
+
+  private egg(a: Animal, cold: boolean): void {
+    const of = a.of!;
+    const info = EGGS[of];
+    if (a.home) {
+      // Uova d'uccello: senza il calore della madre si raffreddano e si fermano.
+      const warm = this.fauna.isWarm(a.home);
+      a.state = warm ? 'al caldo sotto la madre' : 'scoperte, si raffreddano';
+      a.load += (DT * (warm ? 1 : 0.15)) / info.time;
+      a.age += warm ? 0 : DT;
+      if (a.age > 110 || !this.fauna.den(a.home)) return this.kill(a, 'gelo');
+      if (a.load < 1) return;
+      this.fauna.bear(of as Beast, a.clutch, a, a.sire!.genes, { mother: a.mother, motherId: a.motherId, father: a.father, fatherId: a.sire!.id, gen: a.gen, home: a.home });
+      for (const id of [a.motherId, a.sire!.id]) {
+        const p = this.animal(id);
+        if (p) p.children += a.clutch;
+      }
+      a.dead = true;
+      a.state = 'schiuso';
+      return;
+    }
+    if (a.target && !this.plant(a.target)) a.z *= 0.95;
+    a.state = cold ? 'aspetta il caldo' : a.load > 0.75 ? 'sta per schiudersi' : 'si sviluppa';
+    // Il bozzolo dei ragni e le uova in acqua reggono l'inverno, le altre no.
+    if (cold && (of === 'farfalla' || of === 'coccinella') && this.rng.chance(0.012 * DT)) return this.kill(a, 'gelo');
+    a.load += (DT * this.act) / info.time;
+    if (a.load < 1) return;
+    const n = this.brood(a.clutch, info.hatch, a.x, a.y, info.half);
+    const dad = a.sire!;
+    for (let i = 0; i < n; i++) {
+      let x = a.x + this.rng.gauss() * 0.5;
+      let y = a.y + this.rng.gauss() * 0.3;
+      if (of === 'ragno') {
+        // I piccoli si lasciano trasportare dal vento appesi a un filo.
+        x = clamp(a.x + this.rng.gauss() * 26, 8, W - 8);
+        y = clamp(a.y + this.rng.gauss() * 20, 8, H - 8);
+      }
+      const kid = this.addAnimal(info.hatch, x, y, this.mixGenes(a.genes, dad.genes));
+      kid.gen = a.gen;
+      kid.mother = a.mother;
+      kid.motherId = a.motherId;
+      kid.fatherId = dad.id;
+      kid.father = a.father;
+      kid.target = of === 'farfalla' || of === 'coccinella' ? a.target : 0;
+      kid.z = kid.pz = of === 'ragno' ? 0 : a.z;
+      if (of === 'ragno') kid.energy = 0.6;
+    }
+    for (const id of [a.motherId, dad.id]) {
+      const p = this.animal(id);
+      if (p) p.children += n;
+    }
+    this.births += n;
+    a.dead = true;
+    a.state = 'schiuso';
+  }
+
+  /** La farfalla e la coccinella fecondate cercano una pianta adatta ai piccoli. */
+  private seekNursery(a: Animal, speed: number, score: (p: Plant, d: number) => number): boolean {
+    if (!a.sire) return false;
+    let p = a.state === 'cerca dove deporre' ? this.plant(a.target) : undefined;
+    if (!p) {
+      p = this.bestPlant(a, 22, score) ?? undefined;
+      a.target = p ? p.id : 0;
+    }
+    if (!p) return false;
+    a.state = 'cerca dove deporre';
+    const z = this.plantTop(p) * 0.5;
+    if (this.go(a, p.x + 0.15, p.y + 0.15, z, speed) < 0.3) {
+      this.lay(a, p.x + 0.15, p.y + 0.15, z, p.id);
+      a.target = 0;
+      a.state = 'ha deposto le uova';
+    }
+    return true;
   }
 
   /** Quanti piccoli sopravvivono: meno, se la specie è già fitta nei dintorni. */
   private brood(n: number, kind: Kind, x: number, y: number, half: number): number {
     let near = 0;
-    for (const b of this.animals) if (b.kind === kind && Math.hypot(b.x - x, b.y - y) < 24) near++;
+    this.around(x, y, 24, (b) => {
+      if (b.kind === kind) near++;
+    });
     const p = 1 / (1 + (near / half) ** 1.5);
     let alive = 0;
     for (let i = 0; i < n; i++) if (this.rng.chance(p)) alive++;
@@ -810,23 +1350,60 @@ export class World {
     a.py = a.y;
     a.pz = a.z;
     a.moving = false;
+    if (isBeast(a)) {
+      a.age += DT;
+      a.cooldown = Math.max(0, a.cooldown - DT);
+      if (a.age > a.maxAge) return this.kill(a, 'vecchiaia');
+      if (a.partner) return this.mating(a);
+      if (this.tick - a.suitorTick < 5) {
+        a.state = 'valuta un pretendente';
+        return;
+      }
+      return this.fauna.update(a);
+    }
     const info = ANIMALS[a.kind];
     const flyer = info.flies;
     const night = this.light < 0.25;
-    const cold = this.act < 0.25;
+    // D'inverno è letargo vero: una giornata tiepida non basta a svegliarli.
+    const cold = this.act < 0.25 || this.season === 3;
     const resting = cold || (flyer && (night || (this.rain > 0 && a.kind !== 'vespa')));
     const pace = cold ? 0.06 : resting ? 0.3 : 1;
+    if (a.kind === 'uovo') return this.egg(a, cold);
     a.age += DT * pace;
     a.cooldown = Math.max(0, a.cooldown - DT * pace);
     if (a.age > a.maxAge) {
       this.kill(a, 'vecchiaia');
       return;
     }
-    if (cold && (a.kind === 'farfalla' || a.kind === 'coccinella' || a.kind === 'bruco') && this.rng.chance(0.0035 * DT)) {
+    if (cold && (a.kind === 'farfalla' || a.kind === 'coccinella' || a.kind === 'bruco') && this.rng.chance((a.home || a.kind === 'bruco' ? 0.0022 : 0.0045) * DT)) {
       this.kill(a, 'gelo');
       return;
     }
+    if (!cold && a.home && (a.kind === 'farfalla' || a.kind === 'coccinella')) a.home = 0;
+    if (a.partner) return this.mating(a);
+    if (this.tick - a.suitorTick < 5) {
+      a.state = 'valuta un pretendente';
+      return;
+    }
     switch (a.kind) {
+      case 'fuco':
+        this.drone(a, resting);
+        break;
+      case 'regina':
+        this.virgin(a, resting);
+        break;
+      case 'larva':
+        this.grub(a, cold);
+        break;
+      case 'pupa':
+        this.pupa(a, cold);
+        break;
+      case 'girino':
+        this.tadpole(a, cold);
+        break;
+      case 'rana':
+        this.frog(a, cold, pace);
+        break;
       case 'ape':
         this.bee(a, resting);
         break;
@@ -888,7 +1465,7 @@ export class World {
     }
     if (!p) {
       const tip = this.plant(hive.tip);
-      if (tip && tip.bloom > 0.4 && Math.hypot(tip.x - a.x, tip.y - a.y) > 8) {
+      if (tip && tip.bloom > 0.4 && dist(tip.x - a.x, tip.y - a.y) > 8) {
         a.state = 'segue la danza';
         this.go(a, tip.x, tip.y, 5, speed);
       } else {
@@ -916,6 +1493,72 @@ export class World {
     }
   }
 
+  private homeward(a: Animal, hive: Nest): void {
+    if (a.state === 'nell’alveare') return;
+    a.state = 'torna all’alveare';
+    if (this.go(a, hive.x, hive.y + 0.4, 2.2, ANIMALS[a.kind].speed) < 0.7) a.state = 'nell’alveare';
+  }
+
+  /** Il fuco non raccoglie nulla: aspetta una regina in volo, e l'accoppiamento lo uccide. */
+  private drone(a: Animal, resting: boolean): void {
+    const hive = this.nest(a.home);
+    if (hive && this.season >= 2) {
+      a.home = 0;
+      a.state = 'scacciato dall’alveare';
+      this.noteOnce('fuchi', YEAR / 2, 'L’estate è finita: le operaie scacciano i fuchi, che ora sarebbero solo bocche da sfamare.', 'morte');
+    }
+    if (!hive || !a.home) {
+      a.energy -= DT / 40;
+      if (a.energy <= 0) return this.kill(a, 'fame');
+      a.state = 'scacciato dall’alveare';
+      return this.wander(a, 4, 3);
+    }
+    if (resting || this.hour < 9 || this.hour > 17.5) return this.homeward(a, hive);
+    const queen = this.queens.find((q) => !q.sire && !q.dead && q.state === 'volo nuziale' && dist(q.x - a.x, q.y - a.y) < ANIMALS.fuco.sense);
+    if (!queen) {
+      a.state = 'aspetta una regina';
+      return this.wander(a, 5, 6.5);
+    }
+    a.state = 'insegue la regina';
+    // Tra fratelli è raro: i fuchi di altri alveari hanno la meglio.
+    if (this.go(a, queen.x, queen.y, queen.z, ANIMALS.fuco.speed) < 1 && this.rng.chance(queen.home === a.home ? 0.02 : 0.3)) {
+      queen.sire = { id: a.id, name: a.name, gen: a.gen, genes: { ...a.genes } };
+      this.matings++;
+      this.kill(a, 'accoppiamento');
+    }
+  }
+
+  /** Un solo volo nella vita: poi la regina torna e non uscirà più, se non per sciamare. */
+  private virgin(a: Animal, resting: boolean): void {
+    const hive = this.nest(a.home);
+    if (!hive || hive.queen) return this.kill(a, 'rivale');
+    if (a.sire) {
+      a.state = 'torna fecondata';
+      if (this.go(a, hive.x, hive.y + 0.4, 2.2, ANIMALS.regina.speed) > 0.7) return;
+      hive.queen = this.freshQueen('alveare', a.genes, a.sire.genes, a.gen);
+      hive.queen.name = a.name;
+      hive.orphan = false;
+      this.note(`${a.name} è tornata dal volo nuziale: l’alveare ha una nuova regina.`, 'nascita');
+      a.dead = true;
+      a.state = 'incoronata';
+      return;
+    }
+    if (resting || this.season === 3 || this.hour < 9.5 || this.hour > 17) return this.homeward(a, hive);
+    if (a.state !== 'volo nuziale') {
+      a.state = 'volo nuziale';
+      a.timer = 0;
+    }
+    a.load += DT / 40;
+    // Se qui non ci sono fuchi, ne arriva uno da un altro prato.
+    if (a.load >= 1) a.sire = { id: 0, name: 'un fuco di un altro prato', gen: 1, genes: this.freshGenes() };
+    if (dist(a.x - hive.x, a.y - hive.y) > 26) {
+      a.tx = hive.x;
+      a.ty = hive.y;
+      a.timer = 5;
+    }
+    this.wander(a, 5, 7);
+  }
+
   private pollinate(a: Animal, p: Plant): void {
     if (a.pollen && a.pollen.sp === p.sp) {
       p.pollinated = true;
@@ -927,36 +1570,12 @@ export class World {
 
   private butterfly(a: Animal, resting: boolean, cold: boolean, pace: number): void {
     const speed = ANIMALS.farfalla.speed;
-    a.energy -= (DT / 85) * pace * (0.5 + 0.5 * a.genes.size * a.genes.speed);
+    a.energy -= (DT / 85) * pace * (0.4 + 0.45 * a.genes.size * a.genes.speed + 0.15 * a.genes.sense);
     if (a.energy <= 0) return this.kill(a, 'fame');
     if (resting) return this.shelter(a, cold ? 'sverna' : 'dorme');
-    if (a.energy > 0.62 && a.cooldown <= 0 && this.season < 3) {
-      const mate = this.findMate(a, 40 * a.genes.sense);
-      if (mate) {
-        a.state = 'corteggia';
-        if (this.go(a, mate.x, mate.y, mate.z + 0.5, speed) < 0.9) {
-          const [mum, dad] = a.female ? [a, mate] : [mate, a];
-          const leaf = this.bestPlant(mum, 12, (o, d) => (o.size > 0.4 ? o.health / (1 + d) : 0));
-          if (leaf) {
-            // Dove i bruchi sono fitti, le vespe parassitoidi ne trovano di più.
-            const n = this.brood(this.rng.int(2, 4), 'bruco', leaf.x, leaf.y, 4);
-            for (let i = 0; i < n; i++) {
-              const kid = this.addAnimal('bruco', leaf.x + this.rng.gauss() * 0.4, leaf.y + 0.2, this.mixGenes(mum.genes, dad.genes), mum, dad);
-              kid.gen = Math.max(mum.gen, dad.gen) + 1;
-              kid.target = leaf.id;
-            }
-            mum.children += n;
-            dad.children += n;
-            this.births += n;
-          }
-          mum.energy -= 0.28;
-          dad.energy -= 0.14;
-          mum.cooldown = 38;
-          dad.cooldown = 26;
-        }
-        return;
-      }
-    }
+    if (this.flee(a, speed)) return;
+    if (this.seekNursery(a, speed, (o, d) => (o.size > 0.4 && o.health > 0.4 ? o.health / (3 + d) : 0))) return;
+    if (a.energy > 0.6 && this.courtship(a, 45 * a.genes.sense, speed * 1.1)) return;
     let p = this.plant(a.target);
     if (!p || p.bloom < 0.35 || p.nectar < 0.06) {
       p = a.energy < 0.92 ? (this.bestPlant(a, ANIMALS.farfalla.sense * a.genes.sense, (o, d) => (o.bloom > 0.4 && o.nectar > 0.2 ? o.nectar / (4 + d) : 0)) ?? undefined) : undefined;
@@ -979,8 +1598,26 @@ export class World {
     }
   }
 
+  /** Chi vede il calabrone in tempo scappa: vista e velocità valgono la vita. */
+  private flee(a: Animal, speed: number): boolean {
+    for (const b of this.hornets) {
+      const d = dist(b.x - a.x, b.y - a.y);
+      if (b.dead || d > 5 * a.genes.sense) continue;
+      a.state = 'fugge dal calabrone';
+      a.energy -= DT / 120;
+      a.target = 0;
+      this.go(a, a.x + ((a.x - b.x) / (d + 0.1)) * 6, a.y + ((a.y - b.y) / (d + 0.1)) * 6, 6, speed * 1.35);
+      return true;
+    }
+    return false;
+  }
+
   private caterpillar(a: Animal, cold: boolean): void {
-    if (cold) return this.shelter(a, 'sverna sotto una foglia');
+    if (cold) {
+      a.state = 'sverna tra le foglie secche';
+      a.z *= 0.9;
+      return;
+    }
     a.energy -= DT / 70;
     if (a.energy <= 0) return this.kill(a, 'fame');
     let p = this.plant(a.target);
@@ -994,6 +1631,12 @@ export class World {
     }
     const h = this.plantTop(p) * (0.25 + 0.3 * ((a.id % 7) / 7));
     if (this.go(a, p.x + (a.id % 2 ? 0.2 : -0.2), p.y + 0.12, h, 0.8) < 0.4) {
+      // Cinque età larvali: a ogni muta il bruco si ferma e cambia pelle.
+      if (a.load > 0.1 && (a.load * 5) % 1 < 0.1) {
+        a.state = 'fa la muta';
+        a.load += DT / 80;
+        return;
+      }
       a.state = 'mastica foglie';
       p.health -= 0.0065 * DT;
       a.energy = Math.min(1, a.energy + 0.05 * DT);
@@ -1031,31 +1674,8 @@ export class World {
     a.energy -= (DT / 95) * pace;
     if (a.energy <= 0) return this.kill(a, 'fame');
     if (resting) return this.shelter(a, cold ? 'sverna' : 'dorme');
-    if (a.energy > 0.72 && a.cooldown <= 0 && this.season < 3) {
-      const mate = this.findMate(a, 45 * a.genes.sense);
-      if (mate) {
-        a.state = 'cerca un compagno';
-        if (this.go(a, mate.x, mate.y, mate.z, speed) < 0.6) {
-          const [mum, dad] = a.female ? [a, mate] : [mate, a];
-          // Le larve di coccinella affollate si mangiano tra loro.
-          const n = this.brood(this.rng.int(2, 3), 'coccinella', mum.x, mum.y, 6);
-          for (let i = 0; i < n; i++) {
-            const kid = this.addAnimal('coccinella', mum.x, mum.y, this.mixGenes(mum.genes, dad.genes), mum, dad);
-            kid.gen = Math.max(mum.gen, dad.gen) + 1;
-            kid.energy = 0.5;
-            kid.cooldown = 45;
-          }
-          mum.children += n;
-          dad.children += n;
-          this.births += n;
-          mum.energy -= 0.3;
-          dad.energy -= 0.15;
-          mum.cooldown = 50;
-          dad.cooldown = 35;
-        }
-        return;
-      }
-    }
+    if (this.season < 3 && this.seekNursery(a, speed, (o, d) => (o.aphids > 2.5 ? (Math.min(o.aphids, 10) * (o.guards > 0 ? 0.3 : 1)) / (5 + d) : 0))) return;
+    if (a.energy > 0.6 && this.courtship(a, 55 * a.genes.sense, speed * 1.25)) return;
     let p = this.plant(a.target);
     if (!p || p.aphids < 0.6) {
       p =
@@ -1081,9 +1701,196 @@ export class World {
       a.state = 'divora afidi';
       const bite = Math.min(p.aphids, 0.42 * DT);
       p.aphids -= bite;
+      this.tally('coccinella', 'afidi', bite);
       a.energy = Math.min(1, a.energy + bite * 0.11);
       if (a.energy >= 1) a.target = 0;
     }
+  }
+
+  /** La larva di coccinella: più vorace dell'adulto. Se gli afidi finiscono, mangia uova e sorelle. */
+  private grub(a: Animal, cold: boolean): void {
+    if (cold) {
+      if (this.rng.chance(0.02 * DT)) return this.kill(a, 'gelo');
+      return this.shelter(a, 'intorpidita dal freddo');
+    }
+    a.energy -= DT / 65;
+    if (a.energy <= 0) return this.kill(a, 'fame');
+    if (a.load >= 1) {
+      this.turn(a, 'pupa');
+      return;
+    }
+    if (a.energy < 0.4) {
+      const prey = this.first(a.x, a.y, 1.6, (b) => b !== a && ((b.kind === 'uovo' && b.of === 'coccinella') || (b.kind === 'larva' && b.load < a.load)));
+      if (prey) {
+        this.eat('larva', prey, a);
+        a.energy = Math.min(1, a.energy + 0.4);
+        a.load += 0.1;
+        a.state = 'divora una sorella';
+        return;
+      }
+    }
+    let p = this.plant(a.target);
+    if (!p || p.aphids < 0.4) {
+      p = this.bestPlant(a, ANIMALS.larva.sense * a.genes.sense, (o, d) => (o.aphids > 1 ? Math.min(o.aphids, 8) / (2 + d) : 0)) ?? undefined;
+      a.target = p ? p.id : 0;
+    }
+    if (!p) {
+      a.state = 'cerca afidi';
+      return this.wander(a, ANIMALS.larva.speed, 0);
+    }
+    a.state = 'cammina verso gli afidi';
+    if (this.go(a, p.x + (a.id % 2 ? 0.2 : -0.2), p.y + 0.15, this.plantTop(p) * (0.4 + 0.2 * ((a.id % 5) / 5)), ANIMALS.larva.speed) < 0.4) {
+      if (p.guards > 1 && this.rng.chance(0.012 * DT)) return this.eat('formica', a);
+      a.state = 'divora afidi';
+      const bite = Math.min(p.aphids, 0.34 * DT);
+      p.aphids -= bite;
+      this.tally('larva', 'afidi', bite);
+      a.energy = Math.min(1, a.energy + bite * 0.16);
+      a.load += bite / 9;
+    }
+  }
+
+  private pupa(a: Animal, cold: boolean): void {
+    if (!this.plant(a.target)) a.z *= 0.98;
+    a.state = cold ? 'aspetta il caldo' : 'si trasforma';
+    if (cold && this.rng.chance(0.003 * DT)) return this.kill(a, 'gelo');
+    a.load += (DT * this.act) / 20;
+    if (a.load < 1) return;
+    this.turn(a, 'coccinella');
+    a.state = 'indurisce le elitre';
+    a.cooldown = 18;
+    a.energy = 0.6;
+  }
+
+  /** Metamorfosi: stesso individuo, stessi geni, corpo nuovo. */
+  private turn(a: Animal, kind: Kind): void {
+    a.kind = kind;
+    a.load = 0;
+    a.age = 0;
+    a.timer = 0;
+    a.state = STILL.has(kind) ? 'si trasforma' : 'esplora';
+    a.maxAge = STILL.has(kind) ? 99999 : ANIMALS[kind].life * this.rng.range(0.8, 1.25);
+    if (!STILL.has(kind)) a.target = 0;
+  }
+
+  private tadpole(a: Animal, cold: boolean): void {
+    if (cold) {
+      a.state = 'sverna sul fondo';
+      return;
+    }
+    // Più sono, meno alghe restano per ciascuno. I più deboli finiscono ai pesci e alle libellule.
+    if (this.rng.chance((0.0006 / this.ponds.length) * this.tadpoles * DT)) return this.kill(a, 'fame');
+    a.state = a.load > 0.6 ? 'mette le zampe' : 'bruca alghe';
+    a.load += (DT * this.act) / 75;
+    if (a.load >= 1) {
+      // La riva nutre poche rane: molti ranocchi partono in cerca di un altro stagno.
+      if (!this.rng.chance(1 / (1 + (this.frogs / 26) ** 2))) {
+        a.dead = true;
+        a.state = 'partito';
+        return;
+      }
+      this.turn(a, 'rana');
+      [a.tx, a.ty] = this.shore(a.x, a.y);
+      a.timer = 0;
+      a.energy = 0.7;
+      a.state = 'esce dall’acqua';
+      this.noteOnce('ranocchi', YEAR, 'I girini hanno perso la coda: i primi ranocchi escono dallo stagno.', 'nascita');
+      return;
+    }
+    a.timer -= DT;
+    if (a.timer <= 0 || dist(a.tx - a.x, a.ty - a.y) < 0.6) {
+      a.timer = this.rng.range(3, 9);
+      [a.tx, a.ty] = this.water(a.x, a.y);
+    }
+    this.go(a, a.tx, a.ty, 0, ANIMALS.girino.speed);
+  }
+
+  private hop(a: Animal, x: number, y: number): number {
+    const t = (this.time * 1.1 + a.id * 0.37) % 1;
+    if (t > 0.5) {
+      a.z *= 0.5;
+      return dist(x - a.x, y - a.y);
+    }
+    const d = this.go(a, x, y, 0, ANIMALS.rana.speed);
+    a.z = this.isWater(a.x, a.y) ? 0 : Math.sin(t * Math.PI * 2) * 1.3;
+    return d;
+  }
+
+  private frog(a: Animal, cold: boolean, pace: number): void {
+    a.energy -= (DT / 540) * pace;
+    if (a.energy <= 0) return this.kill(a, 'fame');
+    if (cold) {
+      const label = 'sverna sul fondo dello stagno';
+      if (a.state !== label) {
+        a.state = label;
+        [a.tx, a.ty] = this.water(a.x, a.y);
+      }
+      if (dist(a.tx - a.x, a.ty - a.y) > 1) this.hop(a, a.tx, a.ty);
+      else a.z = 0;
+      return;
+    }
+    if (a.state === 'lancia la lingua') {
+      a.timer -= DT;
+      if (a.timer > 0) return;
+      a.state = 'in agguato';
+      a.timer = this.rng.range(6, 14);
+      a.tx = a.x;
+      a.ty = a.y;
+    }
+    if (a.sire) {
+      if (a.state !== 'porta le uova in acqua') {
+        a.state = 'porta le uova in acqua';
+        [a.tx, a.ty] = this.water(a.x, a.y);
+      }
+      if (this.hop(a, a.tx, a.ty) < 1) {
+        this.lay(a, a.x, a.y, 0);
+        a.timer = 0;
+        a.state = 'ha deposto le uova';
+        this.noteOnce('uova-rana', YEAR / 2, 'Nello stagno galleggia una massa di uova: tra poco sarà piena di girini.', 'nascita');
+      }
+      return;
+    }
+    if (a.energy < 0.9) {
+      const reach = ANIMALS.rana.sense * a.genes.sense * (0.6 + 0.4 * Math.min(1, a.age / 170));
+      const b = this.first(a.x, a.y, reach, (o) => o.moving && o.z <= 7 && FROG_FOOD.has(o.kind) && !hidden(o) && !(a.wary && (o.kind === 'coccinella' || o.kind === 'larva')) && this.rng.chance(0.3 * DT));
+      if (b) {
+        a.tx = b.x;
+        a.ty = b.y;
+        a.dir = Math.atan2(b.y - a.y, b.x - a.x);
+        a.state = 'lancia la lingua';
+        a.timer = 0.7;
+        // I più pronti schivano.
+        if (ANIMALS[b.kind].flies && this.rng.chance(clamp(0.3 * b.genes.speed * b.genes.sense, 0, 0.75))) return;
+        if (b.kind === 'coccinella' || b.kind === 'larva') {
+          a.wary = true;
+          this.noteOnce('amara', YEAR * 2, `La rana ${a.name} ha sputato una coccinella: è amara. D’ora in poi eviterà quel rosso.`, 'nota');
+          return;
+        }
+        this.eat('rana', b, a);
+        a.energy = Math.min(1, a.energy + (b.kind === 'formica' ? 0.08 : 0.2));
+        return;
+      }
+    }
+    if (this.season <= 1) {
+      if (this.act > 0.4 && this.courtship(a, 90, ANIMALS.rana.speed * 0.7)) return;
+      if (!a.female && mature(a) && a.cooldown <= 0 && this.light < 0.5 && dist(a.tx - a.x, a.ty - a.y) < 1) {
+        a.state = 'gracida';
+        a.z *= 0.8;
+        return;
+      }
+    }
+    if (dist(a.tx - a.x, a.ty - a.y) < 1) {
+      a.state = 'in agguato';
+      a.z *= 0.7;
+      a.timer -= DT;
+      if (a.timer <= 0) {
+        a.timer = this.rng.range(14, 34);
+        [a.tx, a.ty] = this.shore(a.x, a.y);
+      }
+      return;
+    }
+    a.state = 'saltella lungo la riva';
+    this.hop(a, a.tx, a.ty);
   }
 
   private ant(a: Animal, cold: boolean): void {
@@ -1111,7 +1918,7 @@ export class World {
     // Pulizia: gli insetti morti diventano cibo e, alla fine, terra.
     if (!a.target) {
       for (const c of this.corpses) {
-        if (!c.taken && Math.hypot(c.x - a.x, c.y - a.y) < ANIMALS.formica.sense) {
+        if (!c.taken && dist(c.x - a.x, c.y - a.y) < ANIMALS.formica.sense) {
           a.state = 'recupera un insetto morto';
           if (this.go(a, c.x, c.y, 0, speed) < 0.5) {
             c.taken = true;
@@ -1120,6 +1927,24 @@ export class World {
           }
           return;
         }
+      }
+    }
+    // Uova e larve incustodite sono carne facile.
+    if (!a.target) {
+      const b = this.first(a.x, a.y, 3, (o) => {
+        const small = (o.kind === 'uovo' && (o.of === 'farfalla' || o.of === 'coccinella')) || ((o.kind === 'bruco' || o.kind === 'larva') && o.load < 0.4);
+        return small && this.rng.chance(0.07 * DT);
+      });
+      if (b) {
+        if (b.kind === 'uovo' && b.clutch > 1) {
+          b.clutch--;
+          this.tally('formica', `uova_${b.of!}`, 1);
+          a.meals++;
+        } else {
+          this.eat('formica', b, a);
+        }
+        a.load = 1;
+        return;
       }
     }
     let p = this.plant(a.target);
@@ -1133,7 +1958,7 @@ export class World {
     }
     if (!p) {
       a.state = 'esplora';
-      if (Math.hypot(a.x - nest.x, a.y - nest.y) > 38) {
+      if (dist(a.x - nest.x, a.y - nest.y) > 38) {
         a.tx = nest.x;
         a.ty = nest.y;
         a.timer = 8;
@@ -1141,7 +1966,7 @@ export class World {
       return this.wander(a, speed * 0.8, 0);
     }
     a.state = 'segue la pista';
-    const goalZ = Math.hypot(p.x - a.x, p.y - a.y) < 0.8 ? this.plantTop(p) * (0.3 + 0.25 * ((a.id % 5) / 5)) : 0;
+    const goalZ = dist(p.x - a.x, p.y - a.y) < 0.8 ? this.plantTop(p) * (0.3 + 0.25 * ((a.id % 5) / 5)) : 0;
     if (this.go(a, p.x + (a.id % 2 ? 0.15 : -0.15), p.y + 0.15, goalZ, speed) < 0.5) {
       a.state = 'munge gli afidi';
       p.guards = Math.min(4, p.guards + 0.12);
@@ -1151,18 +1976,20 @@ export class World {
 
   private spider(a: Animal, cold: boolean, pace: number): void {
     // Oltre alle prede grandi, la rete raccoglie sempre qualche moscerino.
-    a.energy -= (DT / 330) * pace * a.genes.size;
+    a.energy -= (DT / 640) * pace * a.genes.size;
     if (a.energy <= 0) return this.kill(a, 'fame');
     if (cold) {
-      a.state = 'sverna';
+      a.state = 'sverna sotto la corteccia';
       return;
     }
-    if (a.state !== 'in agguato' && a.state !== 'avvolge la preda' && a.state !== 'sverna') {
+    if (this.act > 0.4 && a.state !== 'avvolge la preda' && this.courtship(a, 95, 2.6)) return;
+    if (a.state === 'valuta un pretendente') a.state = 'in agguato';
+    if (a.state !== 'in agguato' && a.state !== 'avvolge la preda' && a.state !== 'sverna sotto la corteccia') {
       // Sceglie dove tessere: tra fiori frequentati e lontano dai rivali.
       if (!a.target) {
         const p = this.bestPlant(a, 26, (o) => {
           if (o.size < 0.5) return 0;
-          for (const b of this.animals) if (b.kind === 'ragno' && b !== a && Math.hypot(b.x - o.x, b.y - o.y) < 17) return 0;
+          if (this.first(o.x, o.y, 17, (b) => b.kind === 'ragno' && b !== a)) return 0;
           return this.rng.next() + o.bloom;
         });
         if (!p) {
@@ -1182,7 +2009,7 @@ export class World {
     }
     a.z += (2.6 - a.z) * 0.05;
     a.timer -= DT * pace;
-    if (a.state === 'sverna') a.state = 'in agguato';
+    if (a.state === 'sverna sotto la corteccia') a.state = 'in agguato';
     if (a.state === 'avvolge la preda') {
       a.energy = Math.min(1, a.energy + DT * 0.05);
       if (a.timer <= 0) {
@@ -1192,29 +2019,23 @@ export class World {
       return;
     }
     if (a.energy < 0.85) {
-      for (const b of this.animals) {
-        if (b.dead || !b.moving || !ANIMALS[b.kind].flies || b.kind === 'vespa') continue;
-        if (Math.abs(b.x - a.x) < 1.7 && Math.abs(b.y - a.y) < 1.5 && b.z < 6 && this.rng.chance((b.kind === 'coccinella' ? 0.12 : 0.42) * DT)) {
-          this.kill(b, 'predato');
-          a.state = 'avvolge la preda';
-          a.timer = 6;
-          return;
-        }
+      const prey = this.first(
+        a.x,
+        a.y,
+        2.3,
+        (b) => b.moving && ANIMALS[b.kind].flies && b.kind !== 'vespa' && !isBeast(b) && !hidden(b) && Math.abs(b.x - a.x) < 1.7 && Math.abs(b.y - a.y) < 1.5 && b.z < 6 && this.rng.chance((b.kind === 'coccinella' ? 0.12 : 0.42) * DT),
+      );
+      if (prey) {
+        this.eat('ragno', prey, a);
+        a.state = 'avvolge la preda';
+        a.timer = 6;
+        return;
       }
     }
-    if (a.energy > 0.8 && a.cooldown <= 0 && this.season < 3 && this.act > 0.5) {
-      const dad = this.animals.find((b) => b.kind === 'ragno' && b !== a && b.female !== a.female && !b.dead);
-      const n = this.brood(3, 'ragno', a.x, a.y, 2);
-      for (let i = 0; i < n; i++) {
-        // I piccoli si lasciano trasportare dal vento appesi a un filo.
-        const kid = this.addAnimal('ragno', clamp(a.x + this.rng.gauss() * 26, 8, W - 8), clamp(a.y + this.rng.gauss() * 20, 8, H - 8), this.mixGenes(a.genes, (dad ?? a).genes), a, dad);
-        kid.energy = 0.55;
-        kid.cooldown = 90;
-      }
-      a.children += n;
-      this.births += n;
-      a.energy -= 0.35;
-      a.cooldown = 110;
+    if (a.sire && a.energy > 0.5 && a.cooldown < 100 && this.act > 0.3) {
+      this.lay(a, a.x + 0.9, a.y, 1.2);
+      a.energy -= 0.15;
+      this.noteOnce('bozzolo', YEAR, `La femmina di ragno ${a.name} ha chiuso le uova in un bozzolo di seta.`, 'nascita');
     }
     if (a.timer <= 0 && a.energy < 0.45) {
       a.state = 'trasloca';
@@ -1229,30 +2050,41 @@ export class World {
     if (a.energy <= 0) return this.kill(a, 'fame');
     if (resting) return this.shelter(a, 'dorme');
     let prey = this.animal(a.target);
-    if (!prey || prey.dead || prey.state === 'nell’alveare') {
-      let bd = 60;
+    if (!prey || prey.dead || hidden(prey)) {
+      let bd = 34;
       prey = undefined;
-      for (const b of this.animals) {
-        if ((b.kind !== 'ape' && b.kind !== 'farfalla') || b.state === 'nell’alveare') continue;
-        const d = Math.hypot(b.x - a.x, b.y - a.y) * (b.kind === 'ape' ? 1 : 2);
+      this.around(a.x, a.y, 34, (b, near) => {
+        if ((b.kind !== 'ape' && b.kind !== 'farfalla' && b.kind !== 'fuco' && b.kind !== 'regina') || hidden(b)) return;
+        const d = near * (b.kind === 'ape' ? 1 : 2);
         if (d < bd) {
           bd = d;
           prey = b;
         }
-      }
-      a.target = prey ? prey.id : 0;
+      });
+      a.target = (prey as Animal | undefined)?.id ?? 0;
     }
     if (!prey || a.energy > 0.95) {
+      // Staziona davanti a un alveare: è lì che le api passano per forza.
+      let hive = this.nest(a.home);
+      if (!hive) {
+        for (const n of this.nests) if (n.type === 'alveare' && (!hive || dist(n.x - a.x, n.y - a.y) < dist(hive.x - a.x, hive.y - a.y))) hive = n;
+        a.home = hive?.id ?? 0;
+      }
+      if (hive && dist(hive.x - a.x, hive.y - a.y) > 11) {
+        a.state = 'punta l’alveare';
+        this.go(a, hive.x, hive.y, 5, 5.5);
+        return;
+      }
       a.state = 'pattuglia';
       return this.wander(a, 5, 5);
     }
-    a.state = prey.kind === 'ape' ? 'caccia un’ape' : 'caccia una farfalla';
+    a.state = prey.kind === 'farfalla' ? 'caccia una farfalla' : 'caccia un’ape';
     if (this.go(a, prey.x, prey.y, prey.z, ANIMALS.vespa.speed) < 0.7 && this.rng.chance(0.09)) {
-      this.kill(prey, 'predato');
+      this.eat('vespa', prey, a);
       a.energy = Math.min(1, a.energy + 0.35);
       a.target = 0;
       a.load++;
-      if (a.load % 4 === 0 && this.count('vespa') < 12) {
+      if (a.load % 4 === 0 && this.count('vespa') < 16) {
         this.addAnimal('vespa', a.x, a.y, this.mixGenes(a.genes, a.genes), a).female = true;
         a.children++;
         this.births++;
@@ -1260,10 +2092,8 @@ export class World {
     }
   }
 
-  // ---------------------------------------------------------------- uccello
-
   /** Colore medio dei fiori attorno a un punto, o -1 se non ce ne sono. */
-  private localHue(x: number, y: number): number {
+  localHue(x: number, y: number): number {
     let sx = 0;
     let sy = 0;
     this.near(x, y, 10, (p) => {
@@ -1275,47 +2105,6 @@ export class World {
     return sx === 0 && sy === 0 ? -1 : (Math.atan2(sy, sx) / (Math.PI * 2) + 1) % 1;
   }
 
-  /** La cinciallegra vede meglio chi stona con i fiori: è la pressione che fa evolvere i colori. */
-  private updateBird(): void {
-    if (this.bird) {
-      const b = this.bird;
-      b.t += DT;
-      const prey = this.animal(b.target);
-      if (!b.hit && b.t < BIRD_TIME / 2 && prey) {
-        b.x = prey.x;
-        b.y = prey.y;
-      }
-      if (!b.hit && b.t >= BIRD_TIME / 2) {
-        b.hit = true;
-        if (prey) this.kill(prey, 'predato');
-      }
-      if (b.t > BIRD_TIME) this.bird = null;
-      return;
-    }
-    if (this.light < 0.4 || this.rain > 0) return;
-    let prey = 0;
-    for (const a of this.animals) if (a.kind === 'farfalla' || a.kind === 'bruco') prey++;
-    this.birdTimer -= DT * Math.max(0, prey - 7) * 0.07;
-    if (this.birdTimer > 0) return;
-    this.birdTimer = this.rng.range(7, 13);
-    let best: Animal | null = null;
-    let top = -1;
-    for (const a of this.animals) {
-      if (a.kind !== 'farfalla' && a.kind !== 'bruco') continue;
-      let seen = 0.35;
-      if (a.kind === 'farfalla') {
-        const h = this.localHue(a.x, a.y);
-        seen = (0.08 + (h < 0 ? 0.5 : hueDist(h, a.genes.hue))) * a.genes.size;
-      }
-      const s = seen * this.rng.range(0.3, 1);
-      if (s > top) {
-        top = s;
-        best = a;
-      }
-    }
-    if (best) this.bird = { t: 0, x: best.x, y: best.y, dir: this.rng.chance(0.5) ? 1 : -1, hit: false, target: best.id };
-  }
-
   // ---------------------------------------------------- censimento e diario
 
   count(kind: Kind): number {
@@ -1325,8 +2114,14 @@ export class World {
   }
 
   counts(): Counts {
-    const c: Counts = { fiori: this.plants.length, afidi: 0, ape: 0, bruco: 0, crisalide: 0, farfalla: 0, coccinella: 0, formica: 0, ragno: 0, vespa: 0 };
-    for (const a of this.animals) c[a.kind]++;
+    const c = Object.fromEntries(COUNT_KEYS.map((k) => [k, 0])) as Counts;
+    c.fiori = this.plants.length;
+    for (const a of this.animals) {
+      if (a.kind === 'uovo') c[`uova_${a.of!}`] += a.clutch;
+      else if (dependent(a)) c[`piccoli_${a.kind as Beast}`]++;
+      else c[a.kind]++;
+    }
+    for (const n of this.nests) c[n.type === 'alveare' ? 'covata' : 'covata_formica'] += n.brood.length;
     for (const p of this.plants) c.afidi += p.aphids;
     c.afidi = Math.round(c.afidi);
     return c;
@@ -1344,7 +2139,7 @@ export class World {
     if (this.diary.length > 120) this.diary.shift();
   }
 
-  private noteOnce(key: string, every: number, text: string, tone: Tone): void {
+  noteOnce(key: string, every: number, text: string, tone: Tone): void {
     const last = this.lastNote.get(key);
     if (last !== undefined && this.time - last < every) return;
     this.lastNote.set(key, this.time);
@@ -1353,6 +2148,8 @@ export class World {
 
   private census(): void {
     const c = this.record();
+    this.tadpoles = c.girino;
+    this.frogs = c.rana;
     const s = this.season;
     if (s !== this.seasonSeen) {
       this.seasonSeen = s;
@@ -1360,25 +2157,33 @@ export class World {
         `Primavera dell’anno ${this.year}. Chi ha superato l’inverno si rimette in volo.`,
         'Estate. Le notti si riempiono di lucciole.',
         'Autunno. Restano gli astri: è l’ultima dispensa prima del freddo.',
-        'Inverno. Il prato trattiene il fiato sotto la brina.',
+        'Inverno. Le api si stringono in glomere, le coccinelle dormono a grappoli sulla corteccia, i bruchi sotto le foglie secche. Sulla neve restano solo le orme.',
       ];
       this.note(lines[s], 'stagione');
-      if (s === 0) this.seedBank();
+      if (s === 0) {
+        this.seedBank();
+        // Gli afidi svernano come uova sulle piante: in primavera ripartono da lì.
+        for (let i = 0; i < 90 && this.plants.length; i++) {
+          const p = this.rng.pick(this.plants);
+          p.aphids = Math.max(p.aphids, 3);
+        }
+      }
     }
     // Un prato non è un'isola: se una specie manca a lungo, qualcuno arriva da fuori.
-    const butterflies = c.farfalla + c.bruco + c.crisalide;
-    this.rescue('farfalla', butterflies < 2, 'le farfalle');
-    this.rescue('coccinella', c.coccinella < 2, 'le coccinelle');
-    this.rescue('ragno', c.ragno < 1, 'i ragni');
+    const butterflies = c.farfalla + c.bruco + c.crisalide + c.uova_farfalla;
+    this.rescue('farfalla', butterflies < 6, 'le farfalle');
+    this.rescue('coccinella', c.coccinella + c.larva + c.pupa + c.uova_coccinella < 6, 'le coccinelle');
+    this.rescue('ragno', c.ragno + c.uova_ragno < 2, 'i ragni');
+    this.rescue('rana', c.rana + c.girino + c.uova_rana < 2, 'le rane');
     this.rescue('ape', !this.nests.some((n) => n.type === 'alveare'), 'le api');
     this.rescue('formica', !this.nests.some((n) => n.type === 'formicaio'), 'le formiche');
     this.rescue('afidi', c.afidi < 2, 'gli afidi');
 
     const past = this.history[Math.max(0, this.history.length - 11)];
-    if (c.afidi > 1100 && c.afidi > past.afidi * 1.15) this.noteOnce('afidi+', YEAR / 2, 'Esplosione di afidi: gli steli ne sono coperti. Le coccinelle hanno di che festeggiare.', 'pericolo');
-    if (c.coccinella > 30 && c.coccinella > past.coccinella * 1.4) this.noteOnce('cocc+', YEAR, 'Le coccinelle si moltiplicano, sazie di afidi.', 'nascita');
-    if (c.farfalla > 26) this.noteOnce('farf+', YEAR, 'Il prato è pieno d’ali: è una grande annata per le farfalle.', 'nascita');
-    if (past.ape > 14 && c.ape < past.ape * 0.55) this.noteOnce('api-', YEAR / 2, 'Le api calano in fretta. Senza di loro molti fiori non daranno semi.', 'morte');
+    if (c.afidi > 7000 && c.afidi > past.afidi * 1.15) this.noteOnce('afidi+', YEAR / 2, 'Esplosione di afidi: gli steli ne sono coperti. Le coccinelle hanno di che festeggiare.', 'pericolo');
+    if (c.coccinella > 120 && c.coccinella > past.coccinella * 1.4) this.noteOnce('cocc+', YEAR, 'Le coccinelle si moltiplicano, sazie di afidi.', 'nascita');
+    if (c.farfalla > 170) this.noteOnce('farf+', YEAR, 'Il prato è pieno d’ali: è una grande annata per le farfalle.', 'nascita');
+    if (past.ape > 60 && c.ape < past.ape * 0.55) this.noteOnce('api-', YEAR / 2, 'Le api calano in fretta. Senza di loro molti fiori non daranno semi.', 'morte');
     if (past.fiori > 80 && c.fiori < past.fiori * 0.75) this.noteOnce('fiori-', YEAR / 2, 'Il prato si dirada: i fiori muoiono più in fretta di quanto nascano.', 'morte');
 
     let gen = 0;
@@ -1411,7 +2216,7 @@ export class World {
     FLOWERS.forEach((f, sp) => {
       let n = 0;
       for (const p of this.plants) if (p.sp === sp) n++;
-      for (let i = 0; i < 400 && n < 16; i++) {
+      for (let i = 0; i < 2000 && n < 70; i++) {
         const x = this.rng.range(10, W - 10);
         const y = this.rng.range(10, H - 10);
         if (Math.abs(this.baseMoist[this.cell(x, y)] - f.moist) < 0.16 && this.canRoot(x, y, sp)) {
@@ -1435,14 +2240,14 @@ export class World {
     this.rescues++;
     if (key === 'ape' || key === 'formica') {
       const [x, y] = this.dryPlace();
-      const n = this.addNest(key === 'ape' ? 'alveare' : 'formicaio', x, y, key === 'ape' ? 16 : 6, this.freshGenes());
-      for (let i = 0; i < 12; i++) this.worker(n);
+      const n = this.addNest(key === 'ape' ? 'alveare' : 'formicaio', x, y, key === 'ape' ? 16 : 6, this.freshQueen(key === 'ape' ? 'alveare' : 'formicaio'));
+      for (let i = 0; i < 12; i++) this.emerge(n, 'operaia');
       this.note(key === 'ape' ? 'Uno sciame arrivato da lontano ha scelto questo prato.' : 'Una regina ha fondato un nuovo formicaio.', 'nascita');
     } else if (key === 'afidi') {
-      for (let i = 0; i < 6 && this.plants.length; i++) this.rng.pick(this.plants).aphids = 3;
+      for (let i = 0; i < 30 && this.plants.length; i++) this.rng.pick(this.plants).aphids = 3;
       this.note('Il vento ha portato afidi alati.', 'nota');
     } else {
-      this.settle(key, key === 'ragno' ? 3 : 8);
+      this.settle(key, key === 'ragno' || key === 'rana' ? 8 : 24);
       this.note(`Dal bosco vicino tornano ${label}.`, 'nascita');
     }
   }

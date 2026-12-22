@@ -1,4 +1,4 @@
-import { World, YEAR, DT, type Counts } from '../src/sim/world.ts';
+import { SCALE, World, YEAR, DT, type Counts } from '../src/sim/world.ts';
 
 export function run(w: World, seconds: number, every?: (c: Counts) => void): void {
   const n = Math.round(seconds / DT);
@@ -23,16 +23,15 @@ export function checkBalance(code: string): string[] {
     }
     minFlowers = Math.min(minFlowers, c.fiori);
   });
-  if (minFlowers < 120) problems.push(`fiori scesi a ${minFlowers}`);
-  if (max.fiori! > 1000) problems.push(`fiori saliti a ${max.fiori}`);
-  if (max.farfalla! > 90) problems.push(`farfalle salite a ${max.farfalla}`);
-  if (max.coccinella! > 110) problems.push(`coccinelle salite a ${max.coccinella}`);
-  if (max.ragno! > 60) problems.push(`ragni saliti a ${max.ragno}`);
-  if (max.afidi! > 5000) problems.push(`afidi saliti a ${max.afidi}`);
-  for (const k of ['ape', 'farfalla', 'coccinella', 'formica', 'ragno', 'afidi']) {
+  // Le soglie degli insetti sono quelle del primo prato, in proporzione alla superficie.
+  if (minFlowers < 700) problems.push(`fiori scesi a ${minFlowers}`);
+  const limits: Partial<Counts> = { fiori: 1000 * SCALE, farfalla: 90 * SCALE, coccinella: 110 * SCALE, ragno: 60 * SCALE, rana: 30 * SCALE, larva: 90 * SCALE, afidi: 5000 * SCALE, cinciallegra: 60, topo: 130, lepre: 75, riccio: 35, volpe: 16, allocco: 14 };
+  for (const [k, top] of Object.entries(limits) as [keyof Counts, number][]) if (max[k]! > top) problems.push(`${k} salito a ${max[k]}, limite ${Math.round(top)}`);
+  for (const k of ['ape', 'farfalla', 'coccinella', 'formica', 'ragno', 'rana', 'afidi', 'cinciallegra', 'topo', 'lepre', 'riccio', 'volpe', 'allocco']) {
     if (!lastYear.has(k)) problems.push(`${k} assente nell'ultimo anno`);
   }
   if (new Set(w.plants.map((p) => p.sp)).size < 6) problems.push('una specie di fiore è scomparsa');
   if (w.rescues > 8) problems.push(`troppi arrivi da fuori: ${w.rescues}`);
+  if (w.fauna.arrivals > 12) problems.push(`troppi vertebrati da fuori: ${w.fauna.arrivals}`);
   return problems;
 }

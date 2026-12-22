@@ -4,10 +4,15 @@ import '@fontsource/alegreya-sans/latin-500.css';
 import '@fontsource/alegreya-sans/latin-700.css';
 import './ui/style.css';
 import { PERSP } from './render/shaders.ts';
-import { Renderer } from './render/renderer.ts';
-import { DT, H, W, World, type Animal, type Plant } from './sim/world.ts';
+import { HEADROOM, Renderer } from './render/renderer.ts';
+import { isBeast } from './sim/fauna.ts';
+import { DT, H, W, World, hidden, type Animal, type Nest, type Plant } from './sim/world.ts';
+import { restore, snapshot } from './sim/memoria.ts';
+import { Archivio, Turno, fromFile, toFile, type Meta } from './ui/archivio.ts';
+import { season } from './ui/raccolta.ts';
 import { Ambience } from './ui/audio.ts';
-import { Hud, isAnimal, type Tool } from './ui/hud.ts';
+import { KILLERS } from './ui/parole.ts';
+import { Hud, stageOf, type Tool } from './ui/hud.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#prato')!;
 const root = document.querySelector<HTMLElement>('#hud')!;
@@ -27,7 +32,29 @@ const codeFromUrl = (): string => {
   }
 };
 
-function start(): void {
+/** Dentro il nido sono una folla: si guarda il nido, non il singolo. */
+const COLONY = new Set(['ape', 'fuco', 'regina', 'formica']);
+
+function farewell(a: Animal): string {
+  if (a.state === 'incoronata') return `${a.name} ora è regina: non lascerà più l’alveare`;
+  if (a.state === 'partito' && isBeast(a)) return `${a.name} è cresciut${a.female ? 'a' : 'o'}: qui è affollato, e parte in cerca di un territorio`;
+  if (a.state === 'partito') return `${a.name} è un ranocchio, e parte in cerca di un altro stagno`;
+  const o = a.female ? 'a' : 'o';
+  const who = a.kind === 'uovo' ? `Le uova di ${a.mother}` : a.name;
+  if (a.state === 'predato') return a.kind === 'uovo' ? `${who} sono state mangiate ${KILLERS[a.killer!] ?? ''}` : `${who} è stat${o} catturat${o} ${KILLERS[a.killer!] ?? ''}`;
+  const why: Record<string, string> = {
+    vecchiaia: 'ha vissuto fino in fondo',
+    fame: 'non ha trovato cibo',
+    gelo: 'il freddo è stato troppo',
+    freddo: 'il freddo è stato troppo',
+    veleno: 'il pesticida non perdona',
+    accoppiamento: 'i fuchi muoiono accoppiandosi con la regina',
+    rivale: 'nell’alveare c’è già una regina',
+  };
+  return `${who} non c’è più: ${why[a.state] ?? 'addio'}`;
+}
+
+async function start(): Promise<void> {
   const renderer = new Renderer(canvas);
   const cam = renderer.cam;
   const sound = new Ambience();
@@ -37,12 +64,14 @@ function start(): void {
   let tool: Tool = 'osserva';
   let animal: Animal | undefined;
   let plant: Plant | undefined;
+  let nest: Nest | undefined;
   /** Dove la telecamera sta andando. */
   const goal = { x: W / 2, y: H / 2, zoom: 8 };
 
-  const select = (a?: Animal, p?: Plant): void => {
+  const select = (a?: Animal, p?: Plant, n?: Nest): void => {
     animal = a;
     plant = p;
+    nest = n;
     renderer.selected = a?.id ?? 0;
   };
   const visit = (x: number, y: number, zoom = 30): void => {
@@ -51,20 +80,130 @@ function start(): void {
     goal.zoom = Math.max(goal.zoom, zoom);
   };
 
-  const load = (code: string): void => {
-    world = new World(code);
+  let hud!: Hud;
+  const show = (w: World, view?: Meta['view']): void => {
+    world = w;
     renderer.setWorld(world);
     select();
     renderer.resize();
-    // Si apre su tutto il prato, poi ci si avvicina all'alveare.
+    renderer.xray = false;
+    hud.setXray(false);
+    hud.meadows.setWorld(world);
+    // Si apre su tutto il prato, poi ci si avvicina: all'alveare, o a dove si era rimasti.
     cam.x = W / 2;
     cam.y = H / 2;
     cam.zoom = renderer.minZoom;
-    const hive = world.nests[0];
-    goal.x = hive.x + (W / 2 - hive.x) * 0.3;
-    goal.y = hive.y + 4;
-    goal.zoom = Math.max(renderer.minZoom * 1.9, 13);
-    if (codeFromUrl() !== code) history.replaceState(null, '', `#${encodeURIComponent(code)}`);
+    const hive = world.nests[0] ?? cam;
+    goal.x = view?.x ?? hive.x + (W / 2 - hive.x) * 0.3;
+    goal.y = view?.y ?? hive.y + 4;
+    goal.zoom = view?.zoom ?? Math.max(renderer.minZoom * 1.9, 9);
+    if (codeFromUrl() !== w.code) history.replaceState(null, '', `#${encodeURIComponent(w.code)}`);
+  };
+
+  // ---------------------------------------------------------- salvataggio
+
+  const store = await Archivio.open().catch(() => null);
+  const turn = new Turno();
+  /** Perché questo prato non si può salvare; vuoto se va tutto bene. */
+  let blocked = '';
+  let savedTick = -1;
+  let warned = false;
+  let opening = 0;
+
+  const save = async (): Promise<boolean> => {
+    // Un prato appena aperto e subito abbandonato non merita un posto nell'elenco.
+    if (!store || blocked || !world || world.tick < 100) return false;
+    if (world.tick === savedTick) return true;
+    savedTick = world.tick;
+    const meta: Meta = {
+      code: world.code, saved: Date.now(), time: world.time, plants: world.plants.length, animals: world.animals.length,
+      map: hud.thumbnail(), view: { x: goal.x, y: goal.y, zoom: goal.zoom },
+    };
+    try {
+      await store.put(meta, snapshot(world));
+      return true;
+    } catch (err) {
+      console.error(err);
+      savedTick = -1;
+      if (!warned) hud.toast('Il prato non si salva: forse lo spazio del browser è finito');
+      warned = true;
+      return false;
+    }
+  };
+
+  /** Apre un prato: da dove era rimasto se è salvato, altrimenti dal primo giorno. */
+  const open = async (code: string): Promise<void> => {
+    const mine = ++opening;
+    if (world && world.code !== code) await save();
+    let why = store ? '' : 'Questo browser non permette di salvare: usa un file';
+    if (!(await turn.take(code))) why = 'Aperto anche in un’altra scheda: qui non si salva';
+    let w: World | undefined;
+    let view: Meta['view'] | undefined;
+    try {
+      const old = await store?.get(code);
+      if (old) {
+        w = restore(old.saved);
+        view = old.meta.view;
+      }
+    } catch (err) {
+      // Non si riesce a leggere, ma non lo si sovrascrive: potrebbe tornare utile.
+      console.error(err);
+      w = undefined;
+      why = 'Il salvataggio non si legge: questo prato è ripartito da capo e non si salva';
+    }
+    if (mine !== opening) return;
+    blocked = why;
+    savedTick = w?.tick ?? -1;
+    show(w ?? new World(code), view);
+    if (why) hud.toast(why);
+    else if (w) hud.toast(`${w.code} riprende da dove l’avevi lasciato: ${season(w.time).toLowerCase()}`);
+  };
+
+  /** Sostituisce il prato con uno pronto, che prende il posto dell'eventuale salvataggio. */
+  const adopt = async (w: World, view?: Meta['view']): Promise<void> => {
+    const mine = ++opening;
+    if (world.code !== w.code) await save();
+    const free = await turn.take(w.code);
+    if (mine !== opening) return;
+    blocked = !store ? 'Questo browser non permette di salvare: usa un file' : free ? '' : 'Aperto anche in un’altra scheda: qui non si salva';
+    savedTick = -1;
+    show(w, view);
+    await save();
+  };
+
+  const importFile = async (file: File): Promise<void> => {
+    try {
+      const data = await fromFile(file);
+      // Prima si prova su una copia: un file strano non deve rovinare il prato aperto.
+      const trial = restore(structuredClone(data));
+      for (let i = 0; i < 50; i++) trial.step();
+      const w = restore(data);
+      const go = (): void => void adopt(w).then(() => hud.toast(`${w.code}: ${season(w.time).toLowerCase()}`));
+      const old = w.code === world.code ? world.time : (await store?.list())?.find((m) => m.code === w.code)?.time;
+      if (old === undefined) {
+        hud.meadows.toggle(false);
+        go();
+      } else hud.meadows.ask(`Hai già ${w.code} (${season(old).toLowerCase()}). Quello nel file è fermo a: ${season(w.time).toLowerCase()}.`, 'Sostituisci con il file', go);
+    } catch (err) {
+      console.error(err);
+      hud.toast(err instanceof Error && /file|salvataggio/i.test(err.message) ? err.message : 'Questo file non si riesce ad aprire');
+    }
+  };
+
+  const exportFile = async (): Promise<void> => {
+    const name = `${world.code.replace(/[^\p{L}\p{N}-]+/gu, '-') || 'prato'}-anno-${world.year}.ecosim`;
+    try {
+      const url = URL.createObjectURL(await toFile(snapshot(world)));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      hud.toast(`Salvato: ${name}`);
+    } catch (err) {
+      console.error(err);
+      hud.toast('Il file non si è potuto creare');
+    }
   };
 
   const setSpeed = (v: number): void => {
@@ -78,29 +217,70 @@ function start(): void {
     hud.setTool(t);
   };
 
-  const hud = new Hud(root, renderer.atlas, {
+  const xray = (): boolean => {
+    renderer.xray = !renderer.xray;
+    hud.setXray(renderer.xray);
+    return renderer.xray;
+  };
+  hud = new Hud(root, renderer.atlas, {
     tool: setTool,
     rain: () => world.makeRain(),
     drought: () => world.makeDrought(),
     speed: setSpeed,
     sound: () => sound.toggle(),
-    share: async () => {
-      try {
-        await navigator.clipboard.writeText(location.href);
-        return true;
-      } catch {
-        return false;
-      }
+    meadows: {
+      save,
+      list: async () => (await store?.list()) ?? [],
+      status: () => blocked,
+      open: (code) => void open(code),
+      remove: async (code) => store?.remove(code),
+      fresh: () => void open(freshCode()),
+      restart: () => {
+        const code = world.code;
+        void (async () => {
+          await store?.remove(code);
+          await adopt(new World(code));
+        })();
+      },
+      share: async () => {
+        try {
+          await navigator.clipboard.writeText(location.href);
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      exportFile,
+      importFile: (f) => void importFile(f),
     },
-    fresh: () => load(freshCode()),
     release: () => select(),
+    follow: (id) => {
+      const a = world.animal(id);
+      if (!a) return hud.toast('Non c’è più');
+      select(a);
+      visit(a.x, a.y, isBeast(a) ? 16 : 30);
+    },
+    xray,
+    go: (x, y) => {
+      select();
+      goal.x = x;
+      goal.y = y;
+    },
     species: (key) => {
-      if (isAnimal(key)) {
-        const list = world.animals.filter((a) => a.kind === key && a.id !== animal?.id && a.state !== 'nell’alveare' && a.state !== 'nel formicaio');
+      if (key === 'covata' || key === 'covata_formica') {
+        const list = world.nests.filter((n) => n.type === (key === 'covata' ? 'alveare' : 'formicaio'));
+        const n = list[(list.findIndex((o) => o.id === nest?.id) + 1) % list.length];
+        if (!n) return hud.toast('Non c’è nessun nido');
+        select(undefined, undefined, n);
+        visit(n.x, n.y - 2, 26);
+        return;
+      }
+      if (key !== 'fiori' && key !== 'afidi') {
+        const list = world.animals.filter((a) => stageOf(a) === key && a.id !== animal?.id && !(hidden(a) && COLONY.has(a.kind)));
         const a = list[Math.floor(Math.random() * list.length)];
-        if (!a) return hud.toast('Ora non se ne vede nessuno');
+        if (!a) return hud.toast(animal && stageOf(animal) === key ? 'Non se ne vedono altri' : 'Ora non se ne vedono');
         select(a);
-        visit(a.x, a.y);
+        visit(a.x, a.y, isBeast(a) || a.home ? 16 : 30);
         return;
       }
       const list = key === 'afidi' ? [...world.plants].sort((a, b) => b.aphids - a.aphids).slice(0, 5) : world.plants.filter((p) => p.bloom > 0.5);
@@ -112,20 +292,26 @@ function start(): void {
   });
   setSpeed(1);
   setTool('osserva');
-  load(codeFromUrl() || freshCode());
+  await open(codeFromUrl() || (await store?.list().catch(() => []))?.[0]?.code || freshCode());
   window.addEventListener('hashchange', () => {
     const c = codeFromUrl();
-    if (c && c !== world.code) load(c);
+    if (c && c !== world.code) void open(c);
   });
+  setInterval(() => void save(), 60000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) void save();
+  });
+  window.addEventListener('pagehide', () => void save());
 
   // ------------------------------------------------------------- comandi
 
   const clampGoal = (): void => {
     goal.zoom = Math.min(MAX_ZOOM, Math.max(renderer.minZoom, goal.zoom));
     const hx = Math.min(W / 2, renderer.width / 2 / goal.zoom);
-    const hy = Math.min(H / 2, renderer.height / 2 / goal.zoom / PERSP);
+    // In alto c'è posto per le cime degli alberi più lontani.
+    const hy = Math.min((H + HEADROOM) / 2, renderer.height / 2 / goal.zoom / PERSP);
     goal.x = Math.min(W - hx, Math.max(hx, goal.x));
-    goal.y = Math.min(H - hy, Math.max(hy, goal.y));
+    goal.y = Math.min(H - hy, Math.max(hy - HEADROOM, goal.y));
   };
   const zoomAt = (sx: number, sy: number, f: number): void => {
     const old = goal.zoom;
@@ -137,12 +323,20 @@ function start(): void {
   };
 
   const pick = (sx: number, sy: number): void => {
+    for (const l of [...renderer.lenses].reverse()) {
+      if (Math.hypot(l.x - sx, l.y - sy) > l.r) continue;
+      const n = world.nest(l.nest);
+      if (n) return select(undefined, undefined, n);
+      // Più clic sulla stessa tana passano da un abitante all'altro.
+      return select(world.animal(l.ids[(l.ids.indexOf(animal?.id ?? 0) + 1) % l.ids.length]));
+    }
     let best: Animal | undefined;
     let bd = 26;
     for (const a of world.animals) {
-      if (a.state === 'nell’alveare' || a.state === 'nel formicaio') continue;
-      const [x, y] = renderer.toScreen(a.x, a.y, a.z);
-      const d = Math.hypot(x - sx, y - sy);
+      if (hidden(a)) continue;
+      const big = isBeast(a) ? (a.kind === 'volpe' ? 5 : a.kind === 'topo' ? 1.6 : 3) : 0;
+      const [x, y] = renderer.toScreen(a.x, a.y, a.z + big);
+      const d = Math.max(0, Math.hypot(x - sx, y - sy) - big * cam.zoom * 0.8);
       if (d < bd) {
         bd = d;
         best = a;
@@ -150,8 +344,13 @@ function start(): void {
     }
     if (best) {
       select(best);
-      if (goal.zoom < 22) goal.zoom = 22;
+      const zoom = isBeast(best) ? 13 : 22;
+      if (goal.zoom < zoom) goal.zoom = zoom;
       return;
+    }
+    for (const n of world.nests) {
+      const [x, y] = renderer.toScreen(n.x, n.y, n.type === 'alveare' ? 3 : 1.6);
+      if (Math.hypot(x - sx, y - sy) < Math.max(16, cam.zoom * (n.type === 'alveare' ? 2.8 : 1.8))) return select(undefined, undefined, n);
     }
     let flower: Plant | undefined;
     bd = Math.max(18, cam.zoom * 1.2);
@@ -239,7 +438,10 @@ function start(): void {
       '2': () => setSpeed(4),
       '3': () => setSpeed(16),
       h: () => hud.toggle(),
-      Escape: () => (tool !== 'osserva' ? setTool('osserva') : select()),
+      r: () => void xray(),
+      e: () => void hud.book.toggle(),
+      p: () => hud.meadows.toggle(),
+      Escape: () => (hud.meadows.open ? hud.meadows.toggle(false) : hud.book.open ? void hud.book.toggle(false) : tool !== 'osserva' ? setTool('osserva') : select()),
       ArrowLeft: () => void (goal.x -= pan),
       ArrowRight: () => void (goal.x += pan),
       ArrowUp: () => void (goal.y -= pan / PERSP),
@@ -275,10 +477,15 @@ function start(): void {
     const k = debt / DT;
 
     if (animal?.dead) {
-      hud.toast(`${animal.name} non c’è più: ${{ predato: 'è finito nella catena alimentare', vecchiaia: 'ha vissuto fino in fondo', fame: 'non ha trovato cibo', gelo: 'non ha retto il freddo', freddo: 'non ha retto il freddo', veleno: 'il pesticida non l’ha risparmiato' }[animal.state] ?? 'addio'}`);
-      select();
+      const gone = animal;
+      // Alla schiusa si continua a seguire uno dei piccoli.
+      const kid = gone.state === 'schiuso' ? world.animals.find((a) => a.motherId === gone.motherId && a.kind !== 'uovo' && a.age < 3) : undefined;
+      if (gone.state === 'schiuso') hud.toast(kid ? `Le uova si sono schiuse: ecco ${kid.name}` : 'Le uova si sono schiuse, ma nessun piccolo è sopravvissuto');
+      else hud.toast(farewell(gone));
+      select(kid);
     }
     if (plant?.dead) select();
+    if (nest && !world.nests.includes(nest)) select();
     if (animal) {
       goal.x = animal.px + (animal.x - animal.px) * k;
       goal.y = animal.py + (animal.y - animal.py) * k - (animal.z * 0.8) / PERSP;
@@ -295,10 +502,14 @@ function start(): void {
     uiTimer -= dt;
     if (uiTimer <= 0) {
       uiTimer = 0.2;
-      hud.update(world, animal, plant);
+      const [x0, y0] = renderer.toWorld(0, 0);
+      const [x1, y1] = renderer.toWorld(renderer.width, renderer.height);
+      hud.update(world, animal, plant, nest, { x0, y0, x1, y1 });
       let bees = 0;
       if (sound.on) for (const a of world.animals) if (a.kind === 'ape' && a.moving && Math.hypot(a.x - cam.x, a.y - cam.y) < 700 / cam.zoom) bees++;
-      sound.update({ light: world.light, act: world.act, rain: world.rain > 0, bees, time: clock });
+      const owls = sound.on && world.light < 0.4 ? world.animals.filter((a) => a.kind === 'allocco' && !hidden(a)).length : 0;
+      const frogs = sound.on ? world.animals.filter((a) => a.state === 'gracida').length : 0;
+      sound.update({ frogs, owls, light: world.light, act: world.act, rain: world.rain > 0, bees, time: clock });
     }
   };
   requestAnimationFrame(frame);
@@ -310,12 +521,10 @@ function start(): void {
   }
 }
 
-try {
-  start();
-} catch (err) {
+start().catch((err: unknown) => {
   console.error(err);
   const msg = document.createElement('div');
   msg.className = 'avviso';
   msg.textContent = 'Il prato ha bisogno di WebGL 2, che questo browser non offre. Prova ad aggiornarlo o ad attivare l’accelerazione grafica.';
   document.body.append(msg);
-}
+});
