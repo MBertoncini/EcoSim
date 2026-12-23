@@ -195,6 +195,12 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 .raccolta .nuovi button { background: var(--ink); color: var(--paper); text-decoration: none; padding: 7px 16px; border-radius: 2px; }
 .raccolta .nuovi { gap: 10px; }
 .raccolta .nuovi button:hover { color: var(--paper); opacity: .88; }
+.raccolta .clima { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; padding: 12px 0 4px; border-top: 1px solid var(--line); }
+.raccolta .clima h3 { font: 400 22px/1.15 var(--title); margin: 0; flex: 1 0 100%; }
+.raccolta .clima .nota { margin: 0; flex: 1 0 100%; }
+.raccolta .clima select { font: inherit; color: var(--ink); background: var(--paper-2); border: 1px solid var(--line); border-radius: 2px; padding: 4px 8px; margin-left: 8px; }
+.raccolta .clima .stessa { display: flex; align-items: center; gap: 8px; }
+.raccolta .clima input { accent-color: var(--leaf); width: 16px; height: 16px; margin: 0; }
 .raccolta .fatti .sicuro { color: var(--red); font-weight: 700; }
 .raccolta .domanda { background: var(--paper-2); padding: 10px 14px; margin-top: 10px; display: flex; flex-wrap: wrap; gap: 0 18px; }
 .raccolta .domanda p { margin: 0; flex: 1 0 100%; }

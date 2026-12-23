@@ -275,7 +275,12 @@ async function start(): Promise<void> {
       status: () => blocked,
       open: (code) => void open(code),
       remove: async (code) => store?.remove(code),
-      fresh: () => void open(freshCode()),
+      fresh: (climate, land) => {
+        const code = (land || freshCode()) + (climate && `@${climate}`);
+        if (code === world.code) hud.toast('È il prato che hai già aperto: scegli un altro clima o una terra nuova');
+        else if (code.length > 40) hud.toast('Il nome di questo prato è troppo lungo per cambiargli clima');
+        else void open(code);
+      },
       restart: () => {
         const code = world.code;
         void (async () => {
@@ -534,6 +539,7 @@ async function start(): Promise<void> {
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === ' ' && e.target instanceof HTMLButtonElement) return;
+    if ((e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) && e.key !== 'Escape') return;
     const pan = 90 / cam.zoom;
     const keys: Record<string, () => void> = {
       ' ': () => setSpeed(speed ? 0 : lastSpeed),
@@ -569,7 +575,8 @@ async function start(): Promise<void> {
   let uiTimer = 0;
   const frame = (t: number): void => {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.1, (t - last) / 1000);
+    // Dopo un avvio lento il primo fotogramma può portare un orario precedente a `last`.
+    const dt = Math.min(0.1, Math.max(0, (t - last) / 1000));
     last = t;
     clock += dt;
     debt += dt * speed;

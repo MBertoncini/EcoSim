@@ -1,3 +1,4 @@
+import { FIRST, LAST, PLACES, parseCode, type Place } from '../sim/clima.ts';
 import { SEASONS } from '../sim/species.ts';
 import { SEASON, YEAR, type World } from '../sim/world.ts';
 import type { Meta } from './archivio.ts';
@@ -9,7 +10,8 @@ export interface RaccoltaEvents {
   status(): string;
   open(code: string): void;
   remove(code: string): Promise<void>;
-  fresh(): void;
+  /** `climate` è «luogo-anno», vuoto per il clima inventato; `land` è la terra da riusare, vuota per una nuova. */
+  fresh(climate: string, land: string): void;
   restart(): void;
   share(): Promise<boolean>;
   exportFile(): Promise<void>;
@@ -40,6 +42,8 @@ export class Raccolta {
   private body = el('div');
   private picker = el('input');
   private world: World | null = null;
+  /** Le scelte per un prato nuovo restano mentre l'elenco si ridisegna. */
+  private pick = { place: '' as Place | '', year: 2003, same: false };
 
   constructor(
     private on: RaccoltaEvents,
@@ -116,7 +120,8 @@ export class Raccolta {
     make.append(
       this.button('Nuovo prato', () => {
         this.toggle(false);
-        this.on.fresh();
+        const { place, year, same } = this.pick;
+        this.on.fresh(place && `${place}-${year}`, same ? parseCode(w.code).land : '');
       }),
       this.button('Apri un file', () => this.picker.click()),
     );
@@ -133,7 +138,46 @@ export class Raccolta {
       );
       others.append(c);
     }
-    this.body.replaceChildren(now, make, others, el('p', 'nota lieve', 'I prati restano in questo browser: se ne cancelli i dati spariscono. Per tenerne uno al sicuro o portarlo altrove, salvalo su file.'));
+    this.body.replaceChildren(now, this.climate(w), make, others, el('p', 'nota lieve', 'I prati restano in questo browser: se ne cancelli i dati spariscono. Per tenerne uno al sicuro o portarlo altrove, salvalo su file.'));
+  }
+
+  /** Dove e quando comincia il prossimo prato. */
+  private climate(w: World): HTMLElement {
+    const { pick } = this;
+    const box = el('div', 'clima');
+    const place = el('select');
+    place.append(new Option('Inventato', ''), ...Object.entries(PLACES).map(([k, p]) => new Option(p.name, k)));
+    place.value = pick.place;
+    const year = el('select');
+    for (let y = FIRST; y <= LAST; y++) year.append(new Option(String(y), String(y)));
+    year.value = String(pick.year);
+    const same = el('input');
+    same.type = 'checkbox';
+    same.checked = pick.same;
+    const field = (text: string, input: HTMLElement): HTMLElement => {
+      const l = el('label', '', text);
+      l.append(input);
+      return l;
+    };
+    const from = field('Dal marzo del', year);
+    const keep = el('label', 'stessa');
+    keep.append(same, `Stessa terra e stessi abitanti di «${parseCode(w.code).land}»`);
+    const about = el('p', 'nota lieve');
+    const show = (): void => {
+      from.hidden = !pick.place;
+      about.textContent = pick.place
+        ? `Clima misurato per ${PLACES[pick.place].where}. Temperature, piogge e siccità sono quelle vere, mese per mese; la terra e gli animali restano inventati. Dati Open-Meteo.com, da ERA5 di Copernicus.`
+        : 'Le stagioni si somigliano, piogge e siccità arrivano per caso.';
+    };
+    place.onchange = () => {
+      pick.place = place.value as Place | '';
+      show();
+    };
+    year.onchange = () => (pick.year = Number(year.value));
+    same.onchange = () => (pick.same = same.checked);
+    show();
+    box.append(el('h3', '', 'Un altro prato'), field('Clima', place), from, keep, about);
+    return box;
   }
 
   private card(code: string, time: number, plants: number, animals: number, map: string, line: string): HTMLElement {
@@ -142,7 +186,8 @@ export class Raccolta {
     img.alt = '';
     if (map.startsWith('data:image/')) img.src = map;
     const words = el('div');
-    words.append(el('h3', '', code), el('p', '', `${season(time)}. ${plants} fiori, ${animals} animali`), el('p', 'lieve', line), el('div', 'fatti'));
+    const { land, place, start } = parseCode(code);
+    words.append(el('h3', '', land), el('p', 'luogo', place ? `Clima vero: ${PLACES[place].name}, dal ${start}` : 'Clima inventato'), el('p', '', `${season(time)}. ${plants} fiori, ${animals} animali`), el('p', 'lieve', line), el('div', 'fatti'));
     c.append(img, words);
     return c;
   }

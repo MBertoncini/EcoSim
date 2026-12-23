@@ -35,6 +35,22 @@ Il sito è su https://mbertoncini.github.io/EcoSim/. `npm run pubblica` lo aggio
 
 Il codice del prato è nell'indirizzo (`#salvia-miele`): chi apre lo stesso link parte dallo stesso mondo. Il link porta sempre al primo giorno: interventi e anni trascorsi non ne fanno parte.
 
+## Il clima vero
+
+In «Prati» (`P`) un prato nuovo può avere il clima misurato in un luogo reale, a partire da un anno tra il 1960 e il 2025:
+
+- **Dolomiti**: il Feltrino, ai piedi delle montagne.
+- **Carso**: l’altopiano sopra Trieste.
+- **Maremma**: la costa toscana.
+
+Un giorno del prato vale un mese, e l’anno comincia a marzo. Di ogni mese contano la temperatura media, la pioggia caduta e l’acqua che l’aria poteva far evaporare: quando per due mesi piove meno del 35% di quella, è siccità. A fine stagione il diario dice se quella vera è stata fuori dal comune, rispetto alla media 1961-1990. Finiti i dati, si ripetono gli ultimi dieci anni.
+
+Il luogo sta nel codice: `#salvia-miele@carso-2003` è la stessa terra di `#salvia-miele`, con gli stessi abitanti, sotto il clima del Carso dal marzo 2003. Così si può confrontare lo stesso prato in luoghi o decenni diversi.
+
+Di vero c’è solo il clima. La mappa e gli animali non sono quelli del posto, l’alternarsi di giorno e notte e l’effetto della quota restano quelli del modello, e le fioriture seguono il calendario, non il caldo.
+
+I dati stanno nel progetto e non serve la rete. Vengono da [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), che li ricava dalle rianalisi ERA5 ed ERA5-Land di Copernicus/ECMWF: sono ricostruzioni su una griglia di 10-25 km, non letture di una stazione. `node scripts/clima.mjs` li riscarica.
+
 ## Salvataggio
 
 Il prato si salva da solo nel browser, una volta al minuto e quando lasci la pagina, e al ritorno riprende esattamente da lì. Il tempo non scorre mentre è chiuso. «Prati» (`P`) elenca quelli salvati e permette di esportarne uno in un file `.ecosim` per conservarlo o portarlo su un altro computer. Se lo stesso prato è aperto in due schede, si salva solo la prima.
@@ -185,6 +201,7 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 
 - `src/sim/`: l'ecosistema, senza grafica e deterministico
 - `src/sim/terra.ts`: rilievo, clima e ambienti, ricavati dal codice del prato
+- `src/sim/clima.ts`: il clima dei luoghi veri; i dati sono in `clima-dati.ts`, generato da `scripts/clima.mjs`
 - `src/sim/acqua.ts`: torrenti, lago, falda, doline e grotte
 - `src/sim/pesci.ts`: alghe, pesci e insetti acquatici
 - `src/sim/cavallette.ts`: la vita delle cavallette
@@ -196,6 +213,6 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/render/`: WebGL 2, shader e figure disegnate a codice
 - `src/sim/memoria.ts`: lo stato completo di un mondo, casualità compresa; se una modifica rende illeggibili i vecchi salvataggi va aumentato `SAVE`
 - `src/ui/`: interfaccia, suoni e archivio
-- `tests/`: dodici mondi simulati per quattro anni, più territorio, acqua, pesci, specie dei monti e delle grotte, interventi, ereditarietà, cicli vitali, vertebrati, inverno, migrazioni, paesaggio, consanguineità, evoluzione, adattamento e salvataggio (`npm test`)
+- `tests/`: dodici mondi simulati per quattro anni e tre con un clima vero, più territorio, acqua, pesci, specie dei monti e delle grotte, interventi, ereditarietà, cicli vitali, vertebrati, inverno, migrazioni, paesaggio, consanguineità, evoluzione, adattamento e salvataggio (`npm test`)
 - `scripts/bilancio.ts`: andamento delle popolazioni da terminale (`npm run bilancio -- 5 alfa beta`)
 - `legacy/`: la prima versione in Python e pygame, del 2025

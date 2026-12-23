@@ -10,6 +10,7 @@ import { OUTLET, SPRING, TORRENT, makeAcqua, type Acqua, type Pond, type Site } 
 import { aloof, attraction, clashing, dryness, frost, misplaced, native, onLand, parched, relief, toll, warmth } from './geni.ts';
 import { LAPSE, TREELINE, makeTerra, type Biome, type Terra } from './terra.ts';
 import { HOPPER_ADULT, hopper, stockHoppers } from './cavallette.ts';
+import { Clima, PLACES, parseCode } from './clima.ts';
 import { ANIMALS, EGGS, FLOWERS, SEASONS, VERT, makeName, type Beast, type Kind, type Layer } from './species.ts';
 
 /** Lato dei prati nuovi rispetto a quelli della prima edizione, che restano apribili: l'area è tripla. */
@@ -420,6 +421,8 @@ const PREY = new Set<Kind>(['capriolo', 'lepre', 'topo', 'cinghiale']);
 
 export class World extends Sheet {
   readonly code: string;
+  /** Il clima di un luogo vero; nullo nel prato inventato. */
+  readonly clima: Clima | null;
   readonly rng: Rng;
   time = DAY * 1.27;
   tick = 0;
@@ -509,6 +512,9 @@ export class World extends Sheet {
   private nexts = new Int32Array(2048);
   private ranged: Animal[] = [];
   private rainTimer = 45;
+  /** Con un clima vero: pioggia già caduta nei dati e non ancora sul prato, in secondi, e quanta ne serve per un temporale. */
+  private owed = 0;
+  private burst = 8;
   private seasonSeen = 0;
   private genSeen = 0;
   private tadpoles = 0;
@@ -520,7 +526,10 @@ export class World extends Sheet {
   constructor(code: string, scale = SCALE) {
     super(scale);
     this.code = code;
-    const seed = hashCode(code);
+    // Stessa terra e stessi abitanti sotto climi diversi: il luogo non entra nel seme.
+    const { land, place, start } = parseCode(code);
+    this.clima = place && new Clima(place, start);
+    const seed = hashCode(land);
     this.rng = new Rng(seed);
     const r = this.rng;
     const n1 = makeNoise(seed);
@@ -592,6 +601,7 @@ export class World extends Sheet {
     this.reindex();
     this.record();
     this.note('Si apre la tavola. È una mattina di primavera, il prato si sveglia.', 'stagione');
+    if (this.clima) this.note(`Da qui il cielo è quello vero: ${PLACES[this.clima.place].name}, aprile ${this.clima.start}.`, 'stagione');
   }
 
   // ---------------------------------------------------------------- terreno
@@ -949,6 +959,13 @@ export class World extends Sheet {
   private updateSky(): void {
     const sun = Math.sin(((this.hour - 6) / 12) * Math.PI);
     this.light = smooth(-0.12, 0.35, sun);
+    if (this.clima) {
+      // La media del mese resta quella misurata: ciò che la pioggia raffredda, il sereno lo restituisce.
+      const at = this.time / DAY;
+      this.temp = this.clima.temp(at) + sun * 4 + 3 * this.clima.wet(Math.floor(at), DAY) - (this.rain > 0 ? 3 : 0);
+      this.act = smooth(4, 12, this.temp);
+      return;
+    }
     const seasonal = 13 + 11 * Math.sin((this.yearPhase + 0.02) * Math.PI * 2 - 0.35);
     const frost = 3 * Math.max(0, Math.sin((this.yearPhase - 0.72) * Math.PI * 3.6));
     this.temp = seasonal - frost + sun * 4 + (this.rain > 0 ? -3 : 0) + (this.drought > 0 ? 4 : 0);
@@ -1443,8 +1460,9 @@ export class World extends Sheet {
       this.drought -= DT;
       if (this.drought <= 0) this.note('La siccità è finita, l’aria torna mite.', 'stagione');
     }
-    this.rainTimer -= DT;
-    if (this.rainTimer <= 0) {
+    if (this.clima) this.realRain(this.clima);
+    else this.rainTimer -= DT;
+    if (!this.clima && this.rainTimer <= 0) {
       this.rainTimer = this.season === 3 ? r.range(28, 60) : r.range(45, 110);
       // Certe estati la pioggia non arriva.
       if (this.drought <= 0 && this.season === 1 && r.chance(0.22)) {
@@ -1469,6 +1487,24 @@ export class World extends Sheet {
     }
     this.snow = this.snows[0];
     this.updateWater(water / DT);
+  }
+
+  /** La pioggia dei dati, mese per mese, raccolta in temporali: ne cade tanta quanta ne è caduta davvero. */
+  private realRain(clima: Clima): void {
+    const month = Math.floor(this.time / DAY);
+    const dry = clima.dry(month);
+    if (dry && month !== Math.floor((this.time - DT) / DAY)) {
+      if (this.drought <= 0) this.note('Da settimane cade troppa poca pioggia: è siccità.', 'pericolo');
+      // Un attimo più del mese: se anche il prossimo è secco, la siccità continua.
+      this.drought = Math.max(this.drought, DAY + 1);
+    }
+    // Il cielo chiuso da chi gioca resta chiuso.
+    if (this.drought > 1 && !dry) return;
+    this.owed += clima.wet(month, DAY) * DT;
+    if (this.rain > 0 || this.owed < this.burst) return;
+    this.rain = this.owed;
+    this.owed = 0;
+    this.burst = this.rng.range(3, 11);
   }
 
   /** `inflow` è l'acqua che arriva al suolo: circa 1 quando piove ovunque. */
@@ -3113,6 +3149,8 @@ export class World extends Sheet {
         'Inverno. Le api si stringono in glomere, le coccinelle dormono a grappoli sulla corteccia, i bruchi sotto le foglie secche. Sulla neve restano solo le orme.',
       ];
       this.note(lines[s], 'stagione');
+      const news = this.clima?.report(Math.floor(this.time / SEASON) - 1);
+      if (news) this.note(news, 'stagione');
       if (s === 0) {
         this.seedBank();
         // Gli afidi svernano come uova sulle piante: in primavera ripartono da lì.

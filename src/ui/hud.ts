@@ -4,6 +4,7 @@ import { M } from '../render/monti.ts';
 import { isAquatic, isFish } from '../sim/pesci.ts';
 import { W as WIDE, H as DEEP, DAY, LARVA_AGE, PUPA_AGE, SEASON, World, YEAR, hueName, mature, type Animal, type Counts, type Hunter, type Nest, type Plant, type Spot } from '../sim/world.ts';
 import { Evoluzione } from './evoluzione.ts';
+import { LAST, PLACES } from '../sim/clima.ts';
 import { Raccolta, type RaccoltaEvents } from './raccolta.ts';
 import { css, hsl } from '../render/renderer.ts';
 import { B } from '../render/bosco.ts';
@@ -991,7 +992,9 @@ export class Hud {
     const day = Math.floor((w.time % SEASON) / DAY) + 1;
     const h = Math.floor(w.hour);
     this.when.textContent = `${SEASONS[w.season]}, giorno ${day}, ore ${h}`;
-    this.code.textContent = `Anno ${w.year}, prato «${w.code}»`;
+    const real = w.clima?.date(Math.floor(w.time / DAY));
+    this.code.textContent = real ? `${PLACES[w.clima!.place].name}, ${real.month} ${real.year}${real.again ? ' (clima ripetuto)' : ''}` : `Anno ${w.year}, prato «${w.code}»`;
+    this.code.title = real ? `Anno ${w.year}, prato «${w.code}»${real.again ? `. I dati arrivano a febbraio ${LAST + 1}: da lì si ripetono gli ultimi dieci anni` : ''}` : '';
     this.drawDial(w);
     const now = w.counts();
     for (const [key, c] of this.census) {

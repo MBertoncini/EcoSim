@@ -26,7 +26,7 @@ export interface Saved {
 
 /** Lo stato completo del mondo. Contiene riferimenti vivi: va clonato o impacchettato subito. */
 export function snapshot(w: World): Saved {
-  const { code, rng, fauna, stirpe, paura, frutti, salute, actor: _actor, terra: _terra, acqua: _acqua, pondAt: _near, baseSoil: _soil, patch: _patch, ...world } = w as unknown as Fields & { code: string; rng: { state: number }; fauna: Fields; stirpe: Fields };
+  const { code, rng, fauna, stirpe, paura, frutti, salute, actor: _actor, clima: _clima, terra: _terra, acqua: _acqua, pondAt: _near, baseSoil: _soil, patch: _patch, ...world } = w as unknown as Fields & { code: string; rng: { state: number }; fauna: Fields; stirpe: Fields };
   const { w: _, ...den } = fauna;
   const { brush: _brush, ...fruit } = frutti as Fields;
   return { ecosim: SAVE, code, rng: rng.state, world, fauna: den, paura: { ...(paura as Fields) }, frutti: fruit, salute: { ...(salute as Fields) }, stirpe: { ...stirpe, forme: { ...(stirpe.forme as Fields) } } };
@@ -82,7 +82,7 @@ export function restore(s: Saved): World {
   const { heads } = w as unknown as { heads: Int32Array };
   const { fauna, stirpe, rng } = w;
   const world = { ...s.world };
-  for (const k of ['code', 'rng', 'fauna', 'stirpe', 'terra', 'acqua', 'pondAt', 'baseSoil', 'patch', 'scale', 'actor']) delete world[k];
+  for (const k of ['code', 'rng', 'fauna', 'stirpe', 'terra', 'acqua', 'pondAt', 'baseSoil', 'patch', 'scale', 'actor', 'clima']) delete world[k];
   for (const k of ['time', 'tick', 'plants', 'animals', 'nests', 'trees', 'ponds', 'nextId']) if (!Object.hasOwn(world, k)) throw new Error(`Salvataggio incompleto: ${k}`);
   overlay(w, world, 'prato');
   overlay(fauna, Object.fromEntries(Object.entries(s.fauna ?? {}).filter(([k]) => k !== 'w')), 'fauna');
