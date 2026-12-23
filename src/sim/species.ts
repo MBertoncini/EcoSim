@@ -210,6 +210,8 @@ export interface FlowerInfo {
   home: number;
   /** Centro e semiampiezza della fioritura, in frazione d'anno (0 = inizio primavera). */
   bloom: [number, number];
+  /** Sboccia quando le giornate si accorciano, caldo o freddo che sia. */
+  byDay?: boolean;
 }
 
 export const FLOWERS: readonly FlowerInfo[] = [
@@ -218,7 +220,7 @@ export const FLOWERS: readonly FlowerInfo[] = [
   { name: 'Fiordaliso', latin: 'Centaurea cyanus', hue: 0.62, sat: 0.72, light: 0.56, height: 5.2, head: 2.0, moist: 0.42, climate: [-5, 4], home: 0, bloom: [0.36, 0.2] },
   { name: 'Trifoglio', latin: 'Trifolium pratense', hue: 0.9, sat: 0.55, light: 0.66, height: 2.9, head: 1.6, moist: 0.62, climate: [-8, 2.5], home: 0, bloom: [0.24, 0.24] },
   { name: 'Iris di palude', latin: 'Iris pseudacorus', hue: 0.14, sat: 0.9, light: 0.56, height: 6.4, head: 2.6, moist: 0.86, climate: [-4, 6], home: 0, bloom: [0.16, 0.16] },
-  { name: 'Astro settembrino', latin: 'Symphyotrichum novi-belgii', hue: 0.75, sat: 0.5, light: 0.62, height: 4.6, head: 1.9, moist: 0.55, climate: [-6, 3], home: 0, bloom: [0.55, 0.19] },
+  { name: 'Astro settembrino', latin: 'Symphyotrichum novi-belgii', hue: 0.75, sat: 0.5, light: 0.62, height: 4.6, head: 1.9, moist: 0.55, climate: [-6, 3], home: 0, bloom: [0.55, 0.19], byDay: true },
   { name: 'Genziana', latin: 'Gentiana acaulis', hue: 0.64, sat: 0.85, light: 0.48, height: 2.6, head: 2.2, moist: 0.5, climate: [-16, -4], home: -8, bloom: [0.36, 0.17] },
   { name: 'Lavanda', latin: 'Lavandula angustifolia', hue: 0.73, sat: 0.55, light: 0.62, height: 4.8, head: 2.8, moist: 0.16, climate: [1.2, 6], home: 2, bloom: [0.36, 0.2] },
 ];

@@ -10,7 +10,7 @@ import { OUTLET, SPRING, TORRENT, makeAcqua, type Acqua, type Pond, type Site } 
 import { aloof, attraction, clashing, dryness, frost, misplaced, native, onLand, parched, relief, toll, warmth } from './geni.ts';
 import { LAPSE, TREELINE, makeTerra, type Biome, type Terra } from './terra.ts';
 import { HOPPER_ADULT, hopper, stockHoppers } from './cavallette.ts';
-import { Clima, PLACES, parseCode } from './clima.ts';
+import { Clima, LEAD, PLACES, parseCode } from './clima.ts';
 import { ANIMALS, EGGS, FLOWERS, SEASONS, VERT, makeName, type Beast, type Kind, type Layer } from './species.ts';
 
 /** Lato dei prati nuovi rispetto a quelli della prima edizione, che restano apribili: l'area è tripla. */
@@ -416,6 +416,9 @@ const hueMix = (a: number, b: number, k: number): number => {
 };
 export const hueDist = (a: number, b: number): number => Math.abs(((a - b + 1.5) % 1) - 0.5) * 2;
 
+/** La fioritura si sposta al massimo di sette settimane. */
+const MAX_SHIFT = 49 / 365;
+
 /** Chi bruca e viene cacciato: evita i posti dove ha avuto paura e quelli già brucati. */
 const PREY = new Set<Kind>(['capriolo', 'lepre', 'topo', 'cinghiale']);
 
@@ -515,7 +518,11 @@ export class World extends Sheet {
   /** Con un clima vero: pioggia già caduta nei dati e non ancora sul prato, in secondi, e quanta ne serve per un temporale. */
   private owed = 0;
   private burst = 8;
+  /** Di quanto il caldo degli ultimi mesi anticipa le fioriture in pianura, in frazione d'anno. */
+  private lead = 0;
   private seasonSeen = 0;
+  /** L'ultimo anno in cui si sono annotati i primi papaveri. */
+  private poppies = 0;
   private genSeen = 0;
   private tadpoles = 0;
   private frogs = 0;
@@ -964,6 +971,7 @@ export class World extends Sheet {
       const at = this.time / DAY;
       this.temp = this.clima.temp(at) + sun * 4 + 3 * this.clima.wet(Math.floor(at), DAY) - (this.rain > 0 ? 3 : 0);
       this.act = smooth(4, 12, this.temp);
+      this.lead = this.clima.lead(at);
       return;
     }
     const seasonal = 13 + 11 * Math.sin((this.yearPhase + 0.02) * Math.PI * 2 - 0.35);
@@ -1202,7 +1210,7 @@ export class World extends Sheet {
         if (this.canRoot(x, y, best)) {
           const p = this.addPlant(best, x, y, r.range(0.5, 1));
           p.age = r.range(0, p.maxAge * 0.6);
-          p.bloom = this.bloomWindow(best) * 0.8;
+          p.bloom = this.bloomWindow(best, x, y) * 0.8;
           p.nectar = 0.5;
           if (r.chance(0.12)) p.aphids = r.range(3, 9);
           this.bucketOf(x, y).push(p);
@@ -1565,9 +1573,18 @@ export class World extends Sheet {
 
   // ---------------------------------------------------------------- piante
 
-  bloomWindow(sp: number): number {
-    const [c, w] = FLOWERS[sp].bloom;
-    return 1 - smooth(w * 0.7, w, Math.abs(this.yearPhase - c));
+  /** Il momento dell'anno come lo sente una pianta: con un clima vero il caldo lo porta avanti, il freddo e la quota indietro. `home` è lo scarto di temperatura a cui è abituata. */
+  plantPhase(x: number, y: number, home = 0): number {
+    if (!this.clima) return this.yearPhase;
+    return this.yearPhase + clamp(this.lead + (this.terra.heat[this.cell(x, y)] - home) * LEAD, -MAX_SHIFT, MAX_SHIFT);
+  }
+  /** Quanto una specie è in fiore in un posto. */
+  bloomWindow(sp: number, x: number, y: number): number {
+    const f = FLOWERS[sp];
+    const [c, w] = f.bloom;
+    const d = Math.abs((f.byDay ? this.yearPhase : this.plantPhase(x, y, f.home)) - c);
+    // Chi anticipa molto può sbocciare già alla fine dell'inverno.
+    return 1 - smooth(w * 0.7, w, Math.min(d, 1 - d));
   }
 
   /** Il clima del posto va bene per questa specie? */
@@ -1633,7 +1650,7 @@ export class World extends Sheet {
     if (p.sp !== 4 && this.isWater(p.x, p.y)) p.health -= 0.03 * dt;
     p.health = clamp(p.health + (0.005 + 0.016 * grow - 0.00075 * p.aphids - (fit < 0.15 && warm > 0.3 ? 0.012 : 0)) * dt, 0, 1);
 
-    const goal = p.size > 0.55 ? this.bloomWindow(p.sp) * smooth(0.15, 0.5, p.health) : 0;
+    const goal = p.size > 0.55 ? this.bloomWindow(p.sp, p.x, p.y) * smooth(0.15, 0.5, p.health) : 0;
     p.bloom += (goal - p.bloom) * 0.06 * dt;
     if (p.bloom > 0.4) p.nectar = Math.min(1, p.nectar + 0.03 * this.light * p.bloom * dt);
     else p.nectar *= 0.95;
@@ -3135,6 +3152,19 @@ export class World extends Sheet {
     } else if (this.scenes.length < 30) this.scenes.push({ key, t: this.time, x: at.x, y: at.y, id: at.id, weight, text });
   }
 
+  /** Il primo papavero dell'anno: con un clima vero dice se la primavera è in anticipo. */
+  private firstPoppies(): void {
+    if (!this.clima || this.year === this.poppies) return;
+    const [c, w] = FLOWERS[0].bloom;
+    const opens = c - w * 0.85;
+    if (this.yearPhase > 0.5 || this.yearPhase + this.lead < opens) return;
+    this.poppies = this.year;
+    const days = this.clima.early(this.year - 1, opens);
+    if (Math.abs(days) < 4) return;
+    const { of } = PLACES[this.clima.place];
+    this.note(`I primi papaveri di quest’anno si sono aperti ${Math.abs(days)} giorni ${days > 0 ? 'prima' : 'dopo'} del solito: ${of}, tra il 1961 e il 1990, ${days > 0 ? 'faceva più freddo' : 'faceva più caldo'}.`, 'stagione');
+  }
+
   private census(): void {
     const c = this.record();
     this.tadpoles = c.girino;
@@ -3160,6 +3190,7 @@ export class World extends Sheet {
         }
       }
     }
+    this.firstPoppies();
     // Un prato non è un'isola: se una specie manca a lungo, qualcuno arriva da fuori.
     const butterflies = c.farfalla + c.bruco + c.crisalide + c.uova_farfalla;
     this.rescue('farfalla', butterflies < 14, 'le farfalle');

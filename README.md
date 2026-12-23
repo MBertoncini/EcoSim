@@ -47,7 +47,9 @@ Un giorno del prato vale un mese, e l’anno comincia a marzo. Di ogni mese cont
 
 Il luogo sta nel codice: `#salvia-miele@carso-2003` è la stessa terra di `#salvia-miele`, con gli stessi abitanti, sotto il clima del Carso dal marzo 2003. Così si può confrontare lo stesso prato in luoghi o decenni diversi.
 
-Di vero c’è solo il clima. La mappa e gli animali non sono quelli del posto, l’alternarsi di giorno e notte e l’effetto della quota restano quelli del modello, e le fioriture seguono il calendario, non il caldo.
+**Le fioriture** seguono il caldo: ogni grado in più nei tre mesi prima anticipa fiori e bacche di quattro giorni, ogni grado in meno li ritarda. In Maremma si fiorisce due o tre settimane prima che nelle Dolomiti, in quota più tardi che a valle, e dagli anni Ottanta sempre un po’ prima. L’astro settembrino non si muove, perché segue la lunghezza del giorno. Il diario dice di quanto i primi papaveri sono in anticipo o in ritardo. I quattro giorni per grado sono un valore solo per tutte le specie; in natura ognuna ha il suo.
+
+Di vero c’è solo il clima. La mappa e gli animali non sono quelli del posto, e l’alternarsi di giorno e notte e l’effetto della quota restano quelli del modello. Gli animali che si riproducono a date fisse, come uccelli e mammiferi, non anticipano.
 
 I dati stanno nel progetto e non serve la rete. Vengono da [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), che li ricava dalle rianalisi ERA5 ed ERA5-Land di Copernicus/ECMWF: sono ricostruzioni su una griglia di 10-25 km, non letture di una stazione. `node scripts/clima.mjs` li riscarica.
 

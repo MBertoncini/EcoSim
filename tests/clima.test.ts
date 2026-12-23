@@ -60,3 +60,33 @@ describe('clima vero', () => {
     expect(pack(snapshot(copy!)) === pack(snapshot(w))).toBe(true);
   });
 });
+
+describe('fioriture', () => {
+  test('sbocciano prima dove e quando fa più caldo', () => {
+    const mean = (place: 'dolomiti' | 'carso' | 'maremma', from: number, to: number): number => {
+      const c = new Clima(place, from);
+      let sum = 0;
+      for (let y = 0; y <= to - from; y++) sum += c.early(y, 0.055);
+      return sum / (to - from + 1);
+    };
+    for (const p of ['dolomiti', 'carso', 'maremma'] as const) {
+      expect(Math.abs(mean(p, 1961, 1990))).toBeLessThan(2);
+      expect(mean(p, 2011, 2025)).toBeGreaterThan(3);
+    }
+    const days = (p: 'dolomiti' | 'maremma'): number => new Clima(p, 1975).lead(1, true) * 365;
+    expect(days('maremma') - days('dolomiti')).toBeGreaterThan(10);
+  });
+
+  test('salendo si ritarda, l’astro resta fermo, e il prato inventato segue il calendario', () => {
+    const w = new World('quote@dolomiti-1990', 1);
+    const heat = (o: { x: number; y: number }): number => w.terra.heat[w.cell(o.x, o.y)];
+    let top = { x: 600, y: 700 };
+    for (let x = 10; x < 1200; x += 20) for (let y = 10; y < 800; y += 20) if (heat({ x, y }) < heat(top)) top = { x, y };
+    expect(heat(top)).toBeLessThan(-10);
+    expect(w.plantPhase(top.x, top.y)).toBeLessThan(w.plantPhase(600, 700) - 0.05);
+    w.time = YEAR * 0.55;
+    expect(w.bloomWindow(5, top.x, top.y)).toBe(1);
+    const plain = new World('quote', 1);
+    expect(plain.plantPhase(top.x, top.y)).toBe(plain.yearPhase);
+  });
+});

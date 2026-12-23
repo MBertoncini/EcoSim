@@ -162,15 +162,17 @@ export class Frutti {
       const act = w.actAt(b.x, b.y);
       b.age++;
       b.s += (b.full - b.s) * 0.0022 * act * (1 - 0.5 * w.shade[w.cell(b.x, b.y)]);
-      const open = b.s > 0.35 ? clamp(1.4 - Math.abs(p - f.bloom[0]) / f.bloom[1], 0, 1) : 0;
+      // Il mirtillo è di casa in quota: lì le sue date sono quelle giuste.
+      const q = w.plantPhase(b.x, b.y, b.sp === 1 ? -6 : 0);
+      const open = b.s > 0.35 ? clamp(1.4 - Math.abs(q - f.bloom[0]) / f.bloom[1], 0, 1) : 0;
       b.bloom += (open - b.bloom) * 0.12;
       b.nectar = b.bloom > 0.3 ? Math.min(1, b.nectar + 0.05 * w.light) : 0;
       // Oltre alle api, qualche moscerino ci passa sempre.
       if (b.bloom > 0.4 && w.light > 0.5) b.set = Math.min(1, b.set + 0.011 * act);
-      if (inside(p, f.bloom[0] + f.bloom[1], f.ripe[1])) {
+      if (inside(q, f.bloom[0] + f.bloom[1], f.ripe[1])) {
         // Prima verdi, poi colorate, infine nere.
-        if (p < f.ripe[0]) b.fruit = Math.max(b.fruit, b.set * Math.min(1, (p - f.bloom[0] - f.bloom[1]) / (f.ripe[0] - f.bloom[0] - f.bloom[1]) + 0.1));
-        b.ripe = clamp((p - f.ripe[0] + 0.05) / 0.05, 0, 1);
+        if (q < f.ripe[0]) b.fruit = Math.max(b.fruit, b.set * Math.min(1, (q - f.bloom[0] - f.bloom[1]) / (f.ripe[0] - f.bloom[0] - f.bloom[1]) + 0.1));
+        b.ripe = clamp((q - f.ripe[0] + 0.05) / 0.05, 0, 1);
       } else if (b.fruit > 0) {
         b.fruit = Math.max(0, b.fruit - 0.02);
         if (b.fruit === 0) b.ripe = 0;

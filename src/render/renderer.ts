@@ -693,7 +693,7 @@ export class Renderer {
         if (!tiny) b.add(p.x, p.y, top, S.heart + p.sp, s, s * squash, 0.5, ay, rot, 1, 0, 0, WHITE, 1);
         if (zoom > 6) this.shade.add(p.x, p.y, top, S.petals + p.sp, s, s * 0.8, 0.5, 0.5, rot, 1, 0, 0, WHITE, 1);
       } else if (p.size > 0.5) {
-        const over = (w.yearPhase - f.bloom[0] + 1) % 1 < 0.6;
+        const over = ((f.byDay ? w.yearPhase : w.plantPhase(p.x, p.y, f.home)) - f.bloom[0] + 1) % 1 < 0.6;
         const c = hsl(p.hue, f.sat, f.light);
         b.add(p.x, p.y, top, over ? S.seed : S.bud, f.head * 0.5, f.head * 0.5, 0.5, 0.25, 0, 1, 0, 0, over ? WHITE : mix3(c, WHITE, 0.45), 1);
       }

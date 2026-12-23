@@ -19,6 +19,29 @@ const WET = 0.085;
 /** Secca vera: in due mesi piove meno di questa parte di ciò che l'aria farebbe evaporare. */
 const DRY = 0.35;
 
+/** Giorni d'anticipo della fioritura per ogni grado in più nei tre mesi prima: in Europa se ne osservano di solito tra 2 e 6. */
+const DAYS_PER_DEGREE = 4;
+/** Lo stesso, in frazione d'anno. */
+export const LEAD = DAYS_PER_DEGREE / 365;
+
+/** Temperatura media di ogni mese tra il 1961 e il 1990. */
+const normals = (place: Place): number[] => {
+  const years = BASE[1] - BASE[0] + 1;
+  return MONTHS.map((_, m) => {
+    let sum = 0;
+    for (let y = 0; y < years; y++) sum += DATI[place].t[(BASE[0] - FROM + y) * 12 + m];
+    return sum / years / 10;
+  });
+};
+/** Dodici medie mensili lette in un momento qualsiasi dell'anno. */
+const sample = (norm: number[], at: number): number => {
+  const a = Math.floor(at - 0.5);
+  const k = at - 0.5 - a;
+  return norm[((a % 12) + 12) % 12] * (1 - k) + norm[(((a + 1) % 12) + 12) % 12] * k;
+};
+/** Le date di fioritura delle specie si intendono per un clima mite: quello del Carso tra il 1961 e il 1990. */
+const TYPICAL = normals('carso');
+
 const SEASON_NAMES = ['primavera', 'estate', 'autunno', 'inverno'];
 
 /** «salvia-miele@carso-2003» è il prato «salvia-miele» con il clima del Carso dal marzo 2003. */
@@ -34,11 +57,13 @@ export class Clima {
   readonly place: Place;
   readonly start: number;
   private readonly data: { t: number[]; p: number[]; e: number[] };
+  private readonly norm: number[];
 
   constructor(place: Place, start: number) {
     this.place = place;
     this.start = start;
     this.data = DATI[place];
+    this.norm = normals(place);
   }
 
   /** Riga dei dati per un mese contato dall'inizio del prato. */
@@ -58,6 +83,20 @@ export class Clima {
     const k = at - 0.5 - a;
     const { t } = this.data;
     return (t[this.row(a)] * (1 - k) + t[this.row(a + 1)] * k) / 10;
+  }
+  /** Di quanto, in frazione d'anno, il caldo dei tre mesi passati anticipa le fioriture; con `usual`, nella media 1961-1990 del luogo. */
+  lead(at: number, usual = false): number {
+    let sum = 0;
+    for (const back of [0.5, 1.5, 2.5]) sum += (usual ? sample(this.norm, at - back) : this.temp(at - back)) - sample(TYPICAL, at - back);
+    return (sum / 3) * LEAD;
+  }
+  /** Giorni d'anticipo, in un anno del prato, di un fiore che in un clima tipico si apre a `opens`: il confronto è con la media 1961-1990 dello stesso luogo. */
+  early(year: number, opens: number): number {
+    const day = (usual: boolean): number => {
+      for (let d = -60; d < 200; d++) if (d / 365 + this.lead((year + d / 365) * 12, usual) >= opens) return d;
+      return 200;
+    };
+    return day(true) - day(false);
   }
   /** Quanta parte del mese passa sotto la pioggia. `day` è la durata di un mese in secondi. */
   wet(month: number, day: number): number {
