@@ -1,6 +1,6 @@
 import type { Rng } from '../sim/rng.ts';
 import { eye, fur, shape, type At } from './bosco.ts';
-import { INK, TAU, blob, leaf, wash, type Ctx } from './sprites.ts';
+import { INK, TAU, blob, leaf, posa, wash, type Ctx } from './sprites.ts';
 
 /** Il secondo foglio di figure: il primo è pieno. Otto caselle per lato; quelle da 3000 in su sono grandi il doppio. */
 const wide = (n: number): number => 3000 + (n % 4) * 2 + Math.floor(n / 4) * 16;
@@ -261,7 +261,7 @@ function boar(at: At): void {
   });
   at(N.piglet, (c, r) => {
     // Le strisce spariscono in pochi mesi.
-    for (const x of [74, 96, 158, 178]) {
+    for (const x of posa.nudo ? [] : [74, 96, 158, 178]) {
       shape(c, [x - 9, 176], [x - 9, 200, x - 7, 222, x - 8, 240], [x - 2, 244, x + 4, 244, x + 8, 240], [x + 7, 216, x + 10, 196, x + 9, 176]);
       wash(c, '#6f4a2c', 'rgba(40,15,0,.35)', 0.8, 2.4);
     }
@@ -304,6 +304,7 @@ function boar(at: At): void {
 
 function birds(at: At): void {
   const legs = (c: Ctx, xs: number[], y: number, col: string): void => {
+    if (posa.nudo) return;
     c.strokeStyle = col;
     c.lineWidth = 6;
     c.lineCap = 'round';

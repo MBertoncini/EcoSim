@@ -1,5 +1,5 @@
 import { Rng } from '../sim/rng.ts';
-import { INK, TAU, blob, leaf, wash, type Ctx } from './sprites.ts';
+import { INK, TAU, blob, leaf, posa, wash, type Ctx } from './sprites.ts';
 
 /** Figure grandi, 512 px: alberi e vertebrati, visti di fianco con il muso a destra. */
 const big = (n: number): number => 1000 + 128 + (n % 8) * 2 + Math.floor(n / 8) * 32;
@@ -351,7 +351,7 @@ function mammals(at: At): void {
     hareHead(c, r, 408, 222, -1.15);
   });
   at(B.hedgehog, (c, r) => {
-    for (const x of [150, 230, 320, 372]) {
+    for (const x of posa.nudo ? [] : [150, 230, 320, 372]) {
       blob(c, x, 442, 26, 13);
       wash(c, '#6a4c36', 'rgba(30,15,5,.4)', 0.8, 2.5);
     }
@@ -387,7 +387,7 @@ function mammals(at: At): void {
     c.strokeStyle = '#8d6150';
     c.lineWidth = 9;
     c.stroke();
-    for (const x of [170, 206, 320, 344]) {
+    for (const x of posa.nudo ? [] : [170, 206, 320, 344]) {
       blob(c, x, 446, 22, 8);
       wash(c, '#dca798', 'rgba(110,50,40,.3)', 0.7, 2);
     }

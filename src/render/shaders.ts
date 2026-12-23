@@ -187,14 +187,31 @@ void main(){
   vTint=iD; vWorld=vec2(w.x+l.x,w.y); vH=h; vKind=iC.z; vEmis=iC.w;
 }`;
 
+/** Gli animali: triangoli già piegati dallo scheletro. Stessa luce delle altre figure. */
+export const MESH_VS = `#version 300 es
+layout(location=0) in vec4 iA; // x y dx quota
+layout(location=1) in vec4 iB; // u v foglio emissione
+layout(location=2) in vec4 iC; // rgba
+uniform vec2 uCam; uniform vec2 uScale; uniform sampler2D uTerra; uniform vec2 uSize;
+${SNOW}
+out float vSnow; out float vSlope;
+out vec2 vUv; out vec4 vTint; out vec2 vWorld; out float vH; flat out float vKind; flat out float vEmis; flat out float vSheet;
+void main(){
+  vec2 q=(vec2(iA.x+iA.z, iA.y*${PERSP}-iA.w)-uCam)*uScale;
+  gl_Position=vec4(q.x,-q.y,0,1);
+  vec4 tq=textureLod(uTerra,iA.xy/uSize,0.);
+  vSnow=snowOn(tq.r); vSlope=tq.g-.5;
+  vUv=iB.xy; vTint=iC; vWorld=vec2(iA.x+iA.z,iA.y); vH=iA.w; vKind=0.; vEmis=iB.w; vSheet=iB.z;
+}`;
+
 export const SPRITE_FS = `#version 300 es
 precision highp float;
 in vec2 vUv; in vec4 vTint; in vec2 vWorld; in float vH; flat in float vKind; flat in float vEmis; flat in float vSheet; out vec4 o;
-uniform sampler2D uAtlas; uniform sampler2D uAtlas2; uniform float uIsShadow; uniform vec4 uSeason; uniform vec3 uGlow; in float vSnow; in float vSlope;
+uniform sampler2D uAtlas; uniform sampler2D uAtlas2; uniform sampler2D uAtlas3; uniform float uIsShadow; uniform vec4 uSeason; uniform vec3 uGlow; in float vSnow; in float vSlope;
 ${COMMON}${LIGHT}
 void main(){
   vec2 gx=dFdx(vUv), gy=dFdy(vUv);
-  vec4 t=vSheet>.5?textureGrad(uAtlas2,vUv,gx,gy):textureGrad(uAtlas,vUv,gx,gy);
+  vec4 t=vSheet>1.5?textureGrad(uAtlas3,vUv,gx,gy):vSheet>.5?textureGrad(uAtlas2,vUv,gx,gy):textureGrad(uAtlas,vUv,gx,gy);
   if(t.a<.004) discard;
   if(uIsShadow>.5){ o=vec4(.05,.07,.12,1)*t.a*vTint.a*.26; return; }
   vec3 c=t.rgb*vTint.rgb;

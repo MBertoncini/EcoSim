@@ -1,5 +1,5 @@
 import { B, eye, fur, shape, type At } from './bosco.ts';
-import { blob, leaf, wash, type Ctx } from './sprites.ts';
+import { blob, leaf, posa, wash, type Ctx } from './sprites.ts';
 
 /** Gli animali arrivati con il bosco grande: di fianco, muso a destra. Le zampe si aggiungono a parte. */
 
@@ -104,7 +104,7 @@ function birds(at: At): void {
     eye(c, 372, 150, 8);
     c.strokeStyle = '#15151b';
     c.lineWidth = 9;
-    for (const x of [262, 296]) {
+    for (const x of posa.nudo ? [] : [262, 296]) {
       c.beginPath();
       c.moveTo(x, 334);
       c.lineTo(x + 6, 440);
@@ -117,7 +117,7 @@ function birds(at: At): void {
   at(B.stork, (c, r) => {
     c.strokeStyle = '#c2402b';
     c.lineWidth = 11;
-    for (const x of [206, 244]) {
+    for (const x of posa.nudo ? [] : [206, 244]) {
       c.beginPath();
       c.moveTo(x, 300);
       c.lineTo(x + 10, 400);

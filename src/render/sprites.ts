@@ -78,6 +78,8 @@ export const S = {
 } as const;
 
 export type Ctx = CanvasRenderingContext2D;
+/** Quando `nudo` è vero gli animali si disegnano senza zampe: quelle articolate stanno in membra.ts. */
+export const posa = { nudo: false };
 export const INK = 'rgba(48,36,28,';
 export const TAU = Math.PI * 2;
 
@@ -1680,7 +1682,7 @@ function light(at: (i: number, fn: (c: Ctx, r: Rng) => void) => void): void {
 }
 
 /** Da 1000 in su le celle sono grandi il doppio: servono ad alberi e vertebrati. */
-function cellBox(i: number): [number, number, number] {
+export function cellBox(i: number): [number, number, number] {
   const n = i % 1000;
   if (i >= 2000) return [(n % 8) * CELL_PX, Math.floor(n / 8) * CELL_PX, i >= 3000 ? CELL_PX * 2 : CELL_PX];
   return [(n % COLS) * CELL_PX, Math.floor(n / COLS) * CELL_PX, i >= 1000 ? CELL_PX * 2 : CELL_PX];

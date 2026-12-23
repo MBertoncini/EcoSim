@@ -1,6 +1,6 @@
 import type { Rng } from '../sim/rng.ts';
 import { eye, fur, shape, type At } from './bosco.ts';
-import { TAU, blob, wash, type Ctx } from './sprites.ts';
+import { TAU, blob, posa, wash, type Ctx } from './sprites.ts';
 
 /** Chi abita grotte, monti, terra arida e cime degli alberi. Usa le caselle rimaste libere tra le altre. */
 export const M = {
@@ -113,7 +113,7 @@ export function drawHighlands(at: At): void {
   at(M.marmot, (c, r) => {
     shape(c, [44, 196], [24, 200, 8, 214, 4, 226], [22, 232, 46, 226, 60, 214]);
     wash(c, '#4b3423', 'rgba(20,8,0,.4)', 0.85, 3);
-    for (const x of [84, 104, 168, 186]) {
+    for (const x of posa.nudo ? [] : [84, 104, 168, 186]) {
       blob(c, x, 226, 14, 9);
       wash(c, '#5d432e', 'rgba(20,8,0,.4)', 0.8, 2.4);
     }
@@ -228,7 +228,7 @@ export function drawHighlands(at: At): void {
   });
 
   at(M.squirrel, (c, r) => {
-    for (const x of [116, 178]) {
+    for (const x of posa.nudo ? [] : [116, 178]) {
       blob(c, x, 232, 24, 9);
       wash(c, '#8c4420', 'rgba(50,15,0,.4)', 0.8, 2.4);
     }
@@ -242,12 +242,14 @@ export function drawHighlands(at: At): void {
     fur(c, r, 260, [84, 84, 226, 232], Math.PI * 0.8, 12, ['rgba(95,35,5,.4)', 'rgba(240,160,90,.45)']);
     shape(c, [192, 134], [198, 164, 194, 204, 178, 230], [158, 214, 160, 160, 192, 134]);
     wash(c, '#f3e6d2', 'rgba(110,70,40,.2)', 0.2, 2);
-    for (const y of [158, 168]) {
+    for (const y of posa.nudo ? [] : [158, 168]) {
       shape(c, [164, y - 10], [186, y - 10, 206, y - 6, 216, y - 8], [218, y + 4, 200, y + 8, 164, y + 6]);
       wash(c, '#a04c1c', 'rgba(50,15,0,.4)', 0.8, 2);
     }
-    blob(c, 220, 158, 11, 9);
-    wash(c, '#8d6a3a', 'rgba(40,20,0,.4)', 0.8, 2);
+    if (!posa.nudo) {
+      blob(c, 220, 158, 11, 9);
+      wash(c, '#8d6a3a', 'rgba(40,20,0,.4)', 0.8, 2);
+    }
     dot(c, 234, 114, 5, 5, '#2a140c');
     eye(c, 208, 104, 8);
   });
