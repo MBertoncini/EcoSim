@@ -49,7 +49,9 @@ describe('acqua e carsismo', () => {
     expect(w.levels[POLJE]).toBeGreaterThan(0.8);
     expect(w.isWater(p.x, p.y)).toBe(true);
     const drowned = w.plants.filter((o) => o.sp !== 4 && w.basin(o.x, o.y).index === POLJE && w.basin(o.x, o.y).d < 0.7);
-    expect(drowned.length).toBe(0);
+    // Un fiore sommerso annega in una trentina di secondi: gli ultimi raggiunti dall'acqua possono essere ancora lì, ma stanno morendo.
+    expect(drowned.length).toBeLessThan(4);
+    expect(drowned.every((o) => o.health < 0.9)).toBe(true);
   });
 
   test('in piena il capriolo guada, la lepre aspetta', () => {

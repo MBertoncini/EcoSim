@@ -22,6 +22,9 @@ Il sito è su https://mbertoncini.github.io/EcoSim/. `npm run pubblica` lo aggio
 | Spostarsi, avvicinarsi | trascina, rotella o pizzico, frecce, `+` e `-` |
 | Attraversare il prato | clicca o trascina sulla mappa |
 | Guardare dentro nidi, tane e rifugi | `R` |
+| Lasciare che la telecamera scelga da sola cosa guardare | `D`, o «Regia» |
+| Vedere sul terreno paura, erba, zecche e sentieri | `M`, o i nomi sotto la mappa |
+| Andare a vedere un fatto in corso o già successo | clicca su «Adesso» o su una voce del diario |
 | Aprire il quaderno dell'evoluzione | `E` |
 | Salvare, riaprire o cominciare un prato | `P` |
 | Sapere ambiente, quota e temperatura di un posto | clicca sul terreno libero |
@@ -69,6 +72,9 @@ Il prato si salva da solo nel browser, una volta al minuto e quando lasci la pag
 - **Gruccioni**: tornano dall’Africa in primavera e scavano cunicoli nella terra arida. Mangiano cavallette, api e perfino calabroni asiatici.
 - **Vipere**: stanno tra i sassi della terra arida e dell’altopiano. Non depongono uova: i piccoli nascono già formati.
 - **Scoiattoli**: vivono sugli alberi e in autunno nascondono ghiande e pigne. Quelle dimenticate diventano querce e abeti.
+- **Cinghiali**: rivoltano la terra col grugno in cerca di ghiande, radici e larve, e nella terra smossa germogliano semi. I più audaci tengono testa ai lupi.
+- **Pettirossi**: nidificano bassi, tra i cespugli. Seguono i cinghiali per prendere ciò che la terra smossa scopre.
+- **Cuculi**: non fanno il nido. La femmina scambia un uovo di pettirosso o cinciallegra con il suo; il piccolo nasce prima e spinge fuori gli altri.
 - **Cavallette**: saltano via quando qualcosa si avvicina e aprono ali azzurre. Al gelo muoiono tutte: restano le uova, sotto terra, fino a primavera.
 - **Calabrone asiatico** (*Vespa velutina*): arriva solo se lo introduci tu, e staziona davanti agli alveari.
 
@@ -78,7 +84,7 @@ I mammiferi portano avanti la gravidanza e allattano, gli uccelli covano e imbec
 
 ## Il territorio
 
-La mappa misura 1200 per 800 e nasce dal codice del prato: le proporzioni si somigliano, i dettagli e il lato delle montagne cambiano.
+La mappa misura 2080 per 1386 e nasce dal codice del prato: le proporzioni si somigliano, i dettagli e il lato delle montagne cambiano.
 
 - **Quota**: le vette arrivano intorno ai 2400 metri. Salendo la temperatura scende fino a 15 gradi sotto quella di pianura, e ognuno risponde al clima del punto in cui si trova.
 - **Montagne**: rocce e ghiaioni in cima, poi pascoli alpini, poi abeti. Sopra il limite degli alberi il bosco non sale. D’estate la neve resta solo in alto, d’inverno scende verso valle: mentre in basso piove, in quota nevica.
@@ -86,6 +92,35 @@ La mappa misura 1200 per 800 e nasce dal codice del prato: le proporzioni si som
 - **Terra arida**: poca acqua, suolo magro, giorni caldi e notti fredde. Ci crescono lavanda, papaveri e ginepri, attorno a una sola pozza.
 - **Altopiano carsico**: erba magra tra lastre di calcare, doline fresche e umide, grotte dove si rifugiano orsi, lupi, volpi e colonie di pipistrelli.
 - **Fatica**: chi cammina rallenta in salita e nella neve; con il gelo i vertebrati consumano di più. Chi vaga evita i posti ostili e cerca il clima a cui è adatto.
+
+I prati salvati prima dell’ampliamento restano grandi com’erano, 1200 per 800.
+
+## Prede e predatori
+
+- **Nascondersi**: chiome, cespugli, canne ed erba alta coprono chi ci sta dentro; in pianura e sulla neve si è visti da lontano. Chi non è ancora stato scoperto a volte resta immobile.
+- **Fuggire**: si corre verso il folto, finché c’è fiato. Il lupo è lento ma instancabile, la volpe vince solo allo scatto. La maggior parte delle cacce fallisce.
+- **La paura**: un posto dove si è stati inseguiti viene evitato per mesi, e lì l’erba ricresce. Chi ha paura mangia meno e si guarda più intorno.
+- **I sentieri**: chi cammina preferisce l’erba già calpestata, così nascono piste che nessuno ha progettato.
+
+## Frutti, semi e funghi
+
+- **Cespugli**: fioriscono, vengono impollinati, portano bacche acerbe e poi mature. Chi le mangia porta i semi lontano, e un clic su un cespuglio dice chi l’ha seminato.
+- **Annate di ghianda**: in certi autunni le querce ne fanno moltissime, e l’anno dopo topi e cinghiali aumentano.
+- **Funghi**: alcuni smontano il legno morto, altri sono legati alle radici degli alberi. Con `R` si vedono i fili con cui un albero grande nutre i piccoli della sua specie.
+
+## Malattie e parassiti
+
+La scheda «Salute» del censimento conta casi, morti e guariti; un clic porta da un malato.
+
+- **Rogna, tularemia, chitridio e vaiolo aviario** passano da un animale all’altro. Il ceppo cambia nel tempo: può diventare più aggressivo o più mite. Chi guarisce resta immune, e un gene aiuta a difendersi ma costa energia ogni giorno.
+- **Zecche**: aspettano dove passano i grandi mammiferi.
+- **Distoma lanceolato**: il verme che di sera fa salire la formica in cima a uno stelo, perché venga brucata.
+- **Cotesia**: una vespina che depone le uova dentro i bruchi.
+- **Varroa**: un acaro che indebolisce gli alveari.
+
+## Vita sociale
+
+Lupi con una coppia che guida il branco, lepri che si prendono a pugni, maschi che si sfidano, piccoli che giocano. Pettirossi e cinciallegre imparano il canto dal padre, e le femmine preferiscono il dialetto che conoscono. Il cartellino di ogni vertebrato ha «La sua vita», con quello che gli è successo.
 
 ## L’acqua
 
@@ -111,7 +146,7 @@ In un prato isolato, prima o poi sono tutti cugini. I vertebrati evitano di soli
 
 ## L'evoluzione
 
-Ogni animale ha sei geni: colore, taglia, velocità, sensi, resistenza al freddo e resistenza alla sete. Nessuno è gratis: corpi grandi, veloci, attenti o ben protetti consumano di più, e chi è fatto per il gelo soffre prima il caldo. Sui monti e nella terra arida vince chi in pianura sarebbe svantaggiato. Chi è adatto al freddo è più scuro, chi è adatto alla sete ha il colore della sabbia.
+Ogni animale ha otto geni: colore, taglia, velocità, sensi, resistenza al freddo, alla sete e alle malattie, audacia. Nessuno è gratis: corpi grandi, veloci, attenti o ben protetti consumano di più, l’audacia si paga quando il predatore è più svelto, e chi è fatto per il gelo soffre prima il caldo. Sui monti e nella terra arida vince chi in pianura sarebbe svantaggiato. Chi è adatto al freddo è più scuro, chi è adatto alla sete ha il colore della sabbia.
 
 Il quaderno (`E`) mostra come cambiano negli anni e, per le farfalle, mette i colori delle ali accanto a quelli dei fiori aperti. La pagina «Famiglia» disegna nonni, genitori e figli di un animale; ci si arriva anche dal suo cartellino.
 
@@ -123,9 +158,9 @@ Chi si accoppia preferisce chi gli somiglia, e i figli di genitori troppo divers
 - **Specie**: la varietà non si accoppia quasi più con le altre, e gli animali a metà strada sono spariti. Prende un nome scientifico suo.
 - **Fine**: una varietà piccola può estinguersi, o rimescolarsi con le altre.
 
-Le forme sono osservate, non decise: il programma misura le popolazioni e non spinge nessuno a separarsi. Su dodici mondi di sette anni sono nate 33 varietà, almeno una per mondo, e circa metà c’era ancora alla fine. Solo tre sono diventate specie, e una si è poi rimescolata: può succedere, ma non bisogna aspettarselo. Sono popolazioni piccole, quindi il caso conta molto. Gli animali che vivono o nascono in acqua non formano varietà.
+Le forme sono osservate, non decise: il programma misura le popolazioni e non spinge nessuno a separarsi. Sulla mappa più piccola della versione precedente, in dodici mondi di sette anni, sono nate 33 varietà, almeno una per mondo, e circa metà c’era ancora alla fine. Solo tre sono diventate specie, e una si è poi rimescolata: può succedere, ma non bisogna aspettarselo. Sono popolazioni piccole, quindi il caso conta molto. Gli animali che vivono o nascono in acqua non formano varietà.
 
-La selezione qui è vera ma lenta. Misurata su dodici mondi di sette anni, la velocità delle farfalle cresce in media di circa il 9%, e in undici su dodici le farfalle prese dalle cinciallegre stonavano con i fiori più di quelle in vita. In un prato solo, un tratto che si sposta di poco può essere un caso. Gli antenati morti da più di otto anni vengono dimenticati.
+La selezione qui è vera ma lenta. Misurata negli stessi dodici mondi, la velocità delle farfalle cresce in media di circa il 9%, e in undici su dodici le farfalle prese dalle cinciallegre stonavano con i fiori più di quelle in vita. In un prato solo, un tratto che si sposta di poco può essere un caso. Gli antenati morti da più di otto anni vengono dimenticati.
 
 ## L'inverno
 
@@ -153,6 +188,9 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/sim/acqua.ts`: torrenti, lago, falda, doline e grotte
 - `src/sim/pesci.ts`: alghe, pesci e insetti acquatici
 - `src/sim/cavallette.ts`: la vita delle cavallette
+- `src/sim/paura.ts`: paura, nascondigli, erba e sentieri
+- `src/sim/frutti.ts`: cespugli, bacche, ghiande, funghi e semi portati dagli animali
+- `src/sim/salute.ts`: malattie, parassiti e immunità
 - `src/sim/geni.ts`: cosa fanno i geni al corpo, quanto costano e chi si sceglie
 - `src/sim/forme.ts`: varietà e specie nuove, riconosciute osservando le popolazioni
 - `src/render/`: WebGL 2, shader e figure disegnate a codice

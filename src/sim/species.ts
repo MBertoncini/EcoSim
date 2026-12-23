@@ -29,7 +29,8 @@ export type Kind =
 export type Beast =
   | 'cinciallegra' | 'topo' | 'lepre' | 'riccio' | 'volpe' | 'allocco'
   | 'capriolo' | 'lupo' | 'orso' | 'corvo' | 'picchio' | 'rondine' | 'cicogna' | 'lucertola' | 'biscia'
-  | 'pipistrello' | 'camoscio' | 'marmotta' | 'aquila' | 'gruccione' | 'vipera' | 'scoiattolo';
+  | 'pipistrello' | 'camoscio' | 'marmotta' | 'aquila' | 'gruccione' | 'vipera' | 'scoiattolo'
+  | 'cinghiale' | 'pettirosso' | 'cuculo';
 
 export interface AnimalInfo {
   name: string;
@@ -92,10 +93,13 @@ export const ANIMALS: Record<Kind, AnimalInfo> = {
   gruccione: { name: 'Gruccione', plural: 'Gruccioni', latin: 'Merops apiaster', life: 1900, speed: 12, sense: 34, flies: true },
   vipera: { name: 'Vipera', plural: 'Vipere', latin: 'Vipera aspis', life: 2600, speed: 2.2, sense: 12, flies: false },
   scoiattolo: { name: 'Scoiattolo', plural: 'Scoiattoli', latin: 'Sciurus vulgaris', life: 1500, speed: 5, sense: 14, flies: false },
+  cinghiale: { name: 'Cinghiale', plural: 'Cinghiali', latin: 'Sus scrofa', life: 2600, speed: 4.6, sense: 24, flies: false },
+  pettirosso: { name: 'Pettirosso', plural: 'Pettirossi', latin: 'Erithacus rubecula', life: 1300, speed: 10, sense: 30, flies: true },
+  cuculo: { name: 'Cuculo', plural: 'Cuculi', latin: 'Cuculus canorus', life: 2300, speed: 12, sense: 40, flies: true },
   vespa: { name: 'Calabrone asiatico', plural: 'Calabroni asiatici', latin: 'Vespa velutina', life: 200, speed: 7.6, sense: 30, flies: true },
 };
 
-export type Layer = 'farfalla' | 'coccinella' | 'ragno' | 'rana' | 'cinciallegra' | 'allocco' | 'corvo' | 'picchio' | 'rondine' | 'cicogna' | 'lucertola' | 'biscia' | 'scardola' | 'trota' | 'luccio' | 'libellula' | 'effimera' | 'gerride' | 'cavalletta' | 'aquila' | 'gruccione';
+export type Layer = 'farfalla' | 'coccinella' | 'ragno' | 'rana' | 'cinciallegra' | 'allocco' | 'corvo' | 'picchio' | 'rondine' | 'cicogna' | 'lucertola' | 'biscia' | 'scardola' | 'trota' | 'luccio' | 'libellula' | 'effimera' | 'gerride' | 'cavalletta' | 'aquila' | 'gruccione' | 'pettirosso' | 'cuculo';
 
 /** Le uova: quante per deposizione, quanto impiegano a schiudersi, chi ne esce. */
 export const EGGS: Record<Layer, { name: string; clutch: [number, number]; time: number; hatch: Kind; half: number; cap?: number }> = {
@@ -120,6 +124,9 @@ export const EGGS: Record<Layer, { name: string; clutch: [number, number]; time:
   cavalletta: { name: 'Uova di cavalletta', clutch: [7, 12], time: 60, hatch: 'cavalletta', half: 9, cap: 330 },
   aquila: { name: 'Uova di aquila', clutch: [1, 3], time: 34, hatch: 'aquila', half: 0 },
   gruccione: { name: 'Uova di gruccione', clutch: [4, 6], time: 20, hatch: 'gruccione', half: 0 },
+  pettirosso: { name: 'Uova di pettirosso', clutch: [4, 7], time: 19, hatch: 'pettirosso', half: 0 },
+  // Il cuculo si sviluppa in fretta: deve nascere prima degli altri.
+  cuculo: { name: 'Uovo di cuculo', clutch: [1, 1], time: 13, hatch: 'cuculo', half: 0 },
 };
 
 export interface VertInfo {
@@ -180,6 +187,9 @@ export const VERT: Record<Beast, VertInfo> = {
   gruccione: { article: 'un gruccione', walk: 12, run: 16, life: 1900, drain: 150, wean: 45, adult: 160, gestation: 6, litter: [0, 0], breeds: [0.08, 0.36], night: false, bird: true, sleeps: null, migrates: true, carries: true, mass: 0.1, cap: 34, gap: 3.4, range: 420, sight: 34, meal: 0.3, scraps: 0.02, birthNote: 'Nella terra arida i gruccioni hanno scavato lunghi cunicoli e covano al buio.', fledge: 'I giovani gruccioni escono dai cunicoli, già vestiti di tutti i colori.' },
   vipera: { article: 'una vipera', walk: 2.2, run: 5.6, life: 2600, drain: 560, wean: 0, adult: 260, gestation: 60, litter: [3, 7], breeds: [0.08, 0.3], night: false, bird: false, sleeps: [0.69, 0.07], migrates: false, carries: false, mass: 0.2, cap: 24, gap: 14, range: 260, sight: 12, meal: 0.5, scraps: 0.0036, birthNote: 'La vipera non depone uova: ha partorito piccoli già pronti, che subito si sono dispersi tra i sassi.', fledge: '' },
   scoiattolo: { article: 'uno scoiattolo', walk: 5, run: 10, life: 1500, drain: 210, wean: 40, adult: 130, gestation: 16, litter: [2, 4], breeds: [0.96, 0.42], night: false, bird: false, sleeps: null, migrates: false, carries: false, mass: 0.1, cap: 56, gap: 18, range: 300, sight: 14, meal: 0.3, scraps: 0.02, birthNote: 'In un nido di rametti, alto tra i rami, sono nati gli scoiattoli.', fledge: 'I giovani scoiattoli imparano a saltare da un ramo all’altro.' },
+  cinghiale: { article: 'un cinghiale', walk: 4.4, run: 12.6, life: 2600, drain: 300, wean: 42, adult: 230, gestation: 60, litter: [3, 6], breeds: [0.62, 0.86], night: true, bird: false, sleeps: null, migrates: false, carries: false, mass: 4.5, cap: 16, gap: 60, range: 900, sight: 18, meal: 0.3, scraps: 0, birthNote: 'In una lestra di rami e foglie sono nati i cinghialetti, a strisce come i semi di girasole.', fledge: 'I cinghialetti a strisce seguono la madre in fila.' },
+  pettirosso: { article: 'un pettirosso', walk: 10, run: 13, life: 1300, drain: 135, wean: 44, adult: 150, gestation: 6, litter: [0, 0], breeds: [0.02, 0.36], night: false, bird: true, sleeps: null, migrates: false, carries: true, mass: 0.05, cap: 42, gap: 34, range: 420, sight: 24, meal: 0.3, scraps: 0.031, birthNote: 'Tra le radici muschiose il pettirosso cova uova color crema.', fledge: 'I giovani pettirossi lasciano il nido: il petto è ancora marrone.' },
+  cuculo: { article: 'un cuculo', walk: 12, run: 16, life: 2300, drain: 230, wean: 50, adult: 200, gestation: 5, litter: [0, 0], breeds: [0.07, 0.34], night: false, bird: true, sleeps: null, migrates: true, carries: false, mass: 0.1, cap: 8, gap: 60, range: 900, sight: 40, meal: 0.3, scraps: 0.033, birthNote: '', fledge: 'Il giovane cuculo lascia il nido che non era suo. Nessuno gli ha insegnato la strada, ma a fine estate partirà da solo per l’Africa.' },
 };
 
 export interface FlowerInfo {

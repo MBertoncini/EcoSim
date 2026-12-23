@@ -1,6 +1,8 @@
-import { ANIMALS, VERT, type Beast } from './species.ts';
+import { EGGS, ANIMALS, VERT, type Beast } from './species.ts';
 import { girth, isFish } from './pesci.ts';
-import { DT, H, W, YEAR, dist, hidden, hueDist, mature, type Animal, type Corpse, type Tree, type World } from './world.ts';
+import { DT, H, SINGERS, W, YEAR, dist, hidden, hueDist, mature, type Animal, type Corpse, type Tree, type World } from './world.ts';
+import { FREEZES, HIDING, STILL, WIND } from './paura.ts';
+import { BERRY } from './frutti.ts';
 
 /** Nido, tana o covo. Resta finché qualcuno ci abita. */
 export interface Den {
@@ -42,12 +44,26 @@ const HOME: Record<Beast, { inside: string; back: string; sleep: string }> = {
   gruccione: { inside: 'nel nido', back: 'torna al cunicolo', sleep: 'dorme in fondo al cunicolo' },
   vipera: { inside: 'in una crepa tra i sassi', back: 'torna tra i suoi sassi', sleep: 'dorme tra i sassi' },
   scoiattolo: { inside: 'nel nido', back: 'torna al nido', sleep: 'dorme nel nido di rametti' },
+  cinghiale: { inside: 'nella lestra', back: 'torna alla lestra', sleep: 'dorme nel folto' },
+  pettirosso: { inside: 'nel nido', back: 'torna al nido', sleep: 'dorme in un cespuglio' },
+  cuculo: { inside: 'nel nido', back: 'vola verso il bosco', sleep: 'dorme tra le foglie' },
 };
 
 /** Quanti ce ne sono quando il prato si sveglia. */
-const START: Record<Beast, number> = { cinciallegra: 34, topo: 84, lepre: 30, riccio: 20, volpe: 9, allocco: 9, capriolo: 24, lupo: 6, orso: 4, corvo: 10, picchio: 14, rondine: 32, cicogna: 8, lucertola: 54, biscia: 18, pipistrello: 46, camoscio: 22, marmotta: 40, aquila: 5, gruccione: 22, vipera: 18, scoiattolo: 34 };
+const START: Record<Beast, number> = { cinciallegra: 34, topo: 84, lepre: 30, riccio: 20, volpe: 9, allocco: 9, capriolo: 24, lupo: 6, orso: 4, corvo: 10, picchio: 14, rondine: 32, cicogna: 8, lucertola: 54, biscia: 18, pipistrello: 46, camoscio: 22, marmotta: 40, aquila: 5, gruccione: 22, vipera: 18, scoiattolo: 34, cinghiale: 9, pettirosso: 24, cuculo: 5 };
 /** Chi è arrivato dopo gli altri: mancano nei prati salvati prima. */
 export const NEWCOMERS: Beast[] = ['pipistrello', 'camoscio', 'marmotta', 'aquila', 'gruccione', 'vipera', 'scoiattolo'];
+
+/** Gli ultimi arrivati: cinghiale, pettirosso e cuculo. */
+export const LATECOMERS: Beast[] = ['cinghiale', 'pettirosso', 'cuculo'];
+/** Chi si tiene d'occhio e si sposta insieme. Il capriolo solo d'inverno. */
+const HERD = new Set<Beast>(['camoscio', 'cinghiale', 'capriolo']);
+/** Chi da giovane impara giocando. */
+const PLAYS = new Set<Beast>(['volpe', 'lupo', 'orso', 'marmotta', 'scoiattolo', 'capriolo', 'cinghiale', 'camoscio']);
+/** I maschi che si battono per le femmine, e come. */
+const DUELS: Partial<Record<Beast, string>> = { capriolo: 'si scontra a testa bassa', camoscio: 'si batte sul ghiaione', cinghiale: 'si batte zanna contro zanna', lepre: 'fa a pugni' };
+/** Nei nidi di chi depone il cuculo. */
+const HOSTS = new Set<Beast>(['pettirosso', 'cinciallegra']);
 
 /** Chi fa scappare chi, e da che distanza. Con `sly` solo chi è già stato puntato se ne accorge. */
 const FOES: Partial<Record<Beast, { near: number; of: Beast[]; sly: Beast[] }>> = {
@@ -61,9 +77,10 @@ const FOES: Partial<Record<Beast, { near: number; of: Beast[]; sly: Beast[] }>> 
   marmotta: { near: 15, of: ['aquila', 'volpe', 'lupo'], sly: [] },
   vipera: { near: 5, of: ['cicogna'], sly: ['aquila', 'corvo'] },
   scoiattolo: { near: 7, of: ['volpe'], sly: ['aquila'] },
+  cinghiale: { near: 11, of: ['lupo'], sly: [] },
 };
 /** I mammiferi più grandi bevono ogni giorno; agli altri basta l'acqua del cibo e della rugiada. */
-const DRINKERS = new Set<Beast>(['capriolo', 'lupo', 'orso', 'volpe']);
+const DRINKERS = new Set<Beast>(['capriolo', 'lupo', 'orso', 'volpe', 'cinghiale']);
 /** Chi preferisce una grotta alle radici di un albero. */
 const CAVERS = new Set<Beast>(['orso', 'lupo', 'volpe']);
 const HUNTERS = new Set(Object.values(FOES).flatMap((f) => [...f.of, ...f.sly]));
@@ -74,11 +91,12 @@ const REPTILE = new Set<Beast>(['lucertola', 'biscia', 'vipera']);
 const VOYAGE: Partial<Record<Beast, { off: string; lost: string; back: (name: string) => string }>> = {
   rondine: { off: 'Le rondini partono: passeranno l’inverno in Africa, dove gli insetti volano ancora.', lost: 'la rondine', back: (n) => `È tornata la prima rondine: ${n}. Ha attraversato il Sahara per ritrovare la sua riva.` },
   cicogna: { off: 'Le cicogne salgono in cerchio nell’aria calda e prendono la via dell’Africa.', lost: 'la cicogna', back: (n) => `La cicogna ${n} è tornata dall’Africa al suo nido.` },
+  cuculo: { off: 'I cuculi sono partiti per l’Africa, di notte e da soli. I giovani non hanno mai visto la strada.', lost: 'il cuculo', back: (n) => `Cu-cù! ${n} è tornato: i pettirossi farebbero bene a contare le uova.` },
   gruccione: { off: 'I gruccioni si chiamano alti nel cielo e partono: li aspetta la savana.', lost: 'il gruccione', back: (n) => `I gruccioni sono tornati: ${n} è già davanti al suo cunicolo, nella terra arida.` },
 };
 
 /** Probabilità di prendere una preda raggiunta. */
-const CATCH: Partial<Record<Animal['kind'], number>> = { lepre: 0.45, topo: 0.6, farfalla: 0.65, capriolo: 0.3, lucertola: 0.55, biscia: 0.6, rana: 0.5, scardola: 0.45, trota: 0.35, luccio: 0.25, libellula: 0.3, effimera: 0.8, marmotta: 0.42, camoscio: 0.28, scoiattolo: 0.4, vipera: 0.5, pipistrello: 0.35, cavalletta: 0.6 };
+const CATCH: Partial<Record<Animal['kind'], number>> = { lepre: 0.45, topo: 0.6, farfalla: 0.65, capriolo: 0.3, lucertola: 0.55, biscia: 0.6, rana: 0.5, scardola: 0.45, trota: 0.35, luccio: 0.25, libellula: 0.3, effimera: 0.8, marmotta: 0.42, camoscio: 0.28, scoiattolo: 0.4, vipera: 0.5, pipistrello: 0.35, cavalletta: 0.6, cinghiale: 0.26 };
 const LABEL: Partial<Record<Beast, string>> = {
   volpe: 'scatta', lupo: 'insegue con il branco', allocco: 'piomba in silenzio', rondine: 'caccia in volo', cicogna: 'affonda il becco', biscia: 'scivola verso una preda', lucertola: 'scatta su un insetto', corvo: 'plana su una preda',
   pipistrello: 'insegue l’eco di una preda', aquila: 'scende in picchiata', gruccione: 'caccia in volo', vipera: 'scatta e morde',
@@ -87,10 +105,10 @@ const SEEK: Partial<Record<Beast, string>> = {
   volpe: 'segue una traccia', lupo: 'segue una traccia', cicogna: 'passeggia in cerca di rane e pesci', biscia: 'esplora la riva', lucertola: 'va a caccia di insetti',
   vipera: 'striscia tra i sassi',
 };
-const PERCH: Partial<Record<Beast, string>> = { allocco: 'ascolta il buio', cinciallegra: 'cerca insetti tra i rami', picchio: 'cerca larve sotto la corteccia', corvo: 'scruta il prato dall’alto', gruccione: 'sta di vedetta su un ramo', scoiattolo: 'sgranocchia una pigna' };
+const PERCH: Partial<Record<Beast, string>> = { allocco: 'ascolta il buio', cinciallegra: 'cerca insetti tra i rami', picchio: 'cerca larve sotto la corteccia', corvo: 'scruta il prato dall’alto', gruccione: 'sta di vedetta su un ramo', pettirosso: 'cerca vermi tra le foglie', cuculo: 'cerca bruchi pelosi', scoiattolo: 'sgranocchia una pigna' };
 const IDLE: Partial<Record<Beast, string>> = {
   lepre: 'drizza le orecchie', volpe: 'annusa l’aria', capriolo: 'alza la testa e ascolta', lupo: 'annusa l’aria', orso: 'si gratta contro un tronco', cicogna: 'sta ferma su una zampa', lucertola: 'prende il sole', biscia: 'prende il sole',
-  camoscio: 'scruta la valle da una roccia', marmotta: 'fa la sentinella', vipera: 'prende il sole',
+  camoscio: 'scruta la valle da una roccia', marmotta: 'fa la sentinella', vipera: 'prende il sole', cinghiale: 'si gratta contro un tronco',
 };
 
 /** Il comportamento dei vertebrati: casa, coppia, piccoli da nutrire, caccia e fuga. */
@@ -114,9 +132,33 @@ export class Fauna {
   private missing = new Map<string, number>();
   private numbers = new Map<Beast, number>();
   private grown = new Map<Beast, Animal[]>();
+  /** La coppia che guida ogni branco: solo loro si riproducono. */
+  private chiefs = new Set<number>();
+  /** Il cuculo e i nidi degli altri: uova deposte, scoperte e buttate fuori, piccoli involati. */
+  cuckoo = { laid: 0, found: 0, raised: 0 };
+  /** Duelli tra maschi. */
+  duels = 0;
 
   constructor(w: World) {
     this.w = w;
+  }
+
+  /** Adulti che il territorio sostiene: il mondo grande ne porta di più, ma non quanto cresce lo spazio. */
+  cap(kind: Beast): number {
+    // Dopo un autunno di tante ghiande i topi si moltiplicano, dopo uno magro calano.
+    const food = kind === 'topo' ? 0.7 + 0.75 * (this.w.yearPhase > 0.6 ? this.w.frutti.mast : this.w.frutti.lastMast) : 1;
+    return VERT[kind].cap * (this.w.scale > 1 ? 1.5 : 1) * food;
+  }
+  leads(a: Animal): boolean {
+    return this.chiefs.has(a.id);
+  }
+  /** Fin dove uno si spinge per cercare compagnia, prima di sentirsi lontano da casa. */
+  range(kind: Beast): number {
+    return VERT[kind].range * this.w.scale;
+  }
+  private gap(kind: Beast): number {
+    // Chi vive in colonia resta stretto anche quando lo spazio abbonda.
+    return VERT[kind].gap * (VERT[kind].gap > 15 ? 1 + (this.w.scale - 1) * 0.7 : 1);
   }
 
   den(id: number): Den | undefined {
@@ -145,7 +187,7 @@ export class Fauna {
 
   populate(kinds = Object.keys(START) as Beast[]): void {
     for (const kind of kinds) {
-      const n = START[kind];
+      const n = Math.round((START[kind] * (this.w.scale > 1 ? 1.5 : 1)) / 2) * 2;
       // Se è inverno i migratori sono già lontani: arriveranno in primavera, quando ne mancherà uno.
       if (VERT[kind].migrates && this.w.yearPhase > 0.55) continue;
       for (let i = 0; i < n; i++) {
@@ -161,7 +203,9 @@ export class Fauna {
     for (let i = 0; i < 12 && (!w.sturdy(t) || w.terra.heat[w.cell(t.x, t.y)] < -5); i++) t = w.rng.pick(w.trees);
     const wet = kind === 'biscia' || kind === 'rondine' || kind === 'cicogna';
     const [x, y] = this.habitat(kind) ?? (wet ? w.shore() : kind === 'lepre' || kind === 'topo' || kind === 'lucertola' ? w.dryPlace() : [t.x + 2, t.y + 1.5]);
-    const a = w.addAnimal(kind, x, y, w.freshGenes(0, x, y));
+    // Ogni uccello ha le uova del suo colore; quelle del cuculo, all'inizio, non somigliano a nessuna.
+    const shell = kind === 'pettirosso' ? 0.08 : kind === 'cinciallegra' ? 0.16 : kind === 'cuculo' ? 0.25 : 0;
+    const a = w.addAnimal(kind, x, y, w.freshGenes(shell ? shell + w.rng.gauss() * 0.045 + 1 - Math.floor(shell + 1) : 0, x, y));
     a.female = female;
     w.rename(a);
     a.age = VERT[kind].adult;
@@ -193,7 +237,7 @@ export class Fauna {
       if (!w.inside(px, py, 12) || !w.firm(px, py) || !ok(w.cell(px, py))) continue;
       last = [px, py];
       // La tana ha bisogno di spazio, il punto d'arrivo no.
-      if (x === undefined || !this.dens.some((d) => d.kind === kind && dist(d.x - px, d.y - py) < VERT[kind].gap)) return last;
+      if (x === undefined || !this.dens.some((d) => d.kind === kind && dist(d.x - px, d.y - py) < this.gap(kind))) return last;
     }
     return last;
   }
@@ -235,6 +279,7 @@ export class Fauna {
       if (a.home) lived.add(a.home);
       sexes.add(a.kind + a.female);
     }
+    this.rankWolves();
     if (this.dens.some((d) => !lived.has(d.id))) {
       this.dens = this.dens.filter((d) => lived.has(d.id));
       this.denById = new Map(this.dens.map((d) => [d.id, d]));
@@ -254,6 +299,20 @@ export class Fauna {
     }
   }
 
+  /** In ogni branco comandano il maschio e la femmina più forti; gli altri aiutano, finché non se ne vanno. */
+  private rankWolves(): void {
+    this.chiefs.clear();
+    const best = new Map<string, Animal>();
+    const might = (a: Animal): number => a.genes.size * (a.ill ? 0.6 : 1) * Math.min(1, a.age / 700) * (a.age > a.maxAge * 0.85 ? 0.7 : 1);
+    for (const a of this.others('lupo')) {
+      if (!mature(a)) continue;
+      const key = `${a.home}${a.female}`;
+      const b = best.get(key);
+      if (!b || might(a) > might(b)) best.set(key, a);
+    }
+    for (const a of best.values()) this.chiefs.add(a.id);
+  }
+
   // ----------------------------------------------------------------- viaggi
 
   /** Vero se sta partendo: in autunno i migratori lasciano il prato. */
@@ -266,7 +325,8 @@ export class Fauna {
     a.sire = null;
     a.load = a.cargo = 0;
     if (a.y < H - 8) {
-      w.go(a, a.x + 6, H + 4, 26, VERT[a.kind].run);
+      // In viaggio si vola alto e dritto: un prato più lungo non deve costare settimane.
+      w.go(a, a.x + 6, H + 4, 26, VERT[a.kind].run * w.scale);
       return true;
     }
     a.gone = true;
@@ -342,12 +402,12 @@ export class Fauna {
     let y = a.y;
     let z = 0;
     let tree = 0;
-    const gap = VERT[kind].gap;
+    const gap = this.gap(kind);
     const free = (px: number, py: number): boolean => !this.dens.some((d) => d.kind === kind && dist(d.x - px, d.y - py) < gap);
     // I lupi vivono in branco: una tana sola per tutti, ma il territorio basta per due branchi.
     const packs = kind === 'lupo' ? this.dens.filter((d) => d.kind === 'lupo') : [];
     const near = packs.reduce<Den | undefined>((p, q) => (!p || dist(q.x - a.x, q.y - a.y) < dist(p.x - a.x, p.y - a.y) ? q : p), undefined);
-    const pack = near && (packs.length > 1 || dist(near.x - a.x, near.y - a.y) < 420) ? near : undefined;
+    const pack = near && (packs.length > (w.scale > 1 ? 2 : 1) || dist(near.x - a.x, near.y - a.y) < 420 * w.scale) ? near : undefined;
     if (pack) {
       a.home = pack.id;
       return pack;
@@ -379,13 +439,13 @@ export class Fauna {
       const spot = this.habitat(kind, by.x, by.y, mates.length ? 9 : kind === 'aquila' ? 160 : 40) ?? this.habitat(kind);
       if (spot) [x, y] = spot;
       z = kind === 'aquila' ? 7.5 : kind === 'gruccione' ? 0.5 : 0;
-    } else if (kind === 'topo' || kind === 'lepre' || kind === 'capriolo' || kind === 'lucertola') {
+    } else if (kind === 'topo' || kind === 'lepre' || kind === 'cinghiale' || kind === 'capriolo' || kind === 'lucertola') {
       for (let i = 0; i < 24; i++) {
         const px = a.x + r.gauss() * 16;
         const py = a.y + r.gauss() * 12;
         const dark = w.shade[w.cell(px, py)];
         // Il capriolo cerca l'ombra del folto, la lucertola un sasso al sole.
-        if (i < 18 && ((kind === 'capriolo' && dark < 0.2) || (kind === 'lucertola' && dark > 0.2))) continue;
+        if (i < 18 && (((kind === 'capriolo' || kind === 'cinghiale') && dark < 0.2) || (kind === 'lucertola' && dark > 0.2))) continue;
         if (w.inside(px, py, 10) && w.firm(px, py) && free(px, py)) {
           x = px;
           y = py;
@@ -439,8 +499,8 @@ export class Fauna {
     let best = Infinity;
     let spot: [number, number] | undefined;
     for (let i = 0; i < 30; i++) {
-      const x = a.x + w.rng.gauss() * 170;
-      const y = a.y + w.rng.gauss() * 140;
+      const x = a.x + w.rng.gauss() * 170 * w.scale;
+      const y = a.y + w.rng.gauss() * 140 * w.scale;
       if (!w.inside(x, y, 12) || !w.firm(x, y)) continue;
       const k = w.cell(x, y);
       const d = dist(x - a.x, y - a.y);
@@ -469,6 +529,7 @@ export class Fauna {
         const p = this.w.nearestPond(t.x, t.y);
         return (t.s > 0.85 && t.sp !== 2 ? 0 : 200) + dist(p.x - t.x, p.y - t.y) + this.w.shade[this.w.cell(t.x + 8, t.y)] * 40;
       }
+      case 'pettirosso': return this.w.frutti.brush[this.w.cell(t.x + 2, t.y + 2)] > 0.1 ? 0 : 20;
       case 'scoiattolo': return (t.s > 0.7 ? 0 : 60) + (t.sp === 3 ? 200 : 0);
       default: return 0;
     }
@@ -505,6 +566,10 @@ export class Fauna {
     if (a.age < v.wean) return this.child(a);
     const asleep = SLEEP.test(a.state);
     if (a.tail < 1) a.tail = Math.min(1, a.tail + DT / 260);
+    if (a.fear > 0) a.fear = Math.max(0, a.fear - DT / 110);
+    if (a.breath < 1 && a.state !== 'fugge') a.breath = Math.min(1, a.breath + DT / 26);
+    if (a.seeds) w.frutti.carry(w, a);
+    if ((w.tick + a.id) % 10 === 0) w.salute.brush(w, a);
     // In letargo il corpo si raffredda e consuma pochissimo.
     if (v.sleeps && inWindow(w.yearPhase, v.sleeps)) return this.hibernate(a);
     // I geni e il posto fissano il conto: in quota il gelo costa, nell'arido costa la sete.
@@ -512,6 +577,7 @@ export class Fauna {
     if (a.energy <= 0) return w.kill(a, 'fame');
 
     if (this.escape(a)) return;
+    if (a.rival) return this.duel(a);
     if (v.migrates && this.leave(a, this.young(a.home).some((k) => !k.dead))) return;
 
     if (a.cargo > 0) {
@@ -525,6 +591,10 @@ export class Fauna {
         if (this.move(a, den.x, den.y, den.z, v.run * 0.85) < 1) {
           const k = mouths.reduce((p, q) => (q.energy < p.energy ? q : p));
           k.energy = Math.min(1, k.energy + a.cargo * 0.6);
+          if (k.kind === 'cuculo' && a.kind !== 'cuculo') {
+            w.scene(`cuculo-${den.id}`, 5, `${a.name} imbocca un piccolo di cuculo, più grande di lui`, a);
+            w.noteOnce('imbocca', YEAR, `${a.name} porta bruchi senza sosta a un piccolo enorme che non è suo: è un cuculo.`, 'nota');
+          }
           a.cargo = 0;
           a.state = 'esplora';
           a.timer = 0;
@@ -538,6 +608,7 @@ export class Fauna {
       // Il pipistrello si accoppia in autunno, ma la gravidanza comincia solo al risveglio.
       if (a.kind !== 'pipistrello' || (w.yearPhase > 0.05 && w.yearPhase < 0.45)) a.load = Math.min(1, a.load + DT / v.gestation);
       if (a.load >= 1) {
+        if (a.kind === 'cuculo') return this.sneak(a);
         if (REPTILE.has(a.kind) || this.goHome(a, HOME[a.kind].inside)) this.birth(a);
         return;
       }
@@ -573,7 +644,7 @@ export class Fauna {
     if (!awake && a.energy > 0.22) {
       // Chi cerca una compagna lontano non torna indietro ogni sera.
       const far = this.denById.get(a.home);
-      if (!v.bird && !a.female && v.range >= 480 && !brood.length && far && dist(far.x - a.x, far.y - a.y) > 50 && inWindow(w.yearPhase, v.breeds)) {
+      if ((!v.bird || a.kind === 'cuculo') && !a.female && (v.range >= 400 || a.kind === 'vipera') && !brood.length && far && dist(far.x - a.x, far.y - a.y) > 50 && inWindow(w.yearPhase, v.breeds)) {
         a.state = 'dorme all’aperto';
         return;
       }
@@ -589,7 +660,9 @@ export class Fauna {
     const provide = v.carries && hungriest < 0.8 && a.energy > 0.4;
     if (provide || a.energy < 0.5) return this.forage(a, provide);
     // Nella stagione giusta l'amore viene prima della fame, se non è troppa.
-    if (inWindow(w.yearPhase, v.breeds) && !brood.length && w.courtship(a, v.range, v.walk * 1.7)) return;
+    const season = inWindow(w.yearPhase, v.breeds) && !brood.length && (a.kind !== 'lupo' || this.chiefs.has(a.id));
+    if (season && !a.female && DUELS[a.kind] && this.challenge(a)) return;
+    if (season && w.courtship(a, this.range(a.kind), v.walk * (a.kind === 'cuculo' ? 2.6 : 1.7))) return;
     if (a.energy < 0.75) return this.forage(a, false);
     this.idle(a);
   }
@@ -610,7 +683,8 @@ export class Fauna {
     if (a.thirst > 1) a.energy -= DT / 900;
     const label = 'va a bere';
     if (a.state !== label) {
-      if (a.thirst < 0.8 || a.energy < 0.3) return false;
+      // Se l'acqua è lontana conviene muoversi prima.
+      if (a.thirst < (w.scale > 1 ? 0.62 : 0.8) || a.energy < 0.3) return false;
       a.state = label;
       [a.tx, a.ty] = w.drink(a.x, a.y);
     }
@@ -632,6 +706,7 @@ export class Fauna {
     if (a.energy <= 0) return w.kill(a, 'fame');
     a.cargo = 0;
     if (!this.goHome(a, 'in letargo')) return;
+    if (w.tick % 100 === a.id % 100) a.ticks = 0;
     if (a.kind === 'orso') {
       // Partorisce nel sonno e allatta senza svegliarsi.
       for (const k of this.young(a.home)) k.energy = Math.min(1, k.energy + 0.02 * DT);
@@ -652,12 +727,13 @@ export class Fauna {
     const w = this.w;
     const v = VERT[a.kind];
     a.state = HOME[a.kind].inside;
+    if (a.kind === 'cuculo' && a.age < 14 && (w.tick + a.id) % 20 === 0) this.oust(a);
     a.energy -= (DT / (v.drain * 0.9)) * w.toll;
     if (a.energy <= 0) return w.kill(a, 'fame');
     if (a.age + DT < v.wean) return;
     // Cresciuto: se il territorio è pieno parte, altrimenti resta.
     const n = this.numbers.get(a.kind) ?? 0;
-    if (w.rng.chance(1 - 1 / (1 + (n / v.cap) ** 3))) {
+    if (w.rng.chance(1 - 1 / (1 + (n / this.cap(a.kind)) ** 3))) {
       a.dead = true;
       a.state = 'partito';
       return;
@@ -667,6 +743,9 @@ export class Fauna {
     a.energy = Math.max(a.energy, 0.7);
     a.state = 'esplora';
     a.cooldown = 20;
+    if (a.kind === 'cuculo') this.cuckoo.raised++;
+    if (SINGERS.has(a.kind)) this.learn(a);
+    w.tell(a, 'ha lasciato il nido e la famiglia'.replace('il nido e la famiglia', v.bird ? 'il nido' : 'la tana'));
     w.noteOnce(`svezzati-${a.kind}`, YEAR, v.fledge, 'nascita');
   }
 
@@ -677,7 +756,7 @@ export class Fauna {
     a.cooldown = v.wean + 40;
     if (a.kind === 'vipera') {
       const dad = a.sire!;
-      const n = Math.round(w.rng.int(...v.litter) / (1 + ((this.numbers.get('vipera') ?? 0) / v.cap) ** 3));
+      const n = Math.round(w.rng.int(...v.litter) / (1 + ((this.numbers.get('vipera') ?? 0) / this.cap('vipera')) ** 3));
       this.bear('vipera', n, a, dad.genes, { mother: a.name, motherId: a.id, father: dad.name, fatherId: dad.id, gen: Math.max(a.gen, dad.gen) + 1, home: 0 });
       a.children += n;
       a.sire = null;
@@ -699,6 +778,7 @@ export class Fauna {
       const e = w.lay(a, den.x, den.y, den.z);
       e.home = den.id;
       this.kids.set(den.id, [...this.young(den.id), e]);
+      w.tell(a, `ha deposto ${e.clutch} uova`);
       w.noteOnce(`uova-${a.kind}`, YEAR, v.birthNote, 'nascita');
       return;
     }
@@ -708,6 +788,8 @@ export class Fauna {
     a.children += n;
     const p = w.animal(dad.id);
     if (p) p.children += n;
+    w.tell(a, n === 1 ? 'ha partorito un piccolo' : `ha partorito ${n} piccoli`);
+    if (p) w.tell(p, n === 1 ? `è diventato padre: un piccolo con ${a.name}` : `è diventato padre: ${n} piccoli con ${a.name}`);
     a.sire = null;
     a.energy -= 0.12;
     w.noteOnce(`parto-${a.kind}`, YEAR, v.birthNote, 'nascita');
@@ -721,6 +803,9 @@ export class Fauna {
       k.z = k.pz = at.z;
       k.energy = 0.8;
       k.state = HOME[kind].inside;
+      // Il colore delle uova si eredita dalla madre: è ciò che un pettirosso guarda per scoprire l'inganno.
+      if (kind === 'cuculo' || HOSTS.has(kind)) k.genes.hue = (at.genes.hue + w.rng.gauss() * 0.02 + 1) % 1;
+      w.tell(k, `è nat${k.female ? 'a' : 'o'} da ${from.mother} e ${from.father}`);
       if (!w.heir(k, from.motherId, from.fatherId, at.genes, dad)) continue;
       const list = this.kids.get(k.home);
       if (list) list.push(k);
@@ -739,9 +824,22 @@ export class Fauna {
 
   // ------------------------------------------------------------------ fuga
 
+  /** Chi si accorge del pericolo avvisa i vicini, anche di altre specie: il messaggio è lo stesso per tutti. */
+  private warn(a: Animal & { kind: Beast }, foe: Animal): void {
+    this.w.around(a.x, a.y, 34, (b) => {
+      if (b === a || !isBeast(b) || !FOES[b.kind]?.of.includes(foe.kind as Beast)) return;
+      b.fear = Math.min(1, b.fear + (b.kind === a.kind ? 0.45 : 0.25));
+    });
+  }
+
+  /**
+   * La fuga ha tre tempi: finché nessuno l'ha visto un animale si immobilizza; poi corre, scegliendo il folto;
+   * al riparo si ferma e aspetta, con il cuore in gola.
+   */
   private escape(a: Animal & { kind: Beast }): boolean {
     const foes = FOES[a.kind];
     if (!foes) return false;
+    const w = this.w;
     if (hidden(a) || a.state === UP) {
       if (a.state !== 'trattiene il fiato nella tana' && a.state !== HOME.lucertola.inside && a.state !== UP) return false;
       a.timer -= DT;
@@ -750,55 +848,98 @@ export class Fauna {
       return false;
     }
     const v = VERT[a.kind];
-    // Chi fa la sentinella vede arrivare il pericolo da più lontano.
-    let near = a.state === 'fugge' ? foes.near * 1.7 + 6 : foes.near * a.genes.sense * (a.state === IDLE.marmotta ? 1.7 : 1);
+    const running = a.state === 'fugge';
+    const cover = w.paura.cover(w, a.x, a.y);
+    // Allo scoperto si vede arrivare il pericolo da lontano; gli audaci lo lasciano avvicinare; chi è in gruppo ha più occhi.
+    const wary = clampP2(1.9 - 0.95 * a.genes.bold + 0.5 * a.fear, 0.6, 1.8);
+    let near = running
+      ? foes.near * 1.7 + 6
+      : foes.near * a.genes.sense * (a.state === IDLE.marmotta ? 1.7 : 1) * wary * (1.55 - 0.7 * cover) * (1 + 0.06 * Math.min(6, a.band));
     let foe: Animal | undefined;
     for (const b of this.hunters) {
       // Prima il conto più economico: quasi tutti i cacciatori sono lontani.
       const dx = b.x - a.x;
       if (dx > near || dx < -near) continue;
-      const d = dist(dx, b.y - a.y);
+      let d = dist(dx, b.y - a.y);
       if (d >= near) continue;
       const k = b.kind as Beast;
       // Un'aquila posata non spaventa nessuno.
-      if (b.dead || b.gone || (k === 'aquila' && !b.moving) || !(foes.of.includes(k) || (b.target === a.id && foes.sly.includes(k))) || hidden(b)) continue;
+      if (b.dead || b.gone || (k === 'aquila' && !b.moving) || !(foes.of.includes(k) || (b.target === a.id && foes.sly.includes(k))) || hidden(b) || SLEEP.test(b.state)) continue;
+      // Chi striscia nell'erba alta si nota molto dopo.
+      if (!running && b.state === CREEP) d *= 1.25 + 1.3 * w.paura.cover(w, b.x, b.y);
+      if (d >= near) continue;
       near = d;
       foe = b;
     }
     const whistle = this.alarm;
     // Chi si è messo a correre al fischio non si ferma a metà strada.
-    const warned = a.kind === 'marmotta' && !foe && a.home > 0 && this.w.time - whistle.t < (a.state === 'fugge' ? 10 : 2.5) && dist(whistle.x - a.x, whistle.y - a.y) < 50;
-    if (!foe && !warned) return false;
-    if (a.kind === 'marmotta' && foe && this.w.time - whistle.t > 3) {
-      // Il fischio salva tutta la colonia, anche chi non ha visto niente.
-      this.alarm = { x: a.x, y: a.y, t: this.w.time };
-      this.w.noteOnce('fischio', YEAR, `Un fischio acuto: la marmotta ${a.name} ha visto ${VERT[foe.kind as Beast].article}. In un attimo il pascolo è vuoto.`, 'pericolo');
+    const warned = a.kind === 'marmotta' && !foe && a.home > 0 && w.time - whistle.t < (running ? 10 : 2.5) && dist(whistle.x - a.x, whistle.y - a.y) < 50;
+    if (!foe && !warned) return this.recover(a, cover);
+    if (foe && !running && a.state !== STILL && a.state !== HIDING) {
+      this.warn(a, foe);
+      if (a.kind === 'marmotta' && w.time - whistle.t > 3) {
+        // Il fischio salva tutta la colonia, anche chi non ha visto niente.
+        this.alarm = { x: a.x, y: a.y, t: w.time };
+        w.noteOnce('fischio', YEAR, `Un fischio acuto: la marmotta ${a.name} ha visto ${VERT[foe.kind as Beast].article}. In un attimo il pascolo è vuoto.`, 'pericolo');
+      }
+    }
+    const hunted = foe?.target === a.id;
+    if (foe && !running && FREEZES.has(a.kind) && !hunted && cover > 0.3 && near > foes.near * 0.42) {
+      a.state = STILL;
+      a.fear = Math.min(1, a.fear + DT * 0.2);
+      a.timer = 3;
+      return true;
+    }
+    // Nascosto bene, non si muove finché non lo sfiorano.
+    if (foe && a.state === HIDING && !hunted && near > 4 + 4 * (1 - cover)) {
+      a.timer = Math.max(a.timer, 4);
+      return true;
+    }
+    if (!running) {
+      a.fear = Math.min(1, a.fear + 0.35);
+      if (hunted) w.paura.scare(a.x, a.y, 0.14);
     }
     a.state = 'fugge';
     a.energy -= DT / 160;
+    a.breath = Math.max(0, a.breath - DT / (WIND[a.kind] ?? 20));
+    // Senza fiato si rallenta, e chi è malato non ne ha mai abbastanza.
+    const run = v.run * (0.62 + 0.38 * Math.min(1, a.breath * 2.2));
     const den = this.denById.get(a.home);
-    if (a.kind === 'biscia' && foe && foe.kind === 'cicogna' && near < 3 && foe.target === a.id && w0(this.w, 0.35)) {
+    if (a.kind === 'biscia' && foe && foe.kind === 'cicogna' && near < 3 && hunted && w0(w, 0.35)) {
       // Pancia all'aria e lingua fuori: finge di essere morta.
       foe.target = 0;
       foe.timer = 12;
       a.state = 'si finge morta';
-      this.w.noteOnce('finta', YEAR, `La biscia ${a.name} si è rovesciata a pancia in su, con la lingua fuori: si finge morta, e la cicogna ci è cascata.`, 'nota');
+      w.noteOnce('finta', YEAR, `La biscia ${a.name} si è rovesciata a pancia in su, con la lingua fuori: si finge morta, e la cicogna ci è cascata.`, 'nota');
+      return true;
+    }
+    if (a.kind === 'cinghiale' && foe && near < 7 && hunted && mature(a) && a.energy > 0.45 && w.rng.chance(0.25 * a.genes.bold * a.genes.size * DT * 4)) {
+      // Un adulto si gira e carica: i lupi preferiscono non rischiare.
+      foe.target = 0;
+      foe.timer = 9;
+      foe.breath = 0.3;
+      foe.energy -= 0.03;
+      a.dir = Math.atan2(foe.y - a.y, foe.x - a.x);
+      a.state = 'carica il lupo';
+      w.tell(a, `ha caricato il lupo ${foe.name} e l’ha fatto scappare`);
+      w.scene(`carica-${a.id}`, 9, `Il cinghiale ${a.name} carica il lupo ${foe.name}`, a);
+      w.noteOnce('carica', YEAR / 2, `Il cinghiale ${a.name} si è girato e ha caricato: il lupo ${foe.name} ha preferito lasciar perdere.`, 'pericolo');
       return true;
     }
     if ((a.kind === 'topo' || a.kind === 'lucertola' || a.kind === 'marmotta') && den && dist(den.x - a.x, den.y - a.y) < (warned ? 80 : 40)) {
-      if (this.w.go(a, den.x, den.y, 0, v.run) < 1) {
+      if (w.go(a, den.x, den.y, 0, run) < 1) {
         a.state = a.kind === 'lucertola' ? HOME.lucertola.inside : 'trattiene il fiato nella tana';
-        a.timer = 7;
+        a.timer = 7 + 8 * a.fear;
       }
       return true;
     }
     if (!foe) return false;
     if (a.kind === 'scoiattolo') {
-      const t = this.w.nearestTree(a.x, a.y, 40);
+      const t = w.nearestTree(a.x, a.y, 40);
       if (t) {
-        if (this.move(a, t.x + (a.id % 2 ? 1.4 : -1.4), t.y + 0.8, 13 * t.s, v.run) < 0.8 && a.z > 4) {
+        if (this.move(a, t.x + (a.id % 2 ? 1.4 : -1.4), t.y + 0.8, 13 * t.s, run) < 0.8 && a.z > 4) {
           a.state = UP;
-          a.timer = 6;
+          a.timer = 6 + 6 * a.fear;
           a.moving = false;
         }
         return true;
@@ -806,7 +947,6 @@ export class Fauna {
     }
     if (a.kind === 'camoscio') {
       // Fugge verso le pareti, dove i lupi non sanno seguirlo.
-      const w = this.w;
       let top = -Infinity;
       let to = 0;
       for (let i = 0; i < 8; i++) {
@@ -823,14 +963,279 @@ export class Fauna {
         w.noteOnce('parete', YEAR, `Il camoscio ${a.name} è salito sulla roccia nuda, e il lupo si è fermato sotto.`, 'nota');
         return true;
       }
-      w.go(a, a.x + Math.cos(to) * 9, a.y + Math.sin(to) * 9, 0, v.run);
+      w.go(a, a.x + Math.cos(to) * 9, a.y + Math.sin(to) * 9, 0, run);
       return true;
     }
+    // Ogni mezzo secondo riconsidera la strada: verso il folto, lontano da chi insegue.
+    if (!running || (w.tick + a.id) % 5 === 0 || dist(a.tx - a.x, a.ty - a.y) < 2) [a.tx, a.ty] = w.paura.refuge(w, a, foe.x, foe.y);
     // La lepre corre a zigzag, gli altri quasi dritti.
-    const zig = Math.sin(this.w.time * 3 + a.id) * (a.kind === 'lepre' ? 0.9 : 0.3);
-    const dir = Math.atan2(a.y - foe.y, a.x - foe.x) + zig;
-    this.w.go(a, a.x + Math.cos(dir) * 9, a.y + Math.sin(dir) * 9, 0, v.run);
+    const zig = Math.sin(w.time * 3 + a.id) * (a.kind === 'lepre' ? 0.75 : 0.15);
+    const dir = Math.atan2(a.ty - a.y, a.tx - a.x) + zig;
+    w.go(a, a.x + Math.cos(dir) * 9, a.y + Math.sin(dir) * 9, 0, run);
     return true;
+  }
+
+  /** Nessuno in vista: chi stava scappando raggiunge un riparo, si nasconde, e solo dopo un po' riprende a vivere. */
+  private recover(a: Animal & { kind: Beast }, cover: number): boolean {
+    const w = this.w;
+    if (a.state === 'fugge') {
+      if (a.kind === 'camoscio' || a.kind === 'marmotta' || a.kind === 'scoiattolo') return false;
+      a.state = cover > 0.42 ? HIDING : 'corre al riparo';
+      a.timer = 5 + 11 * a.fear;
+      a.target = 0;
+      w.paura.escapes++;
+      w.tell(a, `è scampat${a.female ? 'a' : 'o'} a un agguato`);
+      if (a.kind === 'capriolo' || a.kind === 'lepre') w.noteOnce(`scampo-${a.kind}`, YEAR / 2, a.kind === 'lepre' ? `La lepre ${a.name} si è infilata nel folto e non si muove più. Chi la cercava ci è passato accanto.` : `Il capriolo ${a.name} ha seminato chi lo inseguiva ed è fermo tra gli alberi, col fiato corto. Per un po’ non tornerà a brucare laggiù.`, 'nota');
+    }
+    if (a.state === 'corre al riparo') {
+      a.timer -= DT;
+      if ((w.tick + a.id) % 8 === 0 || dist(a.tx - a.x, a.ty - a.y) < 1.5) [a.tx, a.ty] = w.paura.refuge(w, a, a.x - Math.cos(a.dir) * 9, a.y - Math.sin(a.dir) * 9);
+      if (cover > 0.42) a.state = HIDING;
+      else if (a.timer <= 0) return this.calm(a);
+      else w.go(a, a.tx, a.ty, 0, VERT[a.kind].run * 0.6);
+      return true;
+    }
+    if (a.state === HIDING || a.state === STILL) {
+      a.timer -= DT;
+      return a.timer > 0 || this.calm(a);
+    }
+    if (a.state === 'carica il lupo') return this.calm(a);
+    return false;
+  }
+  private calm(a: Animal): false {
+    a.state = 'esplora';
+    a.timer = 0;
+    return false;
+  }
+
+  // ------------------------------------------------------------ vita sociale
+
+  /** Nella stagione degli amori due maschi vicini non si ignorano. */
+  private challenge(a: Animal & { kind: Beast }): boolean {
+    const w = this.w;
+    if (a.cooldown > 0 || a.energy < 0.45 || !mature(a) || (w.tick + a.id) % 10) return false;
+    const b = this.others(a.kind).find((o) => o !== a && !o.female && !o.rival && !o.partner && !o.dead && !hidden(o) && o.cooldown <= 0 && o.energy > 0.4 && mature(o) && o.state !== 'fugge' && dist(o.x - a.x, o.y - a.y) < 22);
+    if (!b) return false;
+    a.rival = b.id;
+    b.rival = a.id;
+    a.timer = b.timer = a.kind === 'lepre' ? 5 : 8;
+    return true;
+  }
+  private duel(a: Animal & { kind: Beast }): void {
+    const w = this.w;
+    const b = w.animal(a.rival);
+    if (!b || b.dead || b.rival !== a.id) {
+      a.rival = 0;
+      return;
+    }
+    a.state = DUELS[a.kind]!;
+    const gap = a.kind === 'lepre' ? 2.6 : a.kind === 'cinghiale' ? 5 : 5.6;
+    const side = a.id < b.id ? -1 : 1;
+    const [mx, my] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+    // Si allontanano di un passo e tornano a colpirsi.
+    const beat = 1 + 0.35 * Math.max(0, Math.sin(w.time * 5));
+    if (w.go(a, mx + side * gap * 0.5 * beat, my, 0, VERT[a.kind].walk * 1.3) < 3) {
+      a.dir = side < 0 ? 0 : Math.PI;
+      a.timer -= DT;
+    }
+    if (a.id < b.id) w.scene(`duello-${a.id}`, 7, `${a.name} e ${b.name}, ${ANIMALS[a.kind].plural.toLowerCase()}, si battono per una femmina`, a);
+    if (a.timer > 0 || a.id > b.id) return;
+    const might = (o: Animal): number => o.genes.size ** 2 * (0.5 + o.energy) * w.salute.vigor(o) * (o.age > o.maxAge * 0.8 ? 0.75 : 1);
+    const wins = w.rng.chance(might(a) ** 2 / (might(a) ** 2 + might(b) ** 2));
+    const [won, lost] = wins ? [a, b] : [b, a];
+    a.rival = b.rival = 0;
+    a.timer = b.timer = 0;
+    this.duels++;
+    won.state = lost.state = 'esplora';
+    won.energy -= 0.04;
+    lost.energy -= 0.06;
+    lost.cooldown = 70;
+    lost.fear = Math.min(1, lost.fear + 0.3);
+    lost.tx = lost.x + (lost.x - won.x) * 6;
+    lost.ty = lost.y + (lost.y - won.y) * 6;
+    w.tell(won, `ha battuto ${lost.name} in un duello`);
+    w.tell(lost, `ha perso un duello contro ${won.name}`);
+    w.noteOnce(`duello-${a.kind}`, YEAR, a.kind === 'lepre' ? `Le lepri ${a.name} e ${b.name} si sono prese a pugni in piedi sulle zampe: ha vinto ${won.name}.` : `${a.name} e ${b.name} si sono battuti per una femmina: ha vinto ${won.name}, e ${lost.name} se n’è andato a testa bassa.`, 'nota');
+  }
+
+  /** Chi vive in gruppo non perde di vista gli altri. Vero se ha scelto dove andare. */
+  private gather(a: Animal & { kind: Beast }): void {
+    const w = this.w;
+    if (!HERD.has(a.kind) || (w.tick + a.id) % 40) return;
+    a.band = 0;
+    if (a.kind === 'capriolo' && w.season !== 3) return;
+    let mate: Animal | undefined;
+    let near = 150;
+    for (const b of this.others(a.kind)) {
+      if (b === a || b.dead || hidden(b)) continue;
+      const d = dist(b.x - a.x, b.y - a.y);
+      if (d < 26) a.band++;
+      if (d < near) {
+        near = d;
+        mate = b;
+      }
+    }
+    if (mate && near > 13) {
+      a.tx = mate.x + w.rng.gauss() * 5;
+      a.ty = mate.y + w.rng.gauss() * 4;
+      a.timer = 7;
+    } else if (a.kind === 'capriolo' && a.band > 2) w.noteOnce('branco-inverno', YEAR, 'D’inverno i caprioli, di solito solitari, si radunano: con più occhi si può brucare più tranquilli.', 'nota');
+  }
+
+  /** I giovani si rincorrono, si mordono piano, si nascondono: così imparano a cacciare e a scappare. */
+  private play(a: Animal & { kind: Beast }): boolean {
+    const w = this.w;
+    if (!PLAYS.has(a.kind) || a.age > VERT[a.kind].adult || a.energy < 0.6 || a.fear > 0.3) return false;
+    let b = a.crush ? w.animal(a.crush) : undefined;
+    if (!b || b.dead || hidden(b) || dist(b.x - a.x, b.y - a.y) > 40) {
+      a.crush = 0;
+      if ((w.tick + a.id) % 15) return false;
+      b = this.others(a.kind).find((o) => o !== a && !o.dead && !hidden(o) && o.age < VERT[a.kind].adult && dist(o.x - a.x, o.y - a.y) < 34);
+      if (!b) return false;
+      a.crush = b.id;
+    }
+    // Ogni pochi secondi i ruoli si scambiano.
+    const chases = Math.sin(w.time * 0.7 + Math.min(a.id, b.id)) > 0 === a.id < b.id;
+    a.state = chases ? 'gioca: rincorre un compagno' : 'gioca: scappa da un compagno';
+    const h = w.time * 1.4 + a.id;
+    if (chases) w.go(a, b.x, b.y, 0, VERT[a.kind].run * 0.6);
+    else w.go(a, a.x + (a.x - b.x) * 0.5 + Math.cos(h) * 7, a.y + (a.y - b.y) * 0.5 + Math.sin(h) * 6, 0, VERT[a.kind].run * 0.55);
+    w.scene(`gioco-${Math.min(a.id, b.id)}`, 4, `Giovani ${ANIMALS[a.kind].plural.toLowerCase()} che giocano`, a);
+    return true;
+  }
+
+  /** Un piccolo impara il canto dai maschi che ha intorno, con qualche errore: così nascono i dialetti. */
+  private learn(a: Animal): void {
+    const w = this.w;
+    let sum = 0;
+    let n = 0;
+    for (const b of this.others(a.kind as Beast)) {
+      if (b.female || b === a || dist(b.x - a.x, b.y - a.y) > 170) continue;
+      sum += b.song;
+      n++;
+    }
+    if (n) a.song = sum / n;
+    a.song = Math.min(1, Math.max(0, a.song + w.rng.gauss() * (w.rng.chance(0.06) ? 0.25 : 0.025)));
+  }
+
+  /** Il corvo si posa sulla schiena dei grandi erbivori e li libera dalle zecche: lui mangia, loro stanno meglio. */
+  private groom(a: Animal & { kind: Beast }): boolean {
+    const w = this.w;
+    let b = a.crush ? w.animal(a.crush) : undefined;
+    if (!b || b.dead || hidden(b) || b.ticks < 0.05 || b.state === 'fugge' || a.energy < 0.2) {
+      a.crush = 0;
+      if (a.energy < 0.35 || (w.tick + a.id) % 40) return false;
+      b = [...this.others('capriolo'), ...this.others('cinghiale')].find((o) => o.ticks > 0.3 && !o.dead && !hidden(o) && o.state !== 'fugge' && dist(o.x - a.x, o.y - a.y) < 130);
+      if (!b) return false;
+      a.crush = b.id;
+    }
+    const top = b.kind === 'capriolo' ? 8.6 : 7;
+    const d = dist(b.x - a.x, b.y - a.y);
+    a.state = 'vola verso un dorso pieno di zecche';
+    if (w.go(a, b.x, b.y + 0.2, d > 9 ? 14 : top, d > 3 ? VERT.corvo.walk : 9) > 1.6) return true;
+    a.state = `toglie le zecche a ${b.name}`;
+    a.z = top;
+    a.dir = b.dir;
+    b.ticks = Math.max(0, b.ticks - 0.05 * DT);
+    a.energy = Math.min(1, a.energy + 0.02 * DT);
+    w.scene(`pulizia-${a.id}`, 6, `Il corvo ${a.name} toglie le zecche a ${b.name}`, a);
+    w.noteOnce('pulizia', YEAR, `Il corvo ${a.name} è salito in groppa a ${b.name} e becca le zecche una a una. Conviene a tutti e due.`, 'nota');
+    return true;
+  }
+
+  /** Dove c'è chi fatica, c'è chi approfitta: il corvo segue i lupi, il pettirosso il cinghiale che scava. */
+  private tagAlong(a: Animal & { kind: Beast }): boolean {
+    const w = this.w;
+    const crow = a.kind === 'corvo';
+    if (!crow && a.kind !== 'pettirosso') return false;
+    if (crow && (a.id % 3 !== 0 || w.season < 2)) return false;
+    const lead = this.others(crow ? 'lupo' : 'cinghiale').find((b) => !b.dead && !hidden(b) && (crow ? b.moving : b.state === DIG) && dist(b.x - a.x, b.y - a.y) < (crow ? 420 : 75));
+    if (!lead) return false;
+    if (crow) {
+      a.state = 'segue i lupi dall’alto';
+      const t = w.time * 0.5 + a.id;
+      this.move(a, lead.x + Math.cos(t) * 13, lead.y + Math.sin(t) * 10, 17, VERT.corvo.walk);
+      w.noteOnce('corvi-lupi', YEAR, `Il corvo ${a.name} segue il branco dall’alto. I lupi cacceranno anche per lui.`, 'nota');
+    } else {
+      a.state = 'segue il cinghiale che scava';
+      w.go(a, lead.x + (a.id % 2 ? 4 : -4), lead.y + 1.5, 0, 9);
+      a.energy = Math.min(1, a.energy + 0.02 * DT);
+      w.scene(`pettirosso-${a.id}`, 4, `Il pettirosso ${a.name} segue il cinghiale ${lead.name}`, a);
+      w.noteOnce('commensale', YEAR, `Il pettirosso ${a.name} saltella dietro al cinghiale ${lead.name}: ogni zolla rivoltata è una tavola apparecchiata.`, 'nota');
+    }
+    return true;
+  }
+
+  // ------------------------------------------------------------------ cuculo
+
+  /** La femmina di cuculo cerca un nido altrui con le uova appena deposte, e ne scambia una con la sua. */
+  private sneak(a: Animal & { kind: Beast }): void {
+    const w = this.w;
+    let den = a.crush ? this.denById.get(a.crush) : undefined;
+    const eggs = (d: Den): Animal | undefined => this.young(d.id).find((k) => k.kind === 'uovo' && !k.dead && HOSTS.has(k.of as Beast) && k.load < 0.9);
+    if (!den || !eggs(den) || this.young(den.id).some((k) => k.of === 'cuculo' || k.kind === 'cuculo')) {
+      den = undefined;
+      a.crush = 0;
+      if ((w.tick + a.id) % 20 === 0) {
+        let best = Infinity;
+        for (const d of this.dens) {
+          if (!HOSTS.has(d.kind) || !eggs(d) || this.young(d.id).some((k) => k.of === 'cuculo' || k.kind === 'cuculo')) continue;
+          const far = dist(d.x - a.x, d.y - a.y);
+          // Inutile partire per un nido dove le uova si schiuderanno prima dell'arrivo.
+          if (far / 32 > (0.85 - eggs(d)!.load) * EGGS[d.kind as keyof typeof EGGS].time) continue;
+          const e = far * (d.kind === 'pettirosso' ? 1 : 2.2);
+          if (e >= best) continue;
+          best = e;
+          den = d;
+        }
+        a.crush = den?.id ?? 0;
+      }
+    }
+    if (!den) {
+      if (a.energy < 0.55) return this.hunt(a, false);
+      return this.perch(a, 'spia i nidi degli altri');
+    }
+    a.state = 'spia un nido';
+    const d = dist(den.x - a.x, den.y - a.y);
+    if (d < 40) w.scene(`uovo-${a.id}`, 8, `La femmina di cuculo ${a.name} si avvicina al nido di ${VERT[den.kind].article}`, a);
+    // I nidi li tiene d'occhio da giorni: quando è il momento arriva in volo diretto.
+    if (this.move(a, den.x, den.y, den.z, d > 40 ? 32 : VERT.cuculo.walk) > 1) return;
+    const own = eggs(den);
+    if (!own) return;
+    // Porta via un uovo e lascia il suo, in dieci secondi.
+    own.clutch = Math.max(1, own.clutch - 1);
+    // Una sola unione basta per tutta la stagione: ne deporrà altri, ognuno in un nido diverso.
+    const dad = a.sire;
+    const e = w.lay(a, den.x, den.y, den.z);
+    a.sire = w.yearPhase < 0.36 ? dad : null;
+    a.load = -1.5;
+    a.crush = 0;
+    a.cooldown = 24;
+    this.cuckoo.laid++;
+    w.tell(a, `ha lasciato un uovo nel nido di ${own.mother}`);
+    const host = w.animal(own.motherId);
+    const odd = hueDist(own.genes.hue, a.genes.hue);
+    if (w.rng.chance(clampP2((odd - 0.05) * 2.6 * (host?.genes.sense ?? 1), 0.04, 0.95))) {
+      e.dead = true;
+      e.state = 'scoperto';
+      this.cuckoo.found++;
+      if (host) w.tell(host, 'ha riconosciuto un uovo di cuculo e l’ha buttato fuori');
+      w.noteOnce('scoperto', YEAR, `${own.mother} ha riconosciuto l’uovo del cuculo: il colore non era quello giusto. L’ha buttato fuori dal nido.`, 'nota');
+      return;
+    }
+    e.home = den.id;
+    this.kids.set(den.id, [...this.young(den.id), e]);
+    w.noteOnce('cuculo', YEAR, `La femmina di cuculo ${a.name} ha lasciato il suo uovo nel nido di ${VERT[den.kind].article}. ${own.mother} non si è accorta di nulla.`, 'pericolo');
+  }
+
+  /** Appena nato, cieco e nudo, il piccolo di cuculo spinge fuori dal nido tutto ciò che tocca. */
+  private oust(a: Animal): void {
+    const w = this.w;
+    const other = this.young(a.home).find((k) => k !== a && !k.dead && k.kind !== 'cuculo');
+    if (!other) return;
+    w.kill(other, 'spinto fuori dal nido');
+    w.scene(`sfratto-${a.id}`, 9, 'Un piccolo di cuculo spinge le altre uova fuori dal nido', a);
+    w.noteOnce('sfratto', YEAR, `Il piccolo di cuculo ${a.name} ha poche ore di vita e ha già spinto fuori dal nido le uova degli altri. I genitori adottivi nutriranno solo lui.`, 'morte');
   }
 
   // ------------------------------------------------------------------ cibo
@@ -843,7 +1248,10 @@ export class Fauna {
   private forage(a: Animal & { kind: Beast }, provide: boolean): void {
     const w = this.w;
     if (a.kind in RANK && this.scavenge(a, provide)) return;
+    if (!provide && BERRY[a.kind] && a.kind !== 'topo' && w.frutti.snack(w, a, VERT[a.kind].bird ? 90 : 60)) return;
     switch (a.kind) {
+      case 'cinghiale':
+        return this.root(a);
       case 'lepre':
       case 'topo':
       case 'capriolo':
@@ -928,6 +1336,7 @@ export class Fauna {
       return;
     }
     if (this.angle(a)) return;
+    if (w.yearPhase > 0.5 && this.acorns(a, 60, 0.03)) return;
     a.state = w.season === 2 ? 'fa scorta di ghiande e bacche' : w.season === 0 ? 'scava radici e larve' : 'cerca bacche';
     a.energy = Math.min(1, a.energy + 0.0085 * DT);
     if ((w.tick + a.id) % 10 === 0) {
@@ -971,9 +1380,56 @@ export class Fauna {
     return true;
   }
 
+  /** Il cinghiale rivolta la terra col grugno: cerca ghiande, radici e larve, e lascia un'aratura dove altri semi troveranno posto. */
+  private root(a: Animal & { kind: Beast }): void {
+    const w = this.w;
+    if (this.acorns(a, 45, 0.035)) return;
+    a.state = DIG;
+    a.energy = Math.min(1, a.energy + 0.0125 * DT);
+    if ((w.tick + a.id) % 10 === 0) {
+      w.dig(a.x, a.y);
+      let prey: Animal | undefined;
+      w.around(a.x, a.y, 3, (b) => {
+        if (!hidden(b) && (b.kind === 'larva' || b.kind === 'rana' || b.kind === 'topo' || b.kind === 'cavalletta' || b.kind === 'vipera' || b.kind === 'bruco')) prey = b;
+      });
+      if (prey && w.rng.chance(0.25)) {
+        w.eat('cinghiale', prey, a);
+        this.gain(a, 0.06, false);
+      }
+      w.noteOnce('grufola', YEAR, `Il cinghiale ${a.name} rivolta la terra col grugno. Sembra un danno, ma nelle zolle smosse germoglieranno semi che dormivano da anni.`, 'nota');
+    }
+    this.gather(a);
+    w.wander(a, VERT.cinghiale.walk * 0.55, 0);
+  }
+
+  /** Ghiande a terra: un albero generoso richiama tutti. Vero se ne ha trovate. */
+  private acorns(a: Animal & { kind: Beast }, r: number, gain: number): boolean {
+    const w = this.w;
+    let t = a.perch > 0 ? w.tree(a.perch) : undefined;
+    if (!t || t.nuts < 0.05 || t.state !== 'vivo') {
+      a.perch = 0;
+      if ((w.tick + a.id) % 15) return false;
+      t = w.frutti.nutTree(w, a.x, a.y, r, false);
+      if (!t) return false;
+      a.perch = t.id;
+    }
+    if (w.go(a, t.x + ((a.id % 7) - 3) * 1.1, t.y + 1.5 + (a.id % 4), 0, VERT[a.kind].walk) > 1.5) {
+      a.state = 'segue l’odore delle ghiande';
+      return true;
+    }
+    a.moving = false;
+    a.state = 'mangia ghiande';
+    t.nuts = Math.max(0, t.nuts - (a.kind === 'topo' ? 0.0007 : a.kind === 'orso' ? 0.006 : 0.004) * DT);
+    a.energy = Math.min(1, a.energy + gain * DT);
+    if (a.kind === 'topo') this.bury(a);
+    if (a.energy >= 0.98) a.perch = 0;
+    return true;
+  }
+
   private graze(a: Animal & { kind: Beast }): void {
     const w = this.w;
     const mouse = a.kind === 'topo';
+    if (mouse && !a.target && w.yearPhase > 0.5 && this.acorns(a, 26, 0.05)) return;
     let p = w.plant(a.target);
     if (!p) {
       // Il topo cerca corolle sfiorite, piene di semi; la lepre foglie, e trifoglio più di tutto.
@@ -984,12 +1440,15 @@ export class Fauna {
     }
     if (!p) {
       a.state = mouse ? 'cerca ghiande e semi' : 'bruca l’erba';
-      a.energy = Math.min(1, a.energy + 0.011 * DT);
+      // Dove l'erba è già rasata si mangia poco; chi ha paura alza spesso la testa.
+      const calm = (0.86 + 0.14 * a.genes.bold) * (1 - 0.35 * a.fear * (1 - 0.08 * Math.min(6, a.band)));
+      a.energy = Math.min(1, a.energy + 0.0125 * DT * (mouse ? 1 : w.paura.crop(a.x, a.y, 0.004 * v2(a.kind)) * calm));
+      this.gather(a);
       if (mouse) this.bury(a);
       return w.wander(a, VERT[a.kind].walk * 0.7, 0);
     }
     if (w.go(a, p.x + 0.8, p.y + 0.4, 0, VERT[a.kind].walk) > 0.8) {
-      a.state = mouse ? 'segue l’odore dei semi' : 'saltella verso una pianta';
+      a.state = mouse ? 'segue l’odore dei semi' : a.kind === 'lepre' ? 'saltella verso una pianta' : 'si avvicina a una pianta';
       return;
     }
     a.moving = false;
@@ -997,6 +1456,7 @@ export class Fauna {
     a.energy = Math.min(1, a.energy + 0.06 * DT);
     a.timer -= DT;
     if (!mouse) {
+      if ((w.tick + a.id) % 10 === 0) w.salute.swallow(w, a, p.x, p.y);
       p.size = Math.max(0.15, p.size - 0.035 * DT);
       p.health -= 0.012 * DT;
     }
@@ -1036,8 +1496,44 @@ export class Fauna {
     const w = this.w;
     const v = VERT[a.kind];
     let prey = a.target ? w.animal(a.target) : undefined;
-    if (prey && (prey.dead || hidden(prey))) prey = undefined;
     a.timer -= DT;
+    if (prey && (prey.dead || hidden(prey))) prey = undefined;
+    if (prey && isBeast(prey) && !v.bird && a.state !== LOST && (w.tick + a.id) % 5 === 0) {
+      // Una preda ferma nel folto sparisce: resta solo il punto dove la si è vista.
+      const d = dist(prey.x - a.x, prey.y - a.y);
+      if (d > 3.5 && d > v.sight * a.genes.sense * 0.8 * w.paura.shows(w, a, prey) && !w.rng.chance(0.25)) {
+        a.tx = prey.x + w.rng.gauss() * 6;
+        a.ty = prey.y + w.rng.gauss() * 5;
+        a.state = LOST;
+        a.target = 0;
+        a.timer = 9;
+        prey = undefined;
+      }
+    }
+    if (a.state === LOST) {
+      // La volpe e il lupo fiutano ancora un po' intorno, poi lasciano perdere.
+      const found = (w.tick + a.id) % 10 === 0 ? this.sniff(a, 7) : undefined;
+      if (found) {
+        prey = found;
+        a.target = found.id;
+        a.timer = 8;
+        a.state = CREEP;
+      } else {
+        if (a.timer <= 0) a.state = 'esplora';
+        else if (w.go(a, a.tx, a.ty, 0, v.walk * 1.2) < 1.5) {
+          a.tx = a.x + w.rng.gauss() * 9;
+          a.ty = a.y + w.rng.gauss() * 7;
+        }
+        return;
+      }
+    }
+    if (prey && a.breath < 0.08 && !v.bird) {
+      // Il fiato è finito.
+      prey = undefined;
+      a.target = 0;
+      a.timer = 7;
+      a.state = 'riprende fiato';
+    }
     if (prey && a.timer <= 0) {
       // Troppo lontana o troppo veloce: rinuncia e riprende fiato.
       prey = undefined;
@@ -1047,8 +1543,20 @@ export class Fauna {
     if (!prey && a.timer <= 0 && (w.tick + a.id) % 8 === 0) {
       let top = 0;
       w.around(a.x, a.y, v.sight * a.genes.sense, (b, d) => {
-        const s = this.appetite(a.kind, b) / (8 + d);
+        let s = this.appetite(a.kind, b) / (8 + d);
         if (s <= top || b === a || hidden(b)) return;
+        if (isBeast(b)) {
+          // Allo scoperto e in movimento si è visti da lontano, fermi nel folto quasi per niente.
+          if (d > v.sight * a.genes.sense * w.paura.shows(w, a, b)) return;
+          // I cacciatori scelgono i deboli: malati, vecchi, sfiniti.
+          if (b.ill) s *= 1 + b.ill.load;
+          if (b.energy < 0.25) s *= 1.3;
+        }
+        // Una farfalla del colore dei fiori si nota solo da vicino, una che stona da lontano.
+        if (b.kind === 'farfalla' && a.kind === 'cinciallegra') {
+          const h = w.localHue(b.x, b.y);
+          if (h >= 0 && d > v.sight * a.genes.sense * (0.2 + 1.7 * hueDist(h, b.genes.hue))) return;
+        }
         if (s > 0 && b.kind === 'camoscio' && w.terra.rock[w.cell(b.x, b.y)] > CLIFF && a.kind === 'lupo') return;
         if (s > top) {
           top = s;
@@ -1058,11 +1566,12 @@ export class Fauna {
       const found = prey as Animal | undefined;
       if (found) {
         a.target = found.id;
-        a.timer = a.kind === 'lupo' ? 26 : a.kind === 'volpe' ? 11 : 9;
+        a.timer = a.kind === 'lupo' ? 34 : a.kind === 'volpe' ? 15 : 9;
       }
     }
     if (!prey) {
       a.target = 0;
+      if (this.tagAlong(a)) return;
       const spot = PERCH[a.kind];
       if (spot) {
         this.perch(a, spot);
@@ -1071,9 +1580,21 @@ export class Fauna {
       else if (a.kind === 'pipistrello') this.swoop(a, 'caccia zanzare con l’eco');
       else if (a.kind === 'aquila') this.soar(a);
       else {
-        a.state = SEEK[a.kind]!;
+        a.state = a.timer > 0 && a.breath < 0.3 ? 'riprende fiato' : SEEK[a.kind]!;
         const t = a.timer;
-        this.stroll(a);
+        // L'odore arriva da molto più lontano della vista, ma dice solo la direzione.
+        if ((a.kind === 'lupo' || a.kind === 'volpe') && (w.tick + a.id) % 50 === 0) {
+          const far = this.sniff(a, (a.kind === 'lupo' ? 230 : 95) * a.genes.sense);
+          if (far) {
+            a.tx = far.x + w.rng.gauss() * 22;
+            a.ty = far.y + w.rng.gauss() * 18;
+            a.stay = 9;
+          }
+        }
+        if ((a.kind === 'lupo' || a.kind === 'volpe') && a.stay > 0) {
+          a.stay -= DT;
+          if (w.go(a, a.tx, a.ty, 0, v.walk * 1.1) < 2) a.stay = 0;
+        } else this.stroll(a);
         a.timer = t;
       }
       // Bacche, lombrichi, bruchi dei rami: il cibo che la simulazione non mostra.
@@ -1084,8 +1605,22 @@ export class Fauna {
     const d0 = dist(prey.x - a.x, prey.y - a.y);
     const cat = a.kind === 'volpe' || a.kind === 'lupo' || a.kind === 'biscia' || a.kind === 'vipera';
     const stalking = cat && d0 > (a.kind === 'lupo' ? 17 : a.kind === 'biscia' || a.kind === 'vipera' ? 3 : 10) && prey.state !== 'fugge';
-    a.state = stalking ? 'si avvicina di soppiatto' : LABEL[a.kind] ?? 'punta una preda';
-    const d = w.go(a, prey.x, prey.y, ANIMALS[a.kind].flies && (a.kind !== 'cicogna' || d0 > 14) ? prey.z + (d0 > 8 ? 6 : 0.4) : 0, stalking || a.kind === 'cicogna' ? v.walk * 0.9 : v.run);
+    a.state = stalking ? CREEP : LABEL[a.kind] ?? 'punta una preda';
+    const run = stalking || a.kind === 'cicogna' ? v.walk * 0.9 : v.run * (v.bird ? 1 : 0.6 + 0.4 * Math.min(1, a.breath * 2.5));
+    if (!stalking && !v.bird) a.breath = Math.max(0, a.breath - DT / (WIND[a.kind] ?? 16));
+    if (!stalking && isBeast(prey) && VERT[prey.kind].mass > 0.04 && (v.mass > 0.5 || a.kind === 'allocco')) {
+      w.scene(`caccia-${prey.id}`, 6 + Math.min(4, VERT[prey.kind].mass), `${VERT[a.kind].article.replace(/^./, (c) => c.toUpperCase())} insegue ${VERT[prey.kind].article}: ${a.name} contro ${prey.name}`, prey);
+    }
+    let [gx, gy] = [prey.x, prey.y];
+    if (a.kind === 'lupo' && d0 > 9 && d0 < 60) {
+      // Il branco si apre a ventaglio: chi insegue spinge, gli altri tagliano la strada.
+      const side = ((a.id % 3) - 1) * Math.min(0.75, d0 / 40);
+      const h = Math.atan2(prey.y - a.y, prey.x - a.x) + side;
+      gx = a.x + Math.cos(h) * d0;
+      gy = a.y + Math.sin(h) * d0;
+    }
+    const left = w.go(a, gx, gy, ANIMALS[a.kind].flies && (a.kind !== 'cicogna' || d0 > 14) ? prey.z + (d0 > 8 ? 6 : 0.4) : 0, run);
+    const d = gx === prey.x ? left : dist(prey.x - a.x, prey.y - a.y);
     if (d > 1.3 || Math.abs(a.z - prey.z) > 3) return;
     a.target = 0;
     let fast = CATCH[prey.kind] ?? 0.85;
@@ -1099,10 +1634,17 @@ export class Fauna {
       w.noteOnce('coda', YEAR, `La lucertola ${prey.name} ha lasciato la coda ${KEEP[a.kind] ?? 'al predatore'} ed è scappata. Le ricrescerà.`, 'nota');
       return;
     }
+    if (prey.ill || prey.breath < 0.2) fast += 0.2;
     if (w.rng.chance(clampP(fast * (1.6 - 0.6 * prey.genes.speed)))) {
+      if (isBeast(prey)) {
+        w.paura.catches++;
+        w.paura.scare(prey.x, prey.y, 0.45);
+        w.tell(a, `ha preso ${VERT[prey.kind].article}, ${prey.name}`);
+        if (prey.ill && prey.kind === 'capriolo') w.noteOnce('selezione', YEAR, `Il branco ha scelto ${prey.name}, che era malat${prey.female ? 'a' : 'o'}. Togliendo i malati, i lupi proteggono anche i caprioli sani.`, 'nota');
+      }
       if (a.kind === 'cinciallegra' && prey.kind === 'farfalla') w.stirpe.taken(w, prey);
       w.eat(a.kind, prey, a);
-      if (prey.kind === 'capriolo' || prey.kind === 'camoscio') w.carcass(prey, 0.85);
+      if (prey.kind === 'capriolo' || prey.kind === 'camoscio' || prey.kind === 'cinghiale') w.carcass(prey, 0.85);
       this.gain(a, MEAL[prey.kind] ?? 0.2, provide);
       a.timer = 2;
       if (prey.kind === 'capriolo') w.noteOnce('capriolo', YEAR / 3, `Il branco di ${a.name} ha preso il capriolo ${prey.name}. Dopo i lupi mangeranno volpi, corvi, insetti e terra.`, 'morte');
@@ -1115,6 +1657,25 @@ export class Fauna {
       a.state = 'manca la preda';
       a.timer = 4;
     }
+  }
+  /** Chi caccia a terra sente l'odore: la preda più vicina entro un raggio, anche nascosta. */
+  private sniff(a: Animal & { kind: Beast }, r: number): Animal | undefined {
+    let best: Animal | undefined;
+    let top = 0;
+    for (const kind of a.kind === 'lupo' ? (['capriolo', 'cinghiale', 'lepre'] as const) : (['lepre', 'topo', 'marmotta'] as const)) {
+      for (const b of this.others(kind)) {
+        if (b.dead || hidden(b)) continue;
+        const dx = b.x - a.x;
+        if (dx > r || dx < -r) continue;
+        const d = dist(dx, b.y - a.y);
+        if (d >= r) continue;
+        const s = this.appetite(a.kind, b) / (12 + d);
+        if (s <= top) continue;
+        top = s;
+        best = b;
+      }
+    }
+    return best;
   }
 
   /** Quanto una preda è invitante, e quanto si fa notare. */
@@ -1132,7 +1693,7 @@ export class Fauna {
     if (kind === 'allocco') return b.kind === 'topo' ? 1 : b.kind === 'rana' ? 0.15 : b.kind === 'pipistrello' ? 0.06 : 0;
     if (kind === 'volpe') return b.kind === 'lepre' ? (mature(b) ? 0.8 : 1.4) : b.kind === 'topo' ? 0.8 : b.kind === 'rana' ? 0.3 : b.kind === 'lucertola' ? 0.2 : b.kind === 'marmotta' ? 0.5 : b.kind === 'scoiattolo' && b.z < 2 ? 0.4 : 0;
     switch (kind) {
-      case 'lupo': return b.kind === 'capriolo' ? (this.chased(b) ? 5 : 2) * (mature(b) ? 1 : 1.5) : b.kind === 'lepre' ? 0.35 : b.kind === 'camoscio' ? (this.chased(b) ? 3 : 1.1) * (mature(b) ? 1 : 1.5) : 0;
+      case 'lupo': return b.kind === 'capriolo' ? (this.chased(b) ? 5 : 2) * (mature(b) ? 1 : 1.5) : b.kind === 'lepre' ? 0.35 : b.kind === 'cinghiale' ? (this.chased(b) ? 3 : 0.9) * (mature(b) ? 0.7 : 1.8) : b.kind === 'camoscio' ? (this.chased(b) ? 3 : 1.1) * (mature(b) ? 1 : 1.5) : 0;
       case 'corvo': return b.kind === 'lucertola' || b.kind === 'rana' ? 0.2 : b.kind === 'bruco' || b.kind === 'larva' ? 0.1 : b.kind === 'topo' ? 0.1 : b.kind === 'cavalletta' ? 0.04 : 0;
       case 'aquila': return b.kind === 'marmotta' ? 1 : b.kind === 'lepre' ? 0.7 : b.kind === 'camoscio' ? (b.age < 200 ? 0.7 : 0) : b.kind === 'scoiattolo' ? 0.2 : b.kind === 'vipera' || b.kind === 'biscia' ? 0.15 : 0;
       // Le api sono tante ma piccole: il conto per l'alveare resta sopportabile.
@@ -1140,6 +1701,8 @@ export class Fauna {
       case 'pipistrello': return b.z < 0.8 ? 0 : b.kind === 'effimera' ? 0.6 : b.kind === 'cavalletta' ? 0.2 : b.kind === 'farfalla' && b.moving ? 0.05 : 0;
       case 'vipera': return b.kind === 'topo' ? 0.7 : b.kind === 'lucertola' ? 0.5 : b.kind === 'cavalletta' && b.age > 60 ? 0.05 : 0;
       case 'picchio': return b.kind === 'larva' ? 0.1 : 0;
+      case 'pettirosso': return b.kind === 'bruco' ? 0.25 : b.kind === 'larva' || b.kind === 'cavalletta' ? 0.1 : b.kind === 'ragno' ? 0.04 : 0;
+      case 'cuculo': return b.kind === 'bruco' ? 0.8 : 0;
       // La coccinella è amara: la rondine la prende di rado.
       case 'rondine': return b.z < 1.5 || !b.moving ? 0 : b.kind === 'vespa' ? 0.6 : b.kind === 'farfalla' || b.kind === 'fuco' ? 0.025 : b.kind === 'coccinella' ? 0.003 : b.kind === 'ape' ? 0.006 : b.kind === 'effimera' ? 0.5 : b.kind === 'libellula' ? 0.012 : 0;
       case 'cicogna': return b.kind === 'rana' ? 0.4 : b.kind === 'biscia' ? 0.6 : b.kind === 'topo' || b.kind === 'lucertola' ? 0.5 : b.kind === 'larva' || b.kind === 'bruco' || b.kind === 'cavalletta' ? 0.12 : isFish(b.kind) && girth(b) < 0.95 && b.z < 0.5 && this.w.shallow(b.x, b.y) ? 0.8 : 0;
@@ -1248,11 +1811,17 @@ export class Fauna {
     if (a.kind === 'lupo' && a.stay > 0 && w.light < 0.25) {
       a.stay -= DT;
       a.state = 'ulula';
+      w.scene(`ulula-${a.home}`, 4, 'I lupi ululano', a);
       w.noteOnce('ululato', YEAR, `${a.name} ulula, e dal buio il branco risponde.`, 'nota');
       return;
     }
+    if (a.kind === 'corvo' && this.groom(a)) return;
+    if (this.play(a)) return;
+    this.gather(a);
     if (VERT[a.kind].bird && a.kind !== 'cicogna') {
       const sings = w.season < 2 && !a.female;
+      if (sings && a.kind === 'cuculo') return this.perch(a, 'canta: cu-cù');
+      if (sings && a.kind === 'pettirosso') return this.perch(a, 'canta');
       return this.perch(a, a.kind === 'allocco' ? 'ascolta il buio' : a.kind === 'corvo' ? 'gracchia' : a.kind === 'picchio' && sings ? 'tambura sul tronco' : sings && a.kind === 'cinciallegra' ? 'canta' : 'si guarda intorno');
     }
     a.stay -= DT;
@@ -1264,7 +1833,7 @@ export class Fauna {
     a.state = 'gironzola';
     // Non si allontana troppo da casa.
     const den = this.denById.get(a.home);
-    if (den && dist(den.x - a.x, den.y - a.y) > VERT[a.kind].range * 0.6) {
+    if (den && dist(den.x - a.x, den.y - a.y) > this.range(a.kind) * 0.6) {
       a.tx = den.x;
       a.ty = den.y;
       a.timer = 6;
@@ -1276,12 +1845,18 @@ export class Fauna {
 /** Sopra questa quota di roccia nuda un lupo non sale. */
 const CLIFF = 0.5;
 const UP = 'al sicuro su un tronco';
+export const CREEP = 'si avvicina di soppiatto';
+const LOST = 'ha perso la preda, fiuta intorno';
+export const DIG = 'rivolta la terra col grugno';
+/** Quanto bruca, rispetto a una lepre. */
+const v2 = (k: Beast): number => (k === 'lepre' ? 0.45 : k === 'marmotta' ? 0.5 : 1);
+const clampP2 = (p: number, a: number, b: number): number => Math.min(b, Math.max(a, p));
 const w0 = (w: World, p: number): boolean => w.rng.chance(p);
 /** Ghiande sepolte al secondo da ogni topo, in autunno. */
 const ACORN = 0.018;
 /** Altezza del nido, per un albero di grandezza 1. */
-const NEST: Partial<Record<Beast, number>> = { cinciallegra: 12, allocco: 19, picchio: 15, corvo: 33, cicogna: 41, scoiattolo: 21 };
+const NEST: Partial<Record<Beast, number>> = { cinciallegra: 12, allocco: 19, picchio: 15, corvo: 33, cicogna: 41, scoiattolo: 21, pettirosso: 2.6, cuculo: 20 };
 const KEEP: Partial<Record<Beast, string>> = { biscia: 'alla biscia', corvo: 'al corvo', cicogna: 'alla cicogna', volpe: 'alla volpe', vipera: 'alla vipera' };
 const clampP = (p: number): number => Math.min(0.95, Math.max(0.05, p));
 const RICCIO = new Set(['larva', 'bruco', 'formica', 'uovo', 'rana', 'coccinella', 'cavalletta', 'vipera']);
-const MEAL: Partial<Record<Animal['kind'], number>> = { lepre: 0.9, topo: 0.42, rana: 0.25, bruco: 0.3, farfalla: 0.3, crisalide: 0.3, ragno: 0.2, capriolo: 0.5, girino: 0.15, larva: 0.12, formica: 0.06, coccinella: 0.12, vespa: 0.15, ape: 0.12, fuco: 0.14, lucertola: 0.3, biscia: 0.45, scardola: 0.4, trota: 0.45, luccio: 0.5, ninfa: 0.1, libellula: 0.16, effimera: 0.07, gerride: 0.05, cavalletta: 0.12, marmotta: 0.7, camoscio: 0.6, scoiattolo: 0.4, vipera: 0.35, pipistrello: 0.25 };
+const MEAL: Partial<Record<Animal['kind'], number>> = { lepre: 0.9, topo: 0.42, rana: 0.25, bruco: 0.3, farfalla: 0.3, crisalide: 0.3, ragno: 0.2, capriolo: 0.5, girino: 0.15, larva: 0.12, formica: 0.06, coccinella: 0.12, vespa: 0.15, ape: 0.12, fuco: 0.14, lucertola: 0.3, biscia: 0.45, scardola: 0.4, trota: 0.45, luccio: 0.5, ninfa: 0.1, libellula: 0.16, effimera: 0.07, gerride: 0.05, cavalletta: 0.12, marmotta: 0.7, camoscio: 0.6, scoiattolo: 0.4, vipera: 0.35, pipistrello: 0.25, cinghiale: 0.55 };

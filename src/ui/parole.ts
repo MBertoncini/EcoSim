@@ -32,6 +32,13 @@ export const KILLERS: Partial<Record<Hunter, string>> = {
   aquila: 'da un’aquila',
   gruccione: 'da un gruccione',
   vipera: 'dal morso di una vipera',
+  cinghiale: 'da un cinghiale',
+  pettirosso: 'da un pettirosso',
+  cuculo: 'da un cuculo',
+  capriolo: 'da un capriolo che brucava',
+  lepre: 'da una lepre che brucava',
+  marmotta: 'da una marmotta che brucava',
+  camoscio: 'da un camoscio che brucava',
 };
 
 const POND = { lago: 'Lago', stagno: 'Stagno', quota: 'Laghetto alpino', pozza: 'Pozza della terra arida', temporaneo: 'Lago temporaneo' };

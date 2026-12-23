@@ -47,19 +47,21 @@ const toRidge = (x: number, y: number): number => {
 };
 
 /** Montagne a nord, foresta ai loro piedi, prato al centro, terra arida nell'angolo opposto. Con `flip` tutto è specchiato. */
-export function makeTerra(seed: number, w: number, h: number, cell: number, flip: boolean, pools: Pond[], acqua: Acqua): Terra {
+export function makeTerra(seed: number, w: number, h: number, cell: number, flip: boolean, pools: Pond[], acqua: Acqua, scale = 1): Terra {
   const gw = w / cell;
   const gh = h / cell;
   const n = gw * gh;
   const t: Terra = { height: new Float32Array(n), heat: new Float32Array(n), arid: new Float32Array(n), rock: new Float32Array(n), forest: new Float32Array(n), relief: new Float32Array(n) };
   const n1 = makeNoise(seed ^ 0x1b873593);
   const n2 = makeNoise(seed ^ 0x6c62272e);
+  // Le forme si calcolano sulla carta della prima edizione, 1200 per 800.
+  const pool = pools.map((p) => ({ x: p.x / scale, y: p.y / scale, rx: p.rx / scale, ry: p.ry / scale, u: (flip ? w - p.x : p.x) / scale }));
   for (let j = 0; j < gh; j++) {
     for (let i = 0; i < gw; i++) {
       const k = j * gw + i;
-      const x = (i + 0.5) * cell;
-      const y = (j + 0.5) * cell;
-      const u = flip ? w - x : x;
+      const x = ((i + 0.5) * cell) / scale;
+      const y = ((j + 0.5) * cell) / scale;
+      const u = flip ? w / scale - x : x;
       const wide = n1(x * 0.012, y * 0.012);
       const fine = n2(x * 0.03, y * 0.03);
       const crest = 1 - Math.abs(n1(x * 0.022 + 90, y * 0.022) - 0.5) * 3.2;
@@ -69,11 +71,10 @@ export function makeTerra(seed: number, w: number, h: number, cell: number, flip
       // L'altopiano calcareo sta un gradino sopra il prato.
       z += 0.15 * acqua.karst[k] * (1 - up);
       // Un lago ha bisogno di una conca piatta.
-      for (const p of pools) {
+      for (const p of pool) {
         const near = 1 - smooth(1, 2.4, blob(x, y, p.x, p.y, p.rx, p.ry));
         if (near > 0) {
-          const pu = flip ? w - p.x : p.x;
-          z += ((1 - smooth(-10, 265, toRidge(pu, p.y))) ** 1.35 * 0.8 + 0.03 - z) * near;
+          z += ((1 - smooth(-10, 265, toRidge(p.u, p.y))) ** 1.35 * 0.8 + 0.03 - z) * near;
         }
       }
       // Le doline sono conche, i corsi d'acqua si scavano la loro valle.
@@ -94,13 +95,13 @@ export function makeTerra(seed: number, w: number, h: number, cell: number, flip
     for (let i = 0; i < gw; i++) {
       const k = j * gw + i;
       const z = t.height;
-      const dx = (z[k + (i < gw - 1 ? 1 : 0)] - z[k - (i ? 1 : 0)]) * 100;
-      const dy = (z[k + (j < gh - 1 ? gw : 0)] - z[k - (j ? gw : 0)]) * 100;
+      const dx = (z[k + (i < gw - 1 ? 1 : 0)] - z[k - (i ? 1 : 0)]) * 100 * scale;
+      const dy = (z[k + (j < gh - 1 ? gw : 0)] - z[k - (j ? gw : 0)]) * 100 * scale;
       // La luce arriva da nord-ovest, come nelle vecchie carte.
       t.relief[k] = clamp(0.5 + (dx + dy) * 0.1, 0, 1);
       const steep = Math.sqrt(dx * dx + dy * dy);
-      const x = (i + 0.5) * cell;
-      const y = (j + 0.5) * cell;
+      const x = ((i + 0.5) * cell) / scale;
+      const y = ((j + 0.5) * cell) / scale;
       t.rock[k] = clamp(smooth(0.68, 0.9, z[k] + (n2(x * 0.07 + 11, y * 0.07) - 0.5) * 0.28) + smooth(2.4, 4.2, steep) * smooth(0.3, 0.5, z[k]) * 0.8, 0, 1);
       // Il calcare affiora a chiazze, mai in fondo alle doline.
       const slab = acqua.karst[k] * smooth(0.4, 0.56, n2(x * 0.05 + 31, y * 0.05)) * (1 - smooth(0, 0.3, acqua.doline[k])) * smooth(1, 4, acqua.stream[k]);

@@ -7,7 +7,8 @@ import { PERSP } from './render/shaders.ts';
 import { HEADROOM, SIZE, Renderer } from './render/renderer.ts';
 import { isBeast } from './sim/fauna.ts';
 import { ANIMALS } from './sim/species.ts';
-import { DT, H, W, World, YEAR, hidden, type Animal, type Nest, type Plant, type Tree } from './sim/world.ts';
+import { BUSHES } from './sim/frutti.ts';
+import { DT, H, W, World, YEAR, hidden, measure, type Animal, type Nest, type Plant, type Tree } from './sim/world.ts';
 import { SAVE, restore, snapshot } from './sim/memoria.ts';
 import { Archivio, Turno, fromFile, toFile, type Meta } from './ui/archivio.ts';
 import { season } from './ui/raccolta.ts';
@@ -55,6 +56,11 @@ function farewell(a: Animal): string {
     debole: 'i genitori erano parenti stretti, ed era troppo debole',
     caduto: 'il suo albero è caduto',
     secca: 'l’acqua si è ritirata troppo in fretta',
+    malattia: 'la malattia è stata più forte',
+    varroa: 'nata con le ali accartocciate dalla varroa',
+    parassitoidi: 'le larve di una vespina lo hanno mangiato da dentro',
+    'spinto fuori dal nido': 'il piccolo di cuculo non divide il nido con nessuno',
+    scoperto: 'la padrona del nido ha riconosciuto l’uovo del cuculo',
   };
   return `${who} non c’è più: ${why[a.state] ?? 'addio'}`;
 }
@@ -85,9 +91,34 @@ async function start(): Promise<void> {
     goal.zoom = Math.max(goal.zoom, zoom);
   };
 
+  /** La regia: la telecamera sceglie da sola cosa guardare. */
+  let regia = false;
+  let shot = { key: '', from: 0 };
+  const direct = (v: boolean): void => {
+    regia = v;
+    shot = { key: '', from: -99 };
+    hud.setDirector(v);
+  };
+  const cut = (now: number): void => {
+    const scenes = world.scenes.filter((s) => world.time - s.t < 3);
+    const current = scenes.find((s) => s.key === shot.key);
+    const age = now - shot.from;
+    // Una scena si guarda per intero, ma dopo un po' si cambia; una più importante la interrompe.
+    const best = scenes.filter((s) => s.key !== shot.key).sort((a, b) => b.weight - a.weight)[0];
+    if (age < 5 || (current && age < 22 && !(best && best.weight > current.weight + 2)) || (!current && age < 9) || (!best && age < 14)) return;
+    const extra = best ? undefined : world.animals.filter((a) => isBeast(a) && !hidden(a) && a.moving);
+    const a = best ? world.animal(best.id) : extra![Math.floor(Math.random() * extra!.length)];
+    if (!a) return;
+    shot = { key: best?.key ?? '', from: now };
+    select(a);
+    goal.zoom = a && isBeast(a) ? Math.min(26, Math.max(11, 150 / SIZE[a.kind])) : 26;
+    if (best) hud.toast(best.text);
+  };
+
   let hud!: Hud;
   const show = (w: World, view?: Meta['view']): void => {
     world = w;
+    measure(w.scale);
     renderer.setWorld(world);
     select();
     renderer.resize();
@@ -185,6 +216,7 @@ async function start(): Promise<void> {
       const trial = restore(structuredClone(data));
       for (let i = 0; i < 50; i++) trial.step();
       const w = restore(data);
+      measure(world.scale);
       const go = (): void => void adopt(w).then(() => hud.toast(`${w.code}: ${season(w.time).toLowerCase()}`));
       const old = w.code === world.code ? world.time : (await store?.list())?.find((m) => m.code === w.code)?.time;
       if (old === undefined) {
@@ -192,6 +224,8 @@ async function start(): Promise<void> {
         go();
       } else hud.meadows.ask(`Hai già ${w.code} (${season(old).toLowerCase()}). Quello nel file è fermo a: ${season(w.time).toLowerCase()}.`, 'Sostituisci con il file', go);
     } catch (err) {
+      // La prova può aver cambiato le misure: si torna a quelle del prato aperto.
+      measure(world.scale);
       console.error(err);
       hud.toast(err instanceof Error && /file|salvataggio/i.test(err.message) ? err.message : 'Questo file non si riesce ad aprire');
     }
@@ -268,12 +302,36 @@ async function start(): Promise<void> {
       visit(a.x, a.y, isBeast(a) ? 16 : 30);
     },
     xray,
+    layer: (l) => {
+      renderer.layer = l;
+    },
+    director: () => direct(!regia),
+    see: (at) => {
+      direct(false);
+      const a = at.id ? world.animal(at.id) : undefined;
+      if (a && !a.dead) {
+        select(a);
+        return visit(a.x, a.y, isBeast(a) ? 14 : 28);
+      }
+      select();
+      visit(at.x, at.y, 13);
+    },
     go: (x, y) => {
+      direct(false);
       select();
       goal.x = x;
       goal.y = y;
     },
     species: (key) => {
+      direct(false);
+      if (key.startsWith('malati_')) {
+        const of = key.slice(7);
+        const list = world.animals.filter((a) => a.ill?.of === of && a.id !== animal?.id);
+        const a = list[Math.floor(Math.random() * list.length)];
+        if (!a) return hud.toast(animal?.ill?.of === of ? 'Non ci sono altri malati' : 'Nessuno ne soffre, adesso');
+        select(a);
+        return visit(a.x, a.y, isBeast(a) ? 16 : 30);
+      }
       if (key === 'covata' || key === 'covata_formica') {
         const list = world.nests.filter((n) => n.type === (key === 'covata' ? 'alveare' : 'formicaio'));
         const n = list[(list.findIndex((o) => o.id === nest?.id) + 1) % list.length];
@@ -332,6 +390,18 @@ async function start(): Promise<void> {
   /** Alberi e carcasse non si seguono, ma raccontano qualcosa. */
   const describe = (sx: number, sy: number): void => {
     const [x, y] = renderer.toWorld(sx, sy);
+    const fungus = cam.zoom > 5 && world.frutti.funghi.find((o) => Math.hypot(o.x - x, o.y - y) < 14 / cam.zoom + 0.6);
+    if (fungus) return hud.toast(['Porcino: sotto terra è legato alle radici della quercia', 'Amanita muscaria: sotto terra è legata alle radici di betulle e abeti', 'Funghi a mensola: smontano il legno morto', 'Prataioli: crescono in cerchio, da un solo fungo sotto terra'][fungus.sp]);
+    const bush = world.frutti.bushes.filter((b) => {
+      const [bx, by] = renderer.toScreen(b.x, b.y);
+      const s = BUSHES[b.sp].size * b.s * cam.zoom;
+      return Math.abs(bx - sx) < Math.max(9, s * 0.45) && sy < by + 6 && sy > by - Math.max(16, s * 0.9);
+    }).sort((a, b) => b.y - a.y)[0];
+    if (bush) {
+      const f = BUSHES[bush.sp];
+      const now = bush.fruit > 0.05 ? (bush.ripe > 0.8 ? `pieno di ${f.berry} mature` : `${f.berry} ancora acerbe`).replace('pieno', bush.fruit > 0.5 ? 'pieno' : 'con qualche').replace(/con qualche di (.*) mature/, 'poche $1 mature') : bush.bloom > 0.3 ? 'in fiore' : bush.s < 0.3 ? 'appena nato' : '';
+      return hud.toast(`${f.name}${now ? `, ${now}` : ''}${bush.by ? `. Il seme l’ha portato ${bush.by}` : ''}`);
+    }
     const c = world.corpses.find((o) => o.full && Math.hypot(o.x - x, o.y - y) < 6);
     if (c) return hud.toast(c.meat > 0 ? `Carcassa di ${ANIMALS[c.kind].name.toLowerCase()}: ne resta ${c.meat > c.full * 0.66 ? 'quasi tutta' : c.meat > c.full * 0.33 ? 'circa metà' : 'poco'}` : `Ossa di ${ANIMALS[c.kind].name.toLowerCase()}: la terra sta riprendendo il resto`);
     let tree: Tree | undefined;
@@ -353,6 +423,7 @@ async function start(): Promise<void> {
   };
 
   const pick = (sx: number, sy: number): void => {
+    direct(false);
     for (const l of [...renderer.lenses].reverse()) {
       if (Math.hypot(l.x - sx, l.y - sy) > l.r) continue;
       const n = world.nest(l.nest);
@@ -430,6 +501,7 @@ async function start(): Promise<void> {
     travel += Math.hypot(dx, dy);
     if (pointers.size === 1 && travel > 5) {
       canvas.classList.add('trascina');
+      if (regia) direct(false);
       if (animal) select();
       goal.x -= dx / cam.zoom;
       goal.y -= dy / cam.zoom / PERSP;
@@ -470,6 +542,8 @@ async function start(): Promise<void> {
       '3': () => setSpeed(16),
       h: () => hud.toggle(),
       r: () => void xray(),
+      d: () => direct(!regia),
+      m: () => hud.nextLayer(),
       e: () => void hud.book.toggle(),
       p: () => hud.meadows.toggle(),
       Escape: () => (hud.meadows.open ? hud.meadows.toggle(false) : hud.book.open ? void hud.book.toggle(false) : tool !== 'osserva' ? setTool('osserva') : select()),
@@ -506,6 +580,7 @@ async function start(): Promise<void> {
       if (performance.now() > limit) debt = Math.min(debt, DT);
     }
     const k = debt / DT;
+    if (regia) cut(clock);
 
     if (animal?.gone) {
       hud.toast(`${animal.name} è partit${animal.female ? 'a' : 'o'} per l’Africa: se tutto va bene tornerà in primavera`);
@@ -544,7 +619,7 @@ async function start(): Promise<void> {
       const owls = sound.on && world.light < 0.4 ? world.animals.filter((a) => a.kind === 'allocco' && !hidden(a)).length : 0;
       const frogs = sound.on ? world.animals.filter((a) => a.state === 'gracida').length : 0;
       const heard = (state: string): number => (sound.on ? world.animals.filter((a) => a.state === state).length : 0);
-      sound.update({ frogs, owls, wolves: heard('ulula'), crows: heard('gracchia'), peckers: heard('tambura sul tronco'), light: world.light, act: world.act, rain: world.rain > 0, bees, time: clock });
+      sound.update({ frogs, owls, wolves: heard('ulula'), crows: heard('gracchia'), peckers: heard('tambura sul tronco'), cuckoos: heard('canta: cu-cù'), light: world.light, act: world.act, rain: world.rain > 0, bees, time: clock });
     }
   };
   requestAnimationFrame(frame);

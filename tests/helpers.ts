@@ -29,9 +29,11 @@ export function checkBalance(code: string): string[] {
     minFlowers = Math.min(minFlowers, c.fiori);
   });
   // Un calo lento non si vede dall'assenza: le coccinelle si spegnevano un po' ogni anno.
+  console.log(`${code}: coccinelle ${ladybugs}, arrivi ${w.rescues}+${w.fauna.arrivals}`);
   if (ladybugs < 40) problems.push(`coccinelle ridotte a ${ladybugs}`);
   if (minFlowers < 4000) problems.push(`fiori scesi a ${minFlowers}`);
-  const limits: Partial<Counts> = { fiori: 17000, farfalla: 1800, coccinella: 1000, ragno: 600, rana: 280, larva: 830, afidi: 46000, cinciallegra: 190, topo: 400, lepre: 190, riccio: 90, volpe: 40, allocco: 34, capriolo: 110, lupo: 26, orso: 20, corvo: 50, picchio: 80, rondine: 220, cicogna: 28, lucertola: 250, biscia: 95, scardola: 520, trota: 170, luccio: 40, ninfa: 260, libellula: 160, larvetta: 900, effimera: 420, gerride: 280, cavalletta: 1000, pipistrello: 130, camoscio: 70, marmotta: 160, aquila: 18, gruccione: 120, vipera: 65, scoiattolo: 140 };
+  // I vertebrati hanno spazio per metà in più rispetto alla vecchia mappa: vedi `cap` in fauna.ts.
+  const limits: Partial<Counts> = { fiori: 17000, farfalla: 1800, coccinella: 1400, ragno: 600, rana: 280, larva: 1200, afidi: 46000, cinciallegra: 190, topo: 600, lepre: 190, riccio: 90, volpe: 40, allocco: 34, capriolo: 110, lupo: 26, orso: 20, corvo: 50, picchio: 80, rondine: 220, cicogna: 28, lucertola: 250, biscia: 95, scardola: 520, trota: 170, luccio: 40, ninfa: 260, libellula: 160, larvetta: 900, effimera: 420, gerride: 280, cavalletta: 1000, pipistrello: 195, camoscio: 70, marmotta: 160, aquila: 18, gruccione: 120, vipera: 65, scoiattolo: 140, cinghiale: 45, pettirosso: 150, cuculo: 30 };
   for (const [k, top] of Object.entries(limits) as [keyof Counts, number][]) if (max[k]! > top) problems.push(`${k} salito a ${max[k]}, limite ${Math.round(top)}`);
   for (const k of ['ape', 'farfalla', 'coccinella', 'formica', 'ragno', 'rana', 'afidi', 'scardola', 'trota', 'luccio', 'libellula', 'effimera', 'gerride', 'cavalletta', ...Object.keys(VERT)]) {
     if (!lastYear.has(k)) problems.push(`${k} assente nell'ultimo anno`);

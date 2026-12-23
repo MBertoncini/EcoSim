@@ -39,7 +39,7 @@ const body = (w: World, x: number, y: number): number => {
 };
 export const sameWater = (w: World, a: Animal, b: Animal): boolean => body(w, a.x, a.y) === body(w, b.x, b.y);
 const larder = (b: number): number => (b < 8 ? b : STREAMS);
-const area = (w: World, i: number): number => (i === STREAMS ? STREAM_AREA : Math.PI * w.ponds[i].rx * w.ponds[i].ry);
+const area = (w: World, i: number): number => (i === STREAMS ? STREAM_AREA * w.scale : Math.PI * w.ponds[i].rx * w.ponds[i].ry);
 
 /** Una volta al secondo: luce e tepore fanno crescere le alghe, il gelo le ferma. */
 export function growAlgae(w: World): void {

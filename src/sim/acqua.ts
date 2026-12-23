@@ -61,7 +61,7 @@ const spline = (p: Pt[], i: number, t: number): Pt => {
  * Il torrente scende dai monti, passa dal laghetto in quota e si getta nel lago grande, da cui esce l'emissario verso sud.
  * Un secondo ramo entra nell'altopiano calcareo e sparisce in un inghiottitoio: la sua acqua riemerge più a valle, alla risorgiva.
  */
-export function makeAcqua(seed: number, w: number, h: number, cell: number, flip: boolean, ponds: Pond[]): Acqua {
+export function makeAcqua(seed: number, w: number, h: number, cell: number, flip: boolean, ponds: Pond[], scale = 1): Acqua {
   const gw = w / cell;
   const gh = h / cell;
   const n = gw * gh;
@@ -74,23 +74,26 @@ export function makeAcqua(seed: number, w: number, h: number, cell: number, flip
   const at = (u: number): number => (flip ? w - u : u);
   const [lake, east, , south, tarn] = ponds;
   const polje = ponds.find((p) => p.kind === 'temporaneo')!;
-  const plain = (p: Pond): Pt => [at(p.x), p.y];
+  // Il disegno si fa sulla carta della prima edizione, 1200 per 800, e poi si ingrandisce.
+  const plain = (p: Pond): Pt => [at(p.x) / scale, p.y / scale];
+  const place = (u: number, v: number): Pt => [at(u * scale), v * scale];
   const [lu, lv] = plain(lake);
   const [eu, ev] = plain(east);
   const [su, sv] = plain(south);
   const [tu, tv] = plain(tarn);
 
   const sink: Pt = [r.range(778, 800), r.range(138, 152)];
-  const rise: Pt = [eu - r.range(28, 44), ev - east.ry - r.range(24, 30)];
+  const rise: Pt = [eu - r.range(28, 44), ev - east.ry / scale - r.range(24, 30)];
   const rivers: { pts: Pt[]; run: number; from: number; to: number }[] = [
     { pts: [[tu - 110, 96], [tu - 74, 140], [tu - 36, tv - 26], [tu, tv]], run: TORRENT, from: 1.9, to: 2.4 },
     { pts: [[tu, tv], [tu + 44, tv + 52], [(tu + lu) / 2 + 6, (tv + lv) / 2 + 12], [lu - 50, lv - 62], [lu, lv]], run: TORRENT, from: 2.5, to: 3.1 },
     { pts: [[666, 66], [700, 98], [742, 108], sink], run: TORRENT, from: 1.9, to: 2.3 },
-    { pts: [rise, [eu - 8, ev - east.ry - 6], [eu, ev]], run: SPRING, from: 2.3, to: 2.8 },
+    { pts: [rise, [eu - 8, ev - east.ry / scale - 6], [eu, ev]], run: SPRING, from: 2.3, to: 2.8 },
     { pts: [[eu, ev], [eu - 66, ev + 62], [(eu + lu) / 2 + 24, (ev + lv) / 2 + 34], [lu + 92, lv - 26], [lu, lv]], run: SPRING, from: 2.4, to: 3 },
     { pts: [[lu, lv], [lu + 26, lv + 92], [(lu + su) / 2 + 14, sv - 58], [su, sv]], run: OUTLET, from: 3, to: 3.4 },
-    { pts: [[su, sv], [su + 14, sv + 46], [su - 6, h + 20]], run: OUTLET, from: 3.2, to: 3.6 },
+    { pts: [[su, sv], [su + 14, sv + 46], [su - 6, h / scale + 20]], run: OUTLET, from: 3.2, to: 3.6 },
   ];
+  for (const river of rivers) river.pts = river.pts.map(([u, v]): Pt => [u * scale, v * scale]);
   const reach = 5;
   rivers.forEach(({ pts, run, from, to }, id) => {
     const line: Pt[] = [];
@@ -105,7 +108,7 @@ export function makeAcqua(seed: number, w: number, h: number, cell: number, flip
       const [px, py] = line[Math.max(0, i - 2)];
       const [qx, qy] = line[Math.min(line.length - 1, i + 2)];
       const l = Math.hypot(qx - px, qy - py) || 1;
-      const m = (n1(i * 0.035 + id * 17, id * 5.3) - 0.5) * 46 * smooth(0, 0.18, t) * (1 - smooth(0.82, 1, t));
+      const m = (n1((i / scale) * 0.035 + id * 17, id * 5.3) - 0.5) * 46 * scale * smooth(0, 0.18, t) * (1 - smooth(0.82, 1, t));
       return [at(x - ((qy - py) / l) * m), y + ((qx - px) / l) * m];
     });
     bent.forEach(([x, y], i) => {
@@ -130,24 +133,26 @@ export function makeAcqua(seed: number, w: number, h: number, cell: number, flip
     });
   });
 
-  a.sites.push(
-    { kind: 'sorgente', x: at(tu - 110), y: 95 },
-    { kind: 'inghiottitoio', x: at(sink[0]), y: sink[1] },
-    { kind: 'risorgiva', x: at(rise[0]), y: rise[1] - 1 },
-    { kind: 'grotta', x: at(sink[0] + r.range(34, 52)), y: sink[1] + r.range(24, 34) },
-    { kind: 'grotta', x: at(r.range(560, 600)), y: r.range(168, 190) },
-    { kind: 'grotta', x: at(r.range(150, 230)), y: r.range(205, 235) },
-  );
+  const site = (kind: SiteKind, u: number, v: number): void => {
+    const [x, y] = place(u, v);
+    a.sites.push({ kind, x, y });
+  };
+  site('sorgente', tu - 110, 95);
+  site('inghiottitoio', sink[0], sink[1]);
+  site('risorgiva', rise[0], rise[1] - 1);
+  site('grotta', sink[0] + r.range(34, 52), sink[1] + r.range(24, 34));
+  site('grotta', r.range(560, 600), r.range(168, 190));
+  site('grotta', r.range(150, 230), r.range(205, 235));
 
   // Le doline: conche dove l'acqua si infiltra e il suolo buono si raccoglie.
   const bowls: { x: number; y: number; r: number }[] = [];
-  for (let i = 0; i < 900 && bowls.length < 11; i++) {
+  for (let i = 0; i < 900 && bowls.length < (scale > 1 ? 18 : 11); i++) {
     const u = 850 + r.range(-130, 130);
-    const y = 112 + r.range(-78, 82);
-    const x = at(u);
-    const size = r.range(7, 13);
+    const v = 112 + r.range(-78, 82);
+    const [x, y] = place(u, v);
+    const size = r.range(7, 13) * (scale > 1 ? 1.3 : 1);
     const k = Math.floor(y / cell) * gw + Math.floor(x / cell);
-    if (((u - 850) / 135) ** 2 + ((y - 112) / 84) ** 2 > 1 || a.stream[k] < 9 || Math.hypot((x - polje.x) / (polje.rx + 20), (y - polje.y) / (polje.ry + 18)) < 1) continue;
+    if (((u - 850) / 135) ** 2 + ((v - 112) / 84) ** 2 > 1 || a.stream[k] < 9 || Math.hypot((x - polje.x) / (polje.rx + 20), (y - polje.y) / (polje.ry + 18)) < 1) continue;
     if (bowls.some((b) => Math.hypot(b.x - x, b.y - y) < b.r + size + 5) || a.sites.some((s) => Math.hypot(s.x - x, s.y - y) < size + 9)) continue;
     bowls.push({ x, y, r: size });
   }
@@ -157,8 +162,8 @@ export function makeAcqua(seed: number, w: number, h: number, cell: number, flip
       const k = j * gw + i;
       const x = (i + 0.5) * cell;
       const y = (j + 0.5) * cell;
-      const u = flip ? w - x : x;
-      a.karst[k] = 1 - smooth(0.72, 1.08, Math.hypot((u - 850) / 172, (y - 112) / 112) + (n1(x * 0.028, y * 0.028) - 0.5) * 0.42);
+      const u = (flip ? w - x : x) / scale;
+      a.karst[k] = 1 - smooth(0.72, 1.08, Math.hypot((u - 850) / 172, (y / scale - 112) / 112) + (n1((x / scale) * 0.028, (y / scale) * 0.028) - 0.5) * 0.42);
       for (const b of bowls) {
         const d = Math.hypot(x - b.x, (y - b.y) * 1.25) / b.r;
         if (d < 1) a.doline[k] = Math.max(a.doline[k], 1 - d * d);

@@ -2,7 +2,7 @@ import { dependent, isBeast } from '../sim/fauna.ts';
 import { ANIMALS, EGGS, FLOWERS, SEASONS, VERT, type Beast, type Kind } from '../sim/species.ts';
 import { M } from '../render/monti.ts';
 import { isAquatic, isFish } from '../sim/pesci.ts';
-import { W as WIDE, H as DEEP, DAY, LARVA_AGE, PUPA_AGE, SEASON, World, YEAR, hueName, mature, type Animal, type Counts, type Hunter, type Nest, type Plant } from '../sim/world.ts';
+import { W as WIDE, H as DEEP, DAY, LARVA_AGE, PUPA_AGE, SEASON, World, YEAR, hueName, mature, type Animal, type Counts, type Hunter, type Nest, type Plant, type Spot } from '../sim/world.ts';
 import { Evoluzione } from './evoluzione.ts';
 import { Raccolta, type RaccoltaEvents } from './raccolta.ts';
 import { css, hsl } from '../render/renderer.ts';
@@ -12,6 +12,10 @@ import { onLand } from '../sim/geni.ts';
 import { title as formName } from '../sim/forme.ts';
 import { speciesOf } from '../sim/stirpe.ts';
 import { place } from './parole.ts';
+import { N } from '../render/nuovi.ts';
+import { LAYERS, type Layer } from '../render/renderer.ts';
+import { MALADIES, type Malady } from '../sim/salute.ts';
+import { BUSHES } from '../sim/frutti.ts';
 
 export type Tool = 'osserva' | 'semina' | 'coccinella' | 'farfalla' | 'vespa' | 'pesticida';
 
@@ -22,11 +26,15 @@ export interface HudEvents {
   speed(v: number): void;
   sound(): boolean;
   meadows: Omit<RaccoltaEvents, 'toast'>;
-  species(k: keyof Counts): void;
+  species(k: keyof Counts | `malati_${Malady}`): void;
   release(): void;
   follow(id: number): void;
   xray(): boolean;
   go(x: number, y: number): void;
+  /** Corre a vedere: chi, o almeno dove. */
+  see(at: Spot): void;
+  layer(l: Layer): void;
+  director(): void;
 }
 
 /** Il rettangolo inquadrato, in unità di mondo. */
@@ -40,9 +48,10 @@ export interface View {
 const DOTS: Record<Beast, string> = {
   cinciallegra: '#e2c52c', topo: '#8a5a35', lepre: '#5b3a1e', riccio: '#231a15', volpe: '#d2491c', allocco: '#7a4fa0',
   capriolo: '#b9743c', lupo: '#5d6672', orso: '#3d2415', corvo: '#15151b', picchio: '#c93226', rondine: '#6f8fb8', cicogna: '#fbf8ef', lucertola: '#7f9a2e', biscia: '#3f5a3a',
+  cinghiale: '#4a3a2e', pettirosso: '#e06a2c', cuculo: '#77848e',
   pipistrello: '#4d3b52', camoscio: '#8a5f3b', marmotta: '#c2985a', aquila: '#6b3f1a', gruccione: '#2f9fa8', vipera: '#8f3b2a', scoiattolo: '#b5581f',
 };
-const DOT_SIZE: Partial<Record<Beast, number>> = { volpe: 5, lupo: 5.6, orso: 7, capriolo: 4.6, topo: 2.6, lucertola: 2.2, rondine: 2.6, cicogna: 5, pipistrello: 2.4, camoscio: 4.4, marmotta: 2.8, aquila: 5.4, gruccione: 2.8, vipera: 2.4, scoiattolo: 2.8 };
+const DOT_SIZE: Partial<Record<Beast, number>> = { volpe: 5, lupo: 5.6, orso: 7, capriolo: 4.6, topo: 2.6, lucertola: 2.2, rondine: 2.6, cicogna: 5, pipistrello: 2.4, camoscio: 4.4, marmotta: 2.8, aquila: 5.4, gruccione: 2.8, vipera: 2.4, scoiattolo: 2.8, cinghiale: 5, pettirosso: 2.6, cuculo: 3 };
 
 const HINTS: Record<Tool, string> = {
   osserva: '',
@@ -78,11 +87,14 @@ const CENSUS: [string, Row[]][] = [
     { key: 'camoscio', label: 'Camosci', stages: ['piccoli_camoscio'] },
     { key: 'volpe', label: 'Volpi', stages: ['piccoli_volpe'] },
     { key: 'capriolo', label: 'Caprioli', stages: ['piccoli_capriolo'] },
+    { key: 'cinghiale', label: 'Cinghiali', stages: ['piccoli_cinghiale'] },
     { key: 'lupo', label: 'Lupi', stages: ['piccoli_lupo'] },
     { key: 'orso', label: 'Orsi', stages: ['piccoli_orso'] },
   ]],
   ['Uccelli', [
     { key: 'cinciallegra', label: 'Cinciallegre', stages: ['uova_cinciallegra', 'piccoli_cinciallegra'] },
+    { key: 'pettirosso', label: 'Pettirossi', stages: ['uova_pettirosso', 'piccoli_pettirosso'] },
+    { key: 'cuculo', label: 'Cuculi', stages: ['uova_cuculo', 'piccoli_cuculo'] },
     { key: 'picchio', label: 'Picchi rossi', stages: ['uova_picchio', 'piccoli_picchio'] },
     { key: 'rondine', label: 'Rondini', stages: ['uova_rondine', 'piccoli_rondine'] },
     { key: 'cicogna', label: 'Cicogne', stages: ['uova_cicogna', 'piccoli_cicogna'] },
@@ -199,6 +211,14 @@ const LABELS: Record<keyof Counts, string> = {
   piccoli_vipera: 'vipere',
   scoiattolo: 'scoiattoli',
   piccoli_scoiattolo: 'scoiattolini nel nido',
+  cinghiale: 'cinghiali',
+  piccoli_cinghiale: 'cinghialetti nella lestra',
+  pettirosso: 'pettirossi',
+  uova_pettirosso: 'uova di pettirosso',
+  piccoli_pettirosso: 'pulcini di pettirosso',
+  cuculo: 'cuculi',
+  uova_cuculo: 'uova di cuculo nei nidi degli altri',
+  piccoli_cuculo: 'piccoli di cuculo nei nidi degli altri',
 };
 
 /** Le metamorfosi, dall'uovo all'adulto. */
@@ -235,6 +255,17 @@ const CYCLES: Partial<Record<Kind, (keyof Counts)[]>> = {
   aquila: ['uova_aquila', 'piccoli_aquila', 'aquila'],
   gruccione: ['uova_gruccione', 'piccoli_gruccione', 'gruccione'],
   scoiattolo: ['piccoli_scoiattolo', 'scoiattolo'],
+  cinghiale: ['piccoli_cinghiale', 'cinghiale'],
+  pettirosso: ['uova_pettirosso', 'piccoli_pettirosso', 'pettirosso'],
+  cuculo: ['uova_cuculo', 'piccoli_cuculo', 'cuculo'],
+};
+/** Un volto per ogni malattia: chi ne soffre di più. */
+const PATIENT: Record<Malady, keyof Counts> = { rogna: 'volpe', tularemia: 'lepre', chitridio: 'rana', vaiolo: 'cinciallegra', distoma: 'formica', cotesia: 'bruco' };
+const LAYER_NAMES: Record<Exclude<Layer, ''>, [string, string]> = {
+  paura: ['Paura', 'Dove gli animali sono stati inseguiti: chi viene cacciato evita le zone rosse'],
+  erba: ['Erba', 'Quanta erba resta da brucare'],
+  zecche: ['Zecche', 'Dove le zecche aspettano chi passa'],
+  sentieri: ['Sentieri', 'Dove l’erba è stata calpestata di più'],
 };
 /** I quadrupedi si compongono: corpo, zampe, coda. Zampe: due posizioni, lato, altezza; colori lontano e vicino. */
 const QUAD: Partial<Record<string, { cell: number; legs: [number, number]; side: number; low: number; up: number; far: string; near: string; tail?: [number, number, number, number] }>> = {
@@ -242,9 +273,10 @@ const QUAD: Partial<Record<string, { cell: number; legs: [number, number]; side:
   capriolo: { cell: B.deer, legs: [-0.17, 0.13], side: 0.46, low: 0.21, up: -0.06, far: '#70452a', near: '#9e6438' },
   lupo: { cell: B.wolf, legs: [-0.18, 0.17], side: 0.4, low: 0.21, up: -0.03, far: '#544c47', near: '#8c8273', tail: [B.wolfTail, 0.42, -0.36, 0.02] },
   orso: { cell: B.bear, legs: [-0.24, 0.13], side: 0.42, low: 0.25, up: -0.02, far: '#3d261a', near: '#66422e' },
+  cinghiale: { cell: N.boar, legs: [-0.2, 0.13], side: 0.4, low: 0.24, up: -0.02, far: '#3d2b21', near: '#5c4233' },
   camoscio: { cell: M.chamois, legs: [-0.17, 0.13], side: 0.46, low: 0.21, up: -0.06, far: '#3d291c', near: '#61422e' },
 };
-const PLAIN: Partial<Record<string, number>> = { topo: B.mouse, lepre: B.hare, riccio: B.hedgehog, allocco: B.owl, corvo: B.crow, picchio: B.pecker, cicogna: B.stork, rondine: B.swallow, marmotta: M.marmot, aquila: M.eagle, gruccione: M.beeEater };
+const PLAIN: Partial<Record<string, number>> = { topo: B.mouse, lepre: B.hare, riccio: B.hedgehog, allocco: B.owl, corvo: B.crow, picchio: B.pecker, cicogna: B.stork, rondine: B.swallow, marmotta: M.marmot, aquila: M.eagle, gruccione: M.beeEater, pettirosso: N.robin, cuculo: N.cuckoo };
 
 export const stageOf = (a: Animal): keyof Counts => (a.kind === 'uovo' ? `uova_${a.of!}` : dependent(a) ? `piccoli_${a.kind as Beast}` : a.kind);
 
@@ -278,6 +310,12 @@ export class Hud {
   private lastDiary = '';
   private cardFor = 0;
   private toastTimer = 0;
+  private scenes = el('div', 'elenco');
+  private lastScenes = '';
+  private regia = el('button', '', 'Regia');
+  private ills = new Map<Malady, { row: HTMLElement; n: HTMLElement; info: HTMLElement; curve: HTMLCanvasElement }>();
+  /** Il cartellino mostra la vita di chi si segue invece dei suoi numeri. */
+  private life = false;
   private tool: Tool = 'osserva';
   readonly book: Evoluzione;
   readonly meadows: Raccolta;
@@ -315,6 +353,15 @@ export class Hud {
       for (const r of rows) page.append(this.censusRow(r));
       return page;
     });
+    {
+      const page = el('div');
+      const tab = el('button', '', 'Salute');
+      const i = pages.length;
+      tab.onclick = () => this.showTab(i);
+      tabs.append(tab);
+      for (const m of Object.keys(MALADIES) as Malady[]) page.append(this.illRow(m));
+      pages.push(page);
+    }
     this.showTab = (i) => {
       pages.forEach((p, k) => (p.hidden = k !== i));
       [...tabs.children].forEach((t, k) => t.setAttribute('aria-pressed', String(k === i)));
@@ -337,7 +384,30 @@ export class Hud {
       if (e.buttons) jump(e);
     };
     const chart = el('div', 'foglio carta');
-    chart.append(this.map);
+    const layers = el('div', 'mappe');
+    const set = (l: Layer): void => {
+      [...layers.children].forEach((b, i) => b.setAttribute('aria-pressed', String(LAYERS[i + 1] === l)));
+      this.shown = l;
+      on.layer(l);
+    };
+    for (const l of LAYERS) {
+      if (!l) continue;
+      const b = el('button', '', LAYER_NAMES[l][0]);
+      b.title = LAYER_NAMES[l][1];
+      b.setAttribute('aria-pressed', 'false');
+      b.onclick = () => set(this.shown === l ? '' : l);
+      layers.append(b);
+    }
+    this.nextLayer = () => set(LAYERS[(LAYERS.indexOf(this.shown) + 1) % LAYERS.length]);
+    chart.append(this.map, layers);
+
+    const live = el('section', 'foglio adesso');
+    const lh = el('header');
+    this.regia.title = 'La telecamera va da sola dove succede qualcosa (D)';
+    this.regia.setAttribute('aria-pressed', 'false');
+    this.regia.onclick = () => on.director();
+    lh.append(el('h2', '', 'Adesso'), this.regia);
+    live.append(lh, this.scenes);
 
     const dh = el('header');
     const more = el('button', '', 'Tutto');
@@ -363,7 +433,7 @@ export class Hud {
     this.card.hidden = true;
     this.hint.hidden = true;
     this.hint.setAttribute('role', 'status');
-    root.append(head, chart, panel, this.diaryBox, this.card, this.hint, this.toolbar(), this.book.box, this.meadows.box);
+    root.append(head, chart, live, panel, this.diaryBox, this.card, this.hint, this.toolbar(), this.book.box, this.meadows.box);
   }
 
   private censusRow({ key, label, stages }: Row): HTMLElement {
@@ -401,6 +471,73 @@ export class Hud {
       box.append(strip);
     }
     return box;
+  }
+
+  private shown: Layer = '';
+  /** Passa alla mappa successiva. */
+  nextLayer: () => void = () => {};
+  setDirector(v: boolean): void {
+    this.regia.setAttribute('aria-pressed', String(v));
+  }
+
+  private illRow(m: Malady): HTMLElement {
+    const info = MALADIES[m];
+    const row = el('button', 'specie malanno');
+    row.title = info.what;
+    const fig = portrait(34, 'fig');
+    this.figure(fig, PATIENT[m]);
+    const voice = el('span', 'voce');
+    const curve = el('canvas', 'curva');
+    curve.width = 260;
+    curve.height = 28;
+    const more = el('small');
+    voice.append(el('b', '', info.name), curve, more);
+    const n = el('span', 'n', '0');
+    row.append(fig, voice, n);
+    row.onclick = () => this.on.species(`malati_${m}`);
+    this.ills.set(m, { row, n, info: more, curve });
+    return row;
+  }
+
+  private drawIlls(w: World): void {
+    for (const [m, r] of this.ills) {
+      const l = w.salute.log[m];
+      if (r.row.parentElement!.hidden) return;
+      r.n.textContent = String(l.sick);
+      r.row.classList.toggle('assente', !l.sick);
+      const change = l.first ? l.force / l.first - 1 : 0;
+      r.info.textContent = !l.cases
+        ? 'Mai vista finora'
+        : m === 'cotesia' || m === 'distoma'
+          ? `${l.cases} casi${l.deaths ? `, ${l.deaths} morti` : ''}`
+          : `${l.cases} casi, ${l.deaths} morti, ${l.healed} guariti${l.sick && Math.abs(change) > 0.15 ? `. Ceppo ${change > 0 ? 'più aggressivo' : 'più mite'} dell’inizio` : ''}`;
+      this.curve(r.curve, l.curve.map((v) => ({ v })) as unknown as Counts[], 'v' as keyof Counts);
+    }
+  }
+
+  /** Cosa sta succedendo: un clic e si va a vedere. */
+  private drawScenes(w: World): void {
+    // Una riga per tipo di scena: tre cacce uguali direbbero la stessa cosa.
+    const seen = new Set<string>();
+    const top = [...w.scenes]
+      .sort((a, b) => b.weight - a.weight)
+      .filter((s) => {
+        const type = s.text.split(':')[0];
+        return !seen.has(type) && seen.add(type);
+      })
+      .slice(0, 3);
+    const key = top.map((s) => s.key + s.text).join();
+    if (key === this.lastScenes && this.scenes.childElementCount) return;
+    this.lastScenes = key;
+    if (!top.length) return this.scenes.replaceChildren(el('p', '', w.light < 0.3 ? 'Tutto dorme, o quasi.' : 'Tutto tranquillo.'));
+    this.scenes.replaceChildren(
+      ...top.map((s) => {
+        const b = el('button', '', s.text);
+        b.title = 'Vai a vedere';
+        b.onclick = () => this.on.see(s);
+        return b;
+      }),
+    );
   }
 
   /** Miniatura per l'elenco dei prati. */
@@ -547,7 +684,7 @@ export class Hud {
     }
     const kind = key.replace('piccoli_', '');
     const q = QUAD[kind];
-    if (q) {
+    if (q && key !== 'piccoli_cinghiale') {
       const k = young ? 0.68 : 0.92;
       const [tail, size, x, y] = q.tail ?? [0, 0, 0, 0];
       const y0 = young ? 0.08 : 0;
@@ -556,6 +693,10 @@ export class Hud {
         for (const lx of q.legs) this.put(c, B.leg, q.side * k * 1.08, col, (lx + (i ? 0 : 0.05)) * k * 1.08, (q.low + q.up) * k * 1.08 + y0);
       }
       this.put(c, q.cell, k, undefined, 0.06 * k, q.up * k + y0);
+      return;
+    }
+    if (key === 'piccoli_cinghiale') {
+      for (const x of [-0.2, 0.2]) this.put(c, N.piglet, 0.6, undefined, x, 0.05, { flip: x > 0 });
       return;
     }
     const plain = PLAIN[kind];
@@ -864,6 +1005,8 @@ export class Hud {
     }
     if (this.web) this.drawWeb(w);
     else this.drawDiary(w);
+    this.drawScenes(w);
+    this.drawIlls(w);
     this.book.update(w);
     this.drawMap(w, view);
     this.drawCard(w, animal, plant, nest);
@@ -977,7 +1120,17 @@ export class Hud {
         .map((d) => {
           const li = el('li', d.tone);
           const t = Math.floor((d.time % YEAR) / DAY) + 1;
-          li.append(el('time', '', `a.${Math.floor(d.time / YEAR) + 1} g.${t}`), el('span', '', d.text));
+          const text = el('span', '', d.text);
+          li.append(el('time', '', `a.${Math.floor(d.time / YEAR) + 1} g.${t}`), text);
+          if (d.at) {
+            // Un clic porta sul posto, e da chi è ancora vivo.
+            const at = d.at;
+            const b = el('button', 'li');
+            b.title = 'Vai sul posto';
+            b.append(...li.childNodes);
+            b.onclick = () => this.on.see(at);
+            li.append(b);
+          }
           return li;
         }),
     );
@@ -1012,6 +1165,14 @@ export class Hud {
         family.onclick = () => this.book.family(a.id);
         acts.append(family);
       }
+      if (a && isBeast(a)) {
+        const life = el('button', '', this.life ? 'Dati' : 'La sua vita');
+        life.onclick = () => {
+          this.life = !this.life;
+          life.textContent = this.life ? 'Dati' : 'La sua vita';
+        };
+        acts.append(life);
+      }
       if (a?.motherId) {
         const up = el('button', 'madre', 'Alla madre');
         up.onclick = () => this.on.follow(a.motherId);
@@ -1027,9 +1188,23 @@ export class Hud {
         }
       }
       cycle.hidden = !cycle.childElementCount;
-      this.card.replaceChildren(head, el('p', 'fa'), cycle, el('dl'), acts);
+      this.card.replaceChildren(head, el('p', 'fa'), cycle, el('dl'), el('ol', 'vita'), acts);
     }
     const dl = this.card.querySelector('dl')!;
+    const past = this.card.querySelector<HTMLElement>('.vita')!;
+    const life = this.life && !!a && isBeast(a);
+    past.hidden = !life;
+    dl.hidden = life;
+    if (life) {
+      const pages = a!.story.length ? [...a!.story].reverse() : [{ t: w.time, text: 'Finora non le è successo nulla di memorabile'.replace('le', a!.female ? 'le' : 'gli') }];
+      past.replaceChildren(
+        ...pages.map((s) => {
+          const li = el('li');
+          li.append(el('time', '', `a.${Math.floor(s.t / YEAR) + 1} g.${Math.floor((s.t % YEAR) / DAY) + 1}`), el('span', '', s.text.charAt(0).toUpperCase() + s.text.slice(1)));
+          return li;
+        }),
+      );
+    }
     const doing = this.card.querySelector('.fa')!;
     const rows: [string, string | Node][] = [];
     const bar = (v: number): Node => {
@@ -1062,6 +1237,19 @@ export class Hud {
       if (beast && a.sire && a.load > 0) rows.push([VERT[a.kind as Beast].bird ? 'Uova in arrivo' : 'Gravidanza', bar(a.load)]);
       if (a.kind === 'ragno' || a.kind === 'rana' || isFish(a.kind)) rows.push(['Stadio', mature(a) ? (a.female ? 'adulta' : 'adulto') : 'giovane']);
       if (!still && a.kind !== 'girino' && a.kind !== 'ninfa' && a.kind !== 'larvetta' && a.kind !== 'effimera' && a.kind !== 'regina' && (a.kind !== 'fuco' || !a.home)) rows.push(['Energia', bar(a.energy)]);
+      if (a.ill) rows.push(['Malattia', `${MALADIES[a.ill.of].name.toLowerCase()}${a.ill.load > 0.6 ? ', grave' : a.ill.load < 0.25 ? ', agli inizi' : ''}`]);
+      if (beast && !pup) {
+        if (a.fear > 0.08) rows.push(['Paura', bar(a.fear)]);
+        if (a.breath < 0.95) rows.push(['Fiato', bar(a.breath)]);
+        if (a.ticks > 0.12) rows.push(['Zecche', a.ticks > 0.6 ? 'coperto'.replace(/o$/, a.female ? 'a' : 'o') : a.ticks > 0.3 ? 'parecchie' : 'qualcuna']);
+        if (a.seeds) rows.push(['Porta semi di', BUSHES[a.seeds.sp].name.toLowerCase()]);
+        const b = a.genes.bold;
+        if (Math.abs(b - 1) > 0.1) rows.push(['Carattere', b > 1.25 ? 'temerario' : b > 1 ? 'audace' : b < 0.78 ? 'timidissimo' : 'prudente']);
+        const immune = (Object.keys(MALADIES) as Malady[]).filter((m, i) => a.scars & (1 << i) && m).map((m) => MALADIES[m].name.toLowerCase());
+        if (immune.length) rows.push(['Immune a', immune.join(', ')]);
+        if (a.kind === 'lupo' && mature(a)) rows.push(['Nel branco', w.fauna.leads(a) ? 'lo guida' : 'aiuta la coppia che lo guida']);
+        if (a.kind === 'cinciallegra' || a.kind === 'pettirosso') rows.push(['Dialetto', tint(a.song * 0.85, 0.6, 0.5)]);
+      }
       if (a.kind === 'effimera') rows.push(['Si nutre', 'mai: da adulta non ha bocca']);
       if (growing) rows.push(['Sviluppo', bar(a.load)]);
       else rows.push(['Età', `${(a.age / DAY).toFixed(1).replace('.', ',')} giorni`]);
@@ -1089,6 +1277,7 @@ export class Hud {
       rows.push(['Regina', q ? `${q.name}, ${Math.floor(q.age / DAY)} giorni` : 'nessuna']);
       rows.push(['Uova', count(0, LARVA_AGE)], ['Larve', count(LARVA_AGE, PUPA_AGE)], ['Pupe', count(PUPA_AGE, 99)], ['Operaie', String(nest.workers)]);
       if (bees) rows.push(['Fuchi', String(nest.drones)]);
+      if (bees && nest.mites > 0.01) rows.push(['Varroa', bar(nest.mites)]);
       rows.push(['Scorte', bar(nest.food / (bees ? 46 : 24))]);
     } else if (p) {
       doing.textContent = p.health < 0.35 ? 'Sta appassendo' : p.bloom > 0.5 ? (p.pollinated ? 'Impollinato, prepara i semi' : 'In fiore, aspetta un insetto') : p.size < 0.55 ? 'Germoglio' : w.actAt(p.x, p.y) < 0.3 ? 'Riposa sotto la brina' : 'Mette foglie';

@@ -2,6 +2,7 @@ import { Rng } from '../sim/rng.ts';
 import { drawBeasts } from './bestie.ts';
 import { drawWood } from './bosco.ts';
 import { drawHighlands } from './monti.ts';
+import { drawNew } from './nuovi.ts';
 
 /**
  * L'atlante delle figure: ogni pianta e insetto è disegnato qui, a inchiostro e acquerello.
@@ -1681,16 +1682,23 @@ function light(at: (i: number, fn: (c: Ctx, r: Rng) => void) => void): void {
 /** Da 1000 in su le celle sono grandi il doppio: servono ad alberi e vertebrati. */
 function cellBox(i: number): [number, number, number] {
   const n = i % 1000;
+  if (i >= 2000) return [(n % 8) * CELL_PX, Math.floor(n / 8) * CELL_PX, i >= 3000 ? CELL_PX * 2 : CELL_PX];
   return [(n % COLS) * CELL_PX, Math.floor(n / COLS) * CELL_PX, i >= 1000 ? CELL_PX * 2 : CELL_PX];
 }
+
+/** Il secondo foglio, otto caselle per otto: vedi nuovi.ts. */
+export const second = document.createElement('canvas');
 
 export function drawAtlas(): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = CELL_PX * COLS;
   canvas.height = CELL_PX * ROWS;
-  const c = canvas.getContext('2d')!;
+  second.width = second.height = CELL_PX * 8;
+  const first = canvas.getContext('2d')!;
+  const other = second.getContext('2d')!;
   const at = (i: number, fn: (c: Ctx, r: Rng) => void): void => {
     const [x, y, size] = cellBox(i);
+    const c = i >= 2000 ? other : first;
     c.save();
     c.translate(x, y);
     c.beginPath();
@@ -1819,6 +1827,7 @@ export function drawAtlas(): HTMLCanvasElement {
   drawWood(at);
   drawBeasts(at);
   drawHighlands(at);
+  drawNew(at);
   return canvas;
 }
 
@@ -1835,6 +1844,7 @@ export function stamp(
   const tmp = document.createElement('canvas');
   tmp.width = tmp.height = CELL_PX;
   const t = tmp.getContext('2d')!;
+  if (cell >= 2000) atlas = second;
   const [sx, sy, ss] = cellBox(cell);
   const src = [sx, sy, ss, ss] as const;
   t.drawImage(atlas, ...src, 0, 0, CELL_PX, CELL_PX);

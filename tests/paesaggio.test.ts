@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { DAY, DT, MAX_TREES, World, YEAR, hidden, type Animal } from '../src/sim/world.ts';
+import { DAY, DT, maxTrees, World, YEAR, hidden, type Animal } from '../src/sim/world.ts';
 import { VERT, type Beast } from '../src/sim/species.ts';
 
 /** Due anni di un prato, guardando migrazioni, carcasse, stagni e tane. */
@@ -98,7 +98,7 @@ describe('alberi e stagni', () => {
     expect(live.filter((t) => t.s > 0.5).length).toBeGreaterThan(300);
     expect(live.some((t) => !old.has(t.id))).toBe(true);
     expect(new Set(live.map((t) => t.sp)).size).toBe(4);
-    expect(w.trees.length).toBeLessThanOrEqual(MAX_TREES);
+    expect(w.trees.length).toBeLessThanOrEqual(maxTrees(w.scale));
   });
 
   test('la siccità abbassa gli stagni, la pioggia li riempie', () => {

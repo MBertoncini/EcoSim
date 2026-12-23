@@ -60,10 +60,10 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 
 /* Censimento */
 .censimento .schede { display: flex; justify-content: space-between; gap: 4px; padding: 2px 4px 5px; border-bottom: 1px solid var(--line); }
-.censimento .schede button { font: italic 400 14px/1.3 var(--title); color: var(--ink-2); padding: 2px 0; }
+.censimento .schede button { font: italic 400 13.5px/1.3 var(--title); color: var(--ink-2); padding: 2px 0; }
 .censimento .schede button:hover { background: none; color: var(--ink); }
 .censimento .schede [aria-pressed='true'] { color: var(--ink); box-shadow: 0 2px 0 var(--red); }
-.censimento { top: 18px; right: 18px; width: 242px; padding: 6px; }
+.censimento { top: 18px; right: 18px; width: 272px; padding: 6px; }
 .censimento .specie { position: relative; }
 .censimento .specie + .specie { border-top: 1px solid var(--line); }
 .censimento .capo { display: grid; grid-template-columns: 34px 1fr auto; column-gap: 8px; align-items: center; width: 100%; padding: 3px 8px 3px 4px; text-align: left; border-radius: 2px; }
@@ -279,3 +279,25 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
   #hud:has(.cartellino:not([hidden])) .censimento .n { font-size: 18px; }
   .cartellino { max-height: calc(100vh - 346px); overflow-y: auto; }
 }
+
+/* Mappe sul prato, fatti in corso, salute, biografia */
+.carta .mappe { display: flex; justify-content: space-between; padding: 4px 2px 0; }
+.carta .mappe button, .adesso header button { font-size: 13px; color: var(--ink-2); padding: 2px 3px; }
+.carta .mappe button:hover, .adesso header button:hover { color: var(--ink); }
+.carta .mappe [aria-pressed='true'], .adesso header [aria-pressed='true'] { color: var(--ink); box-shadow: 0 2px 0 var(--red); }
+.adesso { top: 324px; left: 18px; width: 216px; padding: 7px 10px 8px; }
+.adesso header { display: flex; justify-content: space-between; align-items: baseline; }
+.adesso h2 { font: italic 400 18px/1.2 var(--title); margin: 0; }
+.adesso p { margin: 3px 0 0; color: var(--ink-2); }
+.adesso .elenco button { display: block; width: 100%; text-align: left; padding: 4px 0; line-height: 1.25; }
+.adesso .elenco button + button { border-top: 1px solid var(--line); }
+.adesso .elenco button:hover, .diario button.li:hover { color: var(--red); }
+.diario li:has(button.li) { display: block; }
+.diario button.li { display: grid; grid-template-columns: 54px 1fr; gap: 6px; text-align: left; width: 100%; line-height: 1.28; }
+.censimento .malanno { display: grid; grid-template-columns: 34px 1fr auto; column-gap: 8px; align-items: center; width: 100%; padding: 5px 8px 5px 4px; text-align: left; }
+.censimento small { display: block; font-size: 13px; line-height: 1.2; color: var(--ink-2); }
+.cartellino .vita { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; }
+.cartellino .vita li { display: grid; grid-template-columns: 54px 1fr; gap: 6px; padding: 4px 0; border-top: 1px solid var(--line); line-height: 1.25; }
+.cartellino .vita li:first-child { border-top: 0; }
+.cartellino .vita time { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+@media (max-width: 760px), (max-height: 760px) { .adesso { display: none; } }

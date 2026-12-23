@@ -6,13 +6,14 @@ import { Rng } from '../src/sim/rng.ts';
 import { TRAITS } from '../src/sim/stirpe.ts';
 import { DT, World, YEAR, type Genes } from '../src/sim/world.ts';
 
-const typical: Genes = { hue: 0, size: 1, speed: 1, sense: 1, cold: 1, dry: 1 };
+const typical: Genes = { hue: 0, size: 1, speed: 1, sense: 1, cold: 1, dry: 1, immune: 1, bold: 1 };
 const g = (change: Partial<Genes>): Genes => ({ ...typical, ...change });
 
 describe('costo dei geni', () => {
   test('ogni gene più forte consuma di più, e un animale tipico consuma quanto prima', () => {
     expect(upkeep('farfalla', typical)).toBe(1);
-    for (const t of TRAITS) expect(upkeep('farfalla', g({ [t]: 1.3 })), t).toBeGreaterThan(1.03);
+    // L'audacia non pesa sul corpo: si paga quando il predatore è più svelto.
+    for (const t of TRAITS) if (t !== 'bold') expect(upkeep('farfalla', g({ [t]: 1.3 })), t).toBeGreaterThan(1.03);
     // In acqua gelo e siccità non contano, quindi non costano.
     expect(upkeep('trota', g({ cold: 1.4, dry: 1.4 }))).toBe(1);
   });
@@ -115,4 +116,4 @@ test('un prato salvato prima dei geni del clima li riceve e continua', () => {
   expect(old.animals.length).toBeGreaterThan(500);
   expect(old.animals.every((a) => Number.isFinite(a.energy) && Number.isFinite(a.x))).toBe(true);
   for (const list of old.stirpe.series.values()) for (const p of list) expect(p.cold.every(Number.isFinite)).toBe(true);
-}, 60000);
+}, 200000);

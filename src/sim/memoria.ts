@@ -1,8 +1,11 @@
 import { ANIMALS, FLOWERS } from './species.ts';
 import { stockHoppers } from './cavallette.ts';
-import { NEWCOMERS } from './fauna.ts';
+import { LATECOMERS, NEWCOMERS } from './fauna.ts';
+import { TRACK } from './paura.ts';
+import { BUSHES } from './frutti.ts';
+import { MALADIES } from './salute.ts';
 import { TRAITS, type Sample } from './stirpe.ts';
-import { BANDS, H, W, World, type Counts, type Genes } from './world.ts';
+import { BANDS, H, SCALE, W, World, unmarked, type Counts, type Genes } from './world.ts';
 
 /** Da aumentare quando un vecchio salvataggio non si può più leggere. */
 export const SAVE = 4;
@@ -15,13 +18,18 @@ export interface Saved {
   world: Fields;
   fauna: Fields;
   stirpe: Fields;
+  /** Mancano nei prati salvati prima. */
+  paura?: Fields;
+  frutti?: Fields;
+  salute?: Fields;
 }
 
 /** Lo stato completo del mondo. Contiene riferimenti vivi: va clonato o impacchettato subito. */
 export function snapshot(w: World): Saved {
-  const { code, rng, fauna, stirpe, terra: _terra, acqua: _acqua, pondAt: _near, baseSoil: _soil, ...world } = w as unknown as Fields & { code: string; rng: { state: number }; fauna: Fields; stirpe: Fields };
+  const { code, rng, fauna, stirpe, paura, frutti, salute, actor: _actor, terra: _terra, acqua: _acqua, pondAt: _near, baseSoil: _soil, patch: _patch, ...world } = w as unknown as Fields & { code: string; rng: { state: number }; fauna: Fields; stirpe: Fields };
   const { w: _, ...den } = fauna;
-  return { ecosim: SAVE, code, rng: rng.state, world, fauna: den, stirpe: { ...stirpe, forme: { ...(stirpe.forme as Fields) } } };
+  const { brush: _brush, ...fruit } = frutti as Fields;
+  return { ecosim: SAVE, code, rng: rng.state, world, fauna: den, paura: { ...(paura as Fields) }, frutti: fruit, salute: { ...(salute as Fields) }, stirpe: { ...stirpe, forme: { ...(stirpe.forme as Fields) } } };
 }
 
 const tag = (v: unknown): string => Object.prototype.toString.call(v);
@@ -40,7 +48,11 @@ function overlay(target: object, from: Fields, where: string): void {
 /** I prati salvati prima dell'adattamento al clima: ognuno riceve i due geni che gli mancano, i parenti li prendono dai genitori. */
 function climateGenes(w: World): void {
   const give = (g: Genes | undefined, mum?: Genes, dad?: Genes): void => {
-    if (!g || Number.isFinite(g.cold)) return;
+    if (!g) return;
+    // Le difese e l'audacia sono arrivate ancora dopo.
+    if (!Number.isFinite(g.immune)) g.immune = w.rng.range(0.8, 1.2);
+    if (!Number.isFinite(g.bold)) g.bold = w.rng.range(0.75, 1.25);
+    if (Number.isFinite(g.cold)) return;
     const mix = mum && dad && Number.isFinite(mum.cold) && Number.isFinite(dad.cold) ? w.mixGenes(mum, dad) : w.freshGenes();
     g.cold = mix.cold;
     g.dry = mix.dry;
@@ -61,21 +73,28 @@ function climateGenes(w: World): void {
 
 export function restore(s: Saved): World {
   if (!s || s.ecosim !== SAVE || typeof s.code !== 'string' || !s.code || s.code.length > 40 || !Number.isInteger(s.rng)) throw new Error('Questo non è un salvataggio leggibile');
-  const w = new World(s.code);
+  // I prati della prima edizione non dicono la loro misura: è 1.
+  const scale = s.world?.scale ?? 1;
+  if (scale !== 1 && scale !== SCALE) throw new Error('Salvataggio non valido: misure');
+  const w = new World(s.code, scale);
   const cells = w.pond.length;
   const empty = Object.fromEntries(Object.keys(w.history[0]).map((k) => [k, 0])) as Counts;
   const { heads } = w as unknown as { heads: Int32Array };
   const { fauna, stirpe, rng } = w;
   const world = { ...s.world };
-  for (const k of ['code', 'rng', 'fauna', 'stirpe', 'terra', 'acqua', 'pondAt', 'baseSoil']) delete world[k];
+  for (const k of ['code', 'rng', 'fauna', 'stirpe', 'terra', 'acqua', 'pondAt', 'baseSoil', 'patch', 'scale', 'actor']) delete world[k];
   for (const k of ['time', 'tick', 'plants', 'animals', 'nests', 'trees', 'ponds', 'nextId']) if (!Object.hasOwn(world, k)) throw new Error(`Salvataggio incompleto: ${k}`);
   overlay(w, world, 'prato');
   overlay(fauna, Object.fromEntries(Object.entries(s.fauna ?? {}).filter(([k]) => k !== 'w')), 'fauna');
   const { forme, ...kin } = s.stirpe;
   overlay(stirpe, kin, 'stirpe');
   if (forme) overlay(stirpe.forme, forme as Fields, 'forme');
+  for (const k of ['paura', 'frutti', 'salute'] as const) if (s[k]) overlay(w[k], s[k], k);
   rng.state = s.rng;
   climateGenes(w);
+  for (const a of [...w.animals, ...fauna.away]) for (const [k, v] of Object.entries(unmarked())) if (!Object.hasOwn(a, k)) (a as unknown as Fields)[k] = v;
+  for (const t of w.trees) t.nuts ??= 0;
+  for (const n of w.nests) n.mites ??= 0;
   // I prati salvati prima dei pesci hanno acque vuote: si popolano adesso.
   const past = w.history[0] ?? empty;
   if (Object.keys(empty).some((k) => !Object.hasOwn(past, k))) w.history = w.history.map((c) => ({ ...empty, ...c }));
@@ -85,6 +104,8 @@ export function restore(s: Saved): World {
     stockHoppers(w, w.season < 3 ? 260 : 0);
     fauna.populate(NEWCOMERS);
   }
+  if (!Object.hasOwn(past, 'cinghiale')) fauna.populate(LATECOMERS);
+  w.frutti.stamp(w);
 
   const ok = (test: boolean, what: string): void => {
     if (!test) throw new Error(`Salvataggio non valido: ${what}`);
@@ -92,6 +113,10 @@ export function restore(s: Saved): World {
   const spot = (p: { x: number; y: number }): boolean => p.x >= 0 && p.y >= 0 && p.x < W && p.y < H;
   for (const a of [w.pond, w.baseMoist, w.wet, w.soil, w.shade]) ok(a.length === cells, 'terreno');
   ok((w as unknown as { heads: Int32Array }).heads.length === heads.length, 'griglia');
+  const zones = w.paura.cols * w.paura.rows;
+  ok([w.paura.danger, w.paura.grass, w.salute.ticks].every((g) => g.length === zones) && w.paura.trail.length === w.paura.wide * Math.ceil(H / TRACK), 'territorio');
+  ok(w.frutti.bushes.every((b) => spot(b) && !!BUSHES[b.sp]) && w.frutti.funghi.every(spot), 'cespugli');
+  ok(w.animals.every((a) => !a.ill || Object.hasOwn(MALADIES, a.ill.of)), 'malattie');
   ok(w.snows.length === BANDS, 'neve');
   ok(w.levels.length === 8 && w.algae.length === 8 && w.algae.every(Number.isFinite) && w.flows.length === 3 && w.brims.length === 3 && w.ponds.length < 8 && [...w.levels, ...w.flows, w.aquifer].every(Number.isFinite), 'acqua');
   ok(Number.isFinite(w.time) && Number.isInteger(w.tick), 'tempo');

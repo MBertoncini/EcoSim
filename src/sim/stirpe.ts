@@ -1,6 +1,6 @@
 import { Forme, type Zone } from './forme.ts';
 import { onLand } from './geni.ts';
-import type { Kind } from './species.ts';
+import { VERT, type Kind } from './species.ts';
 import { YEAR, hueDist, type Animal, type Genes, type Hunter, type World } from './world.ts';
 
 /** Gli stadi di vita di una specie condividono gli stessi geni: si contano insieme. */
@@ -9,12 +9,12 @@ export const speciesOf = (k: Kind): Kind => ADULT[k] ?? k;
 /** Nelle colonie si riproduce solo la regina: niente alberi genealogici per le operaie. */
 const COLONY = new Set<Kind>(['ape', 'fuco', 'regina', 'formica', 'vespa', 'uovo']);
 
-export const TRAITS = ['size', 'speed', 'sense', 'cold', 'dry'] as const;
+export const TRAITS = ['size', 'speed', 'sense', 'cold', 'dry', 'immune', 'bold'] as const;
 export type Trait = (typeof TRAITS)[number];
 export const HUES = 24;
 
 /** I tratti che contano per una specie: chi vive in acqua non conosce né gelo né sete. */
-export const traitsOf = (k: Kind): readonly Trait[] => (onLand(k) ? TRAITS : TRAITS.slice(0, 3));
+export const traitsOf = (k: Kind): readonly Trait[] => (k in VERT ? TRAITS : k === 'rana' ? TRAITS.slice(0, 6) : onLand(k) ? TRAITS.slice(0, 5) : TRAITS.slice(0, 3));
 
 /** Media, decimo e novantesimo percentile. */
 export type Spread = [number, number, number];
@@ -27,6 +27,8 @@ export interface Sample {
   sense: Spread;
   cold: Spread;
   dry: Spread;
+  immune: Spread;
+  bold: Spread;
   /** Quante farfalle per ciascuna di 24 tonalità. */
   hues: number[] | null;
   /** Nello stesso momento, le tonalità dei fiori aperti. */
@@ -217,7 +219,7 @@ export class Stirpe {
         for (const p of w.plants) if (p.bloom > 0.4) flowers[Math.floor(p.hue * HUES) % HUES]++;
       }
       const list = this.series.get(kind) ?? [];
-      list.push({ time: w.time, n: g.length, gen: g.reduce((m, a) => Math.max(m, a.gen), 0), size: spread('size'), speed: spread('speed'), sense: spread('sense'), cold: spread('cold'), dry: spread('dry'), hues, flowers });
+      list.push({ time: w.time, n: g.length, gen: g.reduce((m, a) => Math.max(m, a.gen), 0), size: spread('size'), speed: spread('speed'), sense: spread('sense'), cold: spread('cold'), dry: spread('dry'), immune: spread('immune'), bold: spread('bold'), hues, flowers });
       this.series.set(kind, list);
     }
     // Quando la storia si allunga si dirada, ma l'inizio resta sempre.

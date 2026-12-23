@@ -3,16 +3,19 @@ import { isBeast } from '../sim/fauna.ts';
 import { ANIMALS, FLOWERS, VERT, type Beast } from '../sim/species.ts';
 import { onLand } from '../sim/geni.ts';
 import { girth, isAquatic, isFish } from '../sim/pesci.ts';
-import { hidden, mature, CELL, YEAR, GH, GW, H, W, World, type Animal, type Corpse, type Tree } from '../sim/world.ts';
+import { hidden, mature, CELL, SCALE, YEAR, GH, GW, H, W, World, type Animal, type Corpse, type Tree } from '../sim/world.ts';
 import { BLUR_FS, GROUND_FS, GROUND_VS, PERSP, POST_FS, QUAD_VS, SPRITE_FS, SPRITE_VS } from './shaders.ts';
 import { B } from './bosco.ts';
 import { M } from './monti.ts';
 import { HOPPER_ADULT } from '../sim/cavallette.ts';
-import { S, drawAtlas } from './sprites.ts';
+import { S, drawAtlas, second } from './sprites.ts';
+import { N, shrub } from './nuovi.ts';
+import { BUSHES } from '../sim/frutti.ts';
+import { TRACK, ZONE } from '../sim/paura.ts';
 
 const STRIDE = 16;
 const ROW = 0.5;
-const NROWS = Math.ceil(H / ROW) + 2;
+const NROWS = Math.ceil((800 * SCALE) / ROW) + 2;
 const TAU = Math.PI * 2;
 type RGB = [number, number, number];
 
@@ -81,10 +84,22 @@ export const SIZE: Record<Beast, number> = {
   cinciallegra: 5.6, topo: 5.4, lepre: 11, riccio: 7, volpe: 17, allocco: 9,
   capriolo: 21, lupo: 20, orso: 27, corvo: 8, picchio: 5.6, rondine: 5.6, cicogna: 15, lucertola: 3.4, biscia: 6,
   pipistrello: 4.6, camoscio: 18, marmotta: 7, aquila: 14, gruccione: 7, vipera: 5, scoiattolo: 7.4,
+  cinghiale: 20, pettirosso: 4.8, cuculo: 8,
 };
+/** Le mappe che si possono stendere sul prato. */
+export const LAYERS = ['', 'paura', 'erba', 'zecche', 'sentieri'] as const;
+export type Layer = (typeof LAYERS)[number];
+/** Colore delle bacche: acerbe, a metà, mature. */
+const BERRIES: [RGB, RGB, RGB][] = [
+  [[0.62, 0.72, 0.38], [0.82, 0.16, 0.16], [0.2, 0.12, 0.24]],
+  [[0.66, 0.76, 0.48], [0.62, 0.36, 0.52], [0.3, 0.36, 0.62]],
+  [[0.6, 0.72, 0.34], [0.92, 0.55, 0.18], [0.88, 0.2, 0.12]],
+  [[0.6, 0.72, 0.4], [0.5, 0.2, 0.3], [0.2, 0.14, 0.24]],
+];
+const BLOSSOM: RGB[] = [[1, 0.93, 0.95], [0.98, 0.8, 0.82], [1, 0.72, 0.8], [1, 0.99, 0.88]];
 /** Orme: distanza tra una e l'altra, e grandezza. */
-const PRINT: Partial<Record<Beast, [number, number]>> = { topo: [1.4, 0.9], lepre: [3.4, 1.7], riccio: [1.4, 0.9], volpe: [2.6, 1.9], capriolo: [3, 1.7], lupo: [3.2, 2.5], orso: [4, 4], camoscio: [2.8, 1.6], scoiattolo: [2.6, 1.1] };
-const PELT: Partial<Record<Beast, RGB>> = { lupo: [0.95, 1, 1.05], volpe: [1.3, 0.95, 0.72], orso: [0.72, 0.68, 0.64], lepre: [1.1, 1.1, 1], riccio: [0.7, 0.7, 0.65], cicogna: [1.7, 2, 2.4], camoscio: [0.8, 0.78, 0.75], marmotta: [1, 1, 0.9], aquila: [0.6, 0.55, 0.5] };
+const PRINT: Partial<Record<Beast, [number, number]>> = { topo: [1.4, 0.9], lepre: [3.4, 1.7], riccio: [1.4, 0.9], volpe: [2.6, 1.9], capriolo: [3, 1.7], lupo: [3.2, 2.5], orso: [4, 4], camoscio: [2.8, 1.6], scoiattolo: [2.6, 1.1], cinghiale: [2.8, 1.9] };
+const PELT: Partial<Record<Beast, RGB>> = { lupo: [0.95, 1, 1.05], volpe: [1.3, 0.95, 0.72], orso: [0.72, 0.68, 0.64], lepre: [1.1, 1.1, 1], riccio: [0.7, 0.7, 0.65], cicogna: [1.7, 2, 2.4], camoscio: [0.8, 0.78, 0.75], marmotta: [1, 1, 0.9], aquila: [0.6, 0.55, 0.5], cinghiale: [0.62, 0.55, 0.5] };
 /** Quanto le cime sporgono oltre il margine alto del prato, in unità di terreno. */
 export const HEADROOM = 48;
 const TREE_H = 44;
@@ -100,6 +115,8 @@ export interface Lens {
 const WHITE: RGB = [1, 1, 1];
 const BLACK: RGB = [0.04, 0.05, 0.08];
 
+/** Il colore delle uova è scritto nei geni di chi le ha deposte: contro l'inganno del cuculo, conta riconoscere le proprie. */
+const shell = (a: Animal): RGB => (a.of === 'pettirosso' || a.of === 'cinciallegra' || a.of === 'cuculo' ? hsl(a.genes.hue, 0.55, 0.82) : WHITE);
 /** Un piccolo appeso accanto alla madre è grande la metà. */
 const dependentSize = (a: Animal): number => (isBeast(a) && a.age < VERT[a.kind].wean ? 0.55 : 1);
 
@@ -111,7 +128,13 @@ export class Renderer {
   selected = 0;
   /** Mostra l'interno di nidi, tane e rifugi. */
   xray = false;
+  /** Quale mappa è stesa sul prato. */
+  layer: Layer = '';
   private season = 0;
+  private atlas2: WebGLTexture;
+  /** Sentieri, paura, erba e zecche, a maglie di TRACK. */
+  private landTex: WebGLTexture;
+  private land = new Uint8Array(0);
   lenses: Lens[] = [];
   /** Tinta del corpo di chi si sta disegnando, secondo i suoi geni. */
   private tone: RGB | null = null;
@@ -131,7 +154,7 @@ export class Renderer {
   private capacity = 0;
   private atlasTex: WebGLTexture;
   private fieldTex: WebGLTexture;
-  private field = new Uint8Array(GW * GH * 4);
+  private field = new Uint8Array(0);
   private fieldTick = -999;
   private fieldTime = 0;
   private terraTex: WebGLTexture;
@@ -188,12 +211,21 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     // Oltre il quinto livello le celle vicine si mescolerebbero.
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 5);
+    this.atlas2 = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.atlas2);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, second);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 5);
 
     this.fieldTex = gl.createTexture()!;
     this.terraTex = gl.createTexture()!;
     this.acquaTex = gl.createTexture()!;
     this.suoloTex = gl.createTexture()!;
-    for (const tex of [this.fieldTex, this.terraTex, this.acquaTex, this.suoloTex]) {
+    this.landTex = gl.createTexture()!;
+    for (const tex of [this.fieldTex, this.terraTex, this.acquaTex, this.suoloTex, this.landTex]) {
       gl.bindTexture(gl.TEXTURE_2D, tex);
       for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
       for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
@@ -278,6 +310,9 @@ export class Renderer {
     const r = new Rng(hashCode(`erba-${world.code}`));
     const noise = makeNoise(hashCode(world.code) ^ 77);
     const { height, arid, rock, relief, heat } = world.terra;
+    this.field = new Uint8Array(GW * GH * 4);
+    // Quante cose sparse servono, rispetto al prato della prima edizione.
+    const vast = world.scale ** 2;
     const paint = new Uint8Array(GW * GH * 4);
     for (let k = 0; k < GW * GH; k++) {
       paint[k * 4] = height[k] * 255;
@@ -305,10 +340,9 @@ export class Renderer {
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, GW, GH, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
     }
-    const items: { row: number; x: number; v: number[] }[] = [];
-    const put = (x: number, y: number, cell: number, w: number, h: number, sway: number, kind: number, c: RGB, z = 0): void => {
-      items.push({ row: Math.min(NROWS - 1, Math.max(0, Math.floor(y / ROW))), x, v: [x, y, z, cell, w, h, 0.5, 0.02, 0, sway, kind, 0, ...c, 1] });
-    };
+    // I ciuffi sono centinaia di migliaia: stanno in un solo blocco di memoria, e si ordina soltanto l'elenco delle posizioni.
+    const items = new Batch();
+    const put = (x: number, y: number, cell: number, w: number, h: number, sway: number, kind: number, c: RGB, z = 0): void => items.add(x, y, z, cell, w, h, 0.5, 0.02, 0, sway, kind, 0, c, 1);
     for (let y = 2; y < H - 1; y += 1.05) {
       for (let x = 3; x < W - 3; x += 1.35) {
         const gx = x + r.gauss() * 0.7;
@@ -319,6 +353,7 @@ export class Renderer {
         const m = world.baseMoist[k];
         const clump = noise(gx * 0.09, gy * 0.12);
         if (pond < 1.1 || stream[k] < 1.1 || e < 6 + r.range(0, 6)) continue;
+        if (vast > 1 && r.chance(0.3)) continue;
         if (!r.chance((clump * 1.15 - 0.12) * (1 - 0.6 * world.shade[k]) * (1 - 0.62 * arid[k]) * (1 - 1.5 * rock[k]))) continue;
         // In quota l'erba resta bassa.
         const h = (1.15 + clump * 1.5 + m * 0.8) * r.range(0.75, 1.25) * (1 - 0.45 * smooth(0.35, 0.6, height[k]));
@@ -328,7 +363,7 @@ export class Renderer {
         put(gx, gy, S.grass + (spiky ? r.int(5, 7) : r.int(0, 4)), h * (spiky ? 1.5 : 1.25), h * (spiky ? 1.75 : 1), 1, 1, c);
       }
     }
-    for (let i = 0; i < 21000; i++) {
+    for (let i = 0; i < 21000 * vast; i++) {
       const x = r.range(8, W - 8);
       const y = r.range(8, H - 8);
       const pond = world.pond[world.cell(x, y)];
@@ -337,7 +372,7 @@ export class Renderer {
         put(x, y, S.reed + r.int(0, 1), h * 0.8, h, 0.55, 0, [1, 1, 1]);
       }
     }
-    for (let i = 0; i < 1300; i++) {
+    for (let i = 0; i < 1300 * vast; i++) {
       const x = r.range(12, W - 12);
       const y = r.range(12, H - 12);
       if (world.pond[world.cell(x, y)] < 1.15 || world.nests.some((n) => Math.hypot(n.x - x, n.y - y) < 7)) continue;
@@ -361,7 +396,7 @@ export class Renderer {
       } else put(x, y, S.mushroom, 1.9, 1.9, 0, 0, WHITE);
     }
     // Sassi nell'alveo, più fitti dove l'acqua corre ripida.
-    for (let i = 0; i < 90000; i++) {
+    for (let i = 0; i < 90000 * vast; i++) {
       const x = r.range(8, W - 8);
       const y = r.range(8, H - 6);
       const k = world.cell(x, y);
@@ -370,7 +405,7 @@ export class Renderer {
       put(x, y, S.rock + r.int(0, 1), s, s * 0.75, 0, 0, karst[k] > 0.4 ? [1.1, 1.1, 1.07] : [0.86, 0.87, 0.9]);
     }
     // Macigni di calcare sull'altopiano e sull'orlo delle doline.
-    for (let i = 0; i < 9000; i++) {
+    for (let i = 0; i < 9000 * vast; i++) {
       const x = r.range(12, W - 12);
       const y = r.range(12, H - 8);
       const k = world.cell(x, y);
@@ -388,7 +423,7 @@ export class Renderer {
         for (let i = 0; i < 5; i++) put(s.x + (i % 2 ? 1 : -1) * r.range(0.3, 0.56) * size, s.y + r.range(0.2, 1.6), S.rock + (i % 2), r.range(2.4, 4.6), r.range(2, 3.6), 0, 0, [1.12, 1.11, 1.07]);
       }
     }
-    for (let i = 0; i < 9000; i++) {
+    for (let i = 0; i < 9000 * vast; i++) {
       const x = r.range(12, W - 12);
       const y = r.range(12, H - 8);
       const k = world.cell(x, y);
@@ -399,7 +434,7 @@ export class Renderer {
       put(x, y, big ? B.crag + r.int(0, 1) * 2 : S.rock + r.int(0, 1), s * (big && r.chance(0.5) ? -1 : 1), s * (big ? 0.9 : 0.85), 0, 0, c);
     }
     this.lilies = [];
-    for (let i = 0; i < 6000 && this.lilies.length < 190; i++) {
+    for (let i = 0; i < 6000 * vast && this.lilies.length < 190 * world.scale; i++) {
       const x = r.range(8, W - 8);
       const y = r.range(8, H - 8);
       const d = world.pond[world.cell(x, y)];
@@ -407,25 +442,32 @@ export class Renderer {
         this.lilies.push({ x, y, s: r.range(1.8, 3.4), rot: r.range(-0.5, 0.5), flower: r.chance(0.35) });
       }
     }
-    items.sort((a, b) => a.row - b.row || a.x - b.x);
-    const bake = (list: typeof items, k: number): { data: Float32Array; start: Int32Array } => {
-      const start = new Int32Array(NROWS + 1);
+    const raw = items.data;
+    const rowOf = (i: number): number => Math.min(NROWS - 1, Math.max(0, Math.floor(raw[i * STRIDE + 1] / ROW)));
+    // Una chiave sola per fila e posizione: i numeri si ordinano molto più in fretta degli oggetti.
+    const keys = new Float64Array(items.n);
+    for (let i = 0; i < items.n; i++) keys[i] = (rowOf(i) * 4096 + Math.floor(Math.max(0, raw[i * STRIDE]))) * 4194304 + i;
+    keys.sort();
+    const order = Uint32Array.from(keys, (k) => k % 4194304);
+    const bake = (list: Uint32Array, k: number): { data: Float32Array; start: Int32Array } => {
+      const start = new Int32Array(NROWS + 1).fill(list.length);
       const data = new Float32Array(list.length * STRIDE);
-      list.forEach((it, i) => {
-        data.set(it.v, i * STRIDE);
+      for (let i = list.length - 1; i >= 0; i--) {
+        const from = list[i] * STRIDE;
+        data.set(raw.subarray(from, from + STRIDE), i * STRIDE);
         data[i * STRIDE + 4] *= k;
         data[i * STRIDE + 5] *= k;
-      });
-      start.fill(list.length);
-      for (let i = list.length - 1; i >= 0; i--) start[list[i].row] = i;
+        start[rowOf(list[i])] = i;
+      }
       for (let n = NROWS - 1; n >= 0; n--) start[n] = Math.min(start[n], start[n + 1]);
       return { data, start };
     };
-    this.lawns = [bake(items, 1), bake(items.filter((it, i) => it.v[3] >= 48 || i % 4 === 0), 1.35), bake(items.filter((it, i) => it.v[3] >= 1000 || i % 20 === 0), 2.1)];
+    const cellOf = (i: number): number => raw[i * STRIDE + 3];
+    this.lawns = [bake(order, 1), bake(order.filter((it, i) => cellOf(it) >= 48 || i % 4 === 0), 1.35), bake(order.filter((it, i) => cellOf(it) >= 1000 || i % 20 === 0), 2.1)];
     this.prints = [];
     this.lastPrint.clear();
     this.flips.clear();
-    this.flies = Array.from({ length: 3400 }, () => ({ x: r.range(12, W - 12), y: r.range(12, H - 12), p: r.range(0, 100) })).filter((f) => heat[world.cell(f.x, f.y)] > -3 && arid[world.cell(f.x, f.y)] < 0.4);
+    this.flies = Array.from({ length: Math.round(3400 * vast) }, () => ({ x: r.range(12, W - 12), y: r.range(12, H - 12), p: r.range(0, 100) })).filter((f) => heat[world.cell(f.x, f.y)] > -3 && arid[world.cell(f.x, f.y)] < 0.4);
     this.fieldTick = -999;
     this.dirs.clear();
   }
@@ -434,7 +476,7 @@ export class Renderer {
   private uploadField(w: World): void {
     // Ad alta velocità bastano cinque aggiornamenti al secondo.
     const t = performance.now();
-    if (Math.abs(w.tick - this.fieldTick) < 10 || (this.fieldTick > 0 && t - this.fieldTime < 200)) return;
+    if (Math.abs(w.tick - this.fieldTick) < 10 || (this.fieldTick > 0 && t - this.fieldTime < 400)) return;
     this.fieldTime = t;
     this.fieldTick = w.tick;
     for (let k = 0; k < GW * GH; k++) {
@@ -452,6 +494,21 @@ export class Renderer {
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.fieldTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, GW, GH, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.field);
+    const { trail, wide, danger, grass, cols } = w.paura;
+    const high = trail.length / wide;
+    if (this.land.length !== trail.length * 4) this.land = new Uint8Array(trail.length * 4);
+    const step = ZONE / TRACK;
+    for (let j = 0, k = 0; j < high; j++) {
+      for (let i = 0; i < wide; i++, k++) {
+        const z = Math.floor(j / step) * cols + Math.floor(i / step);
+        this.land[k * 4] = trail[k] * 255;
+        this.land[k * 4 + 1] = danger[z] * 255;
+        this.land[k * 4 + 2] = grass[z] * 255;
+        this.land[k * 4 + 3] = w.salute.ticks[z] * 255;
+      }
+    }
+    gl.bindTexture(gl.TEXTURE_2D, this.landTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, wide, high, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.land);
   }
 
   // --------------------------------------------------------------- comporre
@@ -498,6 +555,7 @@ export class Renderer {
 
     this.wood(w, x0, y0, x1, y1);
     this.plants(w, visible, zoom, now);
+    this.thickets(w, visible, zoom, now);
     for (const c of w.corpses) {
       if (!visible(c.x, c.y, 14) || c.kind === 'girino' || c.kind === 'larvetta') continue;
       if (c.full) this.carcass(c);
@@ -547,6 +605,61 @@ export class Renderer {
     }
   }
 
+  /** Cespugli con fiori e bacche, funghi, ghiande a terra, semi nel vento. */
+  private thickets(w: World, visible: (x: number, y: number, m?: number) => boolean, zoom: number, now: number): void {
+    for (const b of w.frutti.bushes) {
+      if (!visible(b.x, b.y, 16)) continue;
+      const f = BUSHES[b.sp];
+      const s = f.size * b.s;
+      const row = this.row(b.y);
+      const flip = b.id % 2 ? -1 : 1;
+      this.flat.add(b.x, b.y, 0, S.shadow, s * 1.1, s * 0.42, 0.5, 0.5, 0, 0, 0, 0, BLACK, 0.42);
+      row.add(b.x, b.y, 0, shrub(b.sp), s * flip, s, 0.5, 0.03, 0, 0.12, 1, 0, WHITE, 1);
+      this.shade.add(b.x, b.y, 0, shrub(b.sp), s * flip, s, 0.5, 0.03, 0, 0.12, 0, 0, WHITE, 0.8);
+      if (zoom < 2.6) continue;
+      // Fiori e bacche stanno sempre negli stessi punti: si vede quando qualcuno le mangia.
+      const spots = zoom > 7 ? 34 : 14;
+      const put = (i: number, cell: number, size: number, c: RGB): void => {
+        const a = i * 2.39996 + b.id;
+        const d = Math.sqrt((i + 0.6) / spots) * 0.44;
+        row.add(b.x + Math.cos(a) * d * s, b.y, s * (0.47 + Math.sin(a) * d * 0.86), cell, size, size, 0.5, 0.5, a, 0.12, 0, 0, c, 1);
+      };
+      const small = (zoom > 7 ? 1 : 1.5) * (b.sp === 1 ? 0.5 : 0.72);
+      if (b.bloom > 0.15) for (let i = 0; i < spots * b.bloom; i++) put(i, N.blossom, small * (b.sp === 3 ? 1.5 : 1.05), BLOSSOM[b.sp]);
+      if (b.fruit > 0.02) {
+        const [green, half, full] = BERRIES[b.sp];
+        const c = b.ripe < 0.5 ? mix3(green, half, b.ripe * 2) : mix3(half, full, b.ripe * 2 - 1);
+        for (let i = 0; i < spots * b.fruit; i++) put(i, N.berry, small * (0.6 + 0.4 * Math.max(b.ripe, 0.4)), i % 5 === 0 ? half : c);
+      }
+    }
+    if (zoom > 3.4) {
+      for (const f of w.frutti.funghi) {
+        if (!visible(f.x, f.y)) continue;
+        const grown = smooth(0, 9, f.t) * (1 - 0.5 * smooth(64, 75, f.t));
+        const s = [1.9, 2, 2.3, 1.3][f.sp] * grown;
+        this.row(f.y).add(f.x, f.y, 0, [N.porcino, N.amanita, N.shelf, N.champignon][f.sp], s, s, 0.5, 0.02, 0, 0, 0, 0, mix3(WHITE, [0.5, 0.42, 0.36], smooth(56, 75, f.t)), 1);
+      }
+    }
+    if (zoom > 6 && (w.yearPhase > 0.45 || w.yearPhase < 0.3)) {
+      for (const t of w.trees) {
+        if (t.nuts < 0.05 || !visible(t.x, t.y, 12)) continue;
+        for (let i = 0; i < t.nuts * 14; i++) {
+          const a = i * 2.4 + t.id;
+          const d = 2 + ((i * 0.618 + t.id * 0.37) % 1) * 9 * t.s;
+          this.flat.add(t.x + Math.cos(a) * d, t.y + Math.sin(a) * d * 0.7, 0, N.acorn, 0.85, 0.85, 0.5, 0.5, a, 0, 0, 0, t.sp === 0 ? WHITE : [0.7, 0.6, 0.55], 1);
+        }
+      }
+    }
+    for (const s of w.frutti.seeds) {
+      // Il seme sale, si lascia portare e scende dove germoglierà.
+      const t = sat((w.time - s.born) / 7);
+      if (t >= 1) continue;
+      const x = mix(s.x, s.tx, t) + Math.sin(now * 1.3 + s.tx) * 0.5;
+      const y = mix(s.y, s.ty, t);
+      if (visible(x, y)) this.top.add(x, y, 2.5 * (1 - t) + Math.sin(t * Math.PI) * 5, N.pappus, 1.5, 1.5, 0.5, 0.4, Math.sin(now * 1.7 + s.x) * 0.3, 0, 0, 0.15, WHITE, sat((1 - t) * 5));
+    }
+  }
+
   private plants(w: World, visible: (x: number, y: number, m?: number) => boolean, zoom: number, now: number): void {
     const tiny = zoom < 3.4;
     // Da lontano le corolle sono un po' più grandi, così il prato resta fiorito a ogni distanza.
@@ -559,6 +672,11 @@ export class Renderer {
       const weak = sat(1 - p.health * 1.7);
       const cold = sat(1 - w.actAt(p.x, p.y));
       if (tiny && p.bloom <= 0.12) continue;
+      if (p.size < 0.22 && zoom > 5) {
+        const s = 0.8 + p.size * 3.4;
+        b.add(p.x, p.y, 0, N.sprout, s, s, 0.5, 0.02, 0, 0.6, 0, 0, WHITE, 1);
+        continue;
+      }
       const green = mix3(WHITE, [1.02, 0.78, 0.5], Math.max(cold * 0.85, weak));
       const sw = top * (p.sp === 4 ? 0.95 : 0.85);
       if (!tiny) b.add(p.x, p.y, 0, S.stem + p.sp, sw, top, 0.5, 0.015, 0, 1, 0, 0, green, 1);
@@ -677,6 +795,13 @@ export class Renderer {
     const dry = onLand(a.kind) ? a.genes.dry - 1 : 0;
     const dark = 1 - 0.75 * Math.max(-0.2, Math.min(0.5, cold));
     const sand = Math.max(-0.2, Math.min(0.5, dry));
+    // Chi è malato ha il pelo opaco e spento; con la rogna si vede la pelle.
+    const ill = a.ill && a.kind !== 'formica' ? a.ill.load : 0;
+    if (ill > 0.1) {
+      const c: RGB = a.ill!.of === 'rogna' ? [1.12, 0.86, 0.8] : a.ill!.of === 'cotesia' ? [1.1, 1.05, 0.6] : [0.86, 0.94, 0.78];
+      this.tone = mix3(WHITE, c, ill).map((v) => v * dark) as RGB;
+      return;
+    }
     this.tone = Math.abs(cold) + Math.abs(dry) < 0.05 ? null : [dark * (1 + 0.2 * sand), dark * (1 + 0.32 * sand), dark * (1 + 0.45 * sand) + 0.04 * (1 - dark)];
   }
   private dye(c: RGB): RGB {
@@ -846,8 +971,10 @@ export class Renderer {
       this.flat.add(t.x, t.y, 0, S.shadow, 34 * t.s, 19 * t.s, 0.5, 0.5, 0, 0, 0, 0, BLACK, 0.4);
       // Da vicino le chiome che coprono il centro della scena diventano trasparenti.
       const dy = (t.y - this.cam.y) * PERSP;
-      const over = dy > -3 ? smooth(24, 9, Math.abs(t.x - this.cam.x)) * smooth(h + 14, h - 6, dy) : 0;
-      const alpha = 1 - 0.86 * over * near;
+      const [far, full] = this.selected ? [36, 21] : [24, 9];
+      const over = dy > -3 ? smooth(far, full, Math.abs(t.x - this.cam.x)) * smooth(h + 14, h - 6, dy) : 0;
+      // Con una mappa accesa conta il terreno: gli alberi diventano velature.
+      const alpha = (1 - (this.selected ? 0.95 : 0.86) * over * near) * (this.layer ? 0.22 : 1);
       const row = this.row(t.y);
       const cell = t.sp === 3 ? B.juniper : t.sp === 2 ? B.fir : B.tree + t.sp * 2;
       row.add(t.x, t.y, 0, cell, h * (t.sp === 2 ? 0.82 : 1), h, 0.5, 0.018, 0, 0.02, 0.3, 0, bark, Math.max(alpha, t.sp >= 2 ? 0 : 0.32));
@@ -907,10 +1034,14 @@ export class Renderer {
         case 'capriolo':
         case 'camoscio':
         case 'pipistrello':
+        case 'cuculo':
+          break;
+        case 'pettirosso':
+          this.row(d.y + 0.3).add(d.x, d.y, d.z - 0.8, B.nest, 2.6, 2.6, 0.5, 0.33, 0, 0, 0, 0.02, WHITE, 1);
           break;
         default: {
-          const s = { volpe: 11, lupo: 14, orso: 19, riccio: 8, biscia: 3, topo: 3.6, marmotta: 5.6 }[d.kind];
-          this.row(d.y).add(d.x, d.y, 0, d.kind === 'riccio' ? B.leaves : B.burrow, s, s, 0.5, 0.04, 0, 0, 0, 0, WHITE, 1);
+          const s = { volpe: 11, lupo: 14, orso: 19, riccio: 8, biscia: 3, topo: 3.6, marmotta: 5.6, cinghiale: 13 }[d.kind];
+          this.row(d.y).add(d.x, d.y, 0, d.kind === 'riccio' || d.kind === 'cinghiale' ? B.leaves : B.burrow, s, s, 0.5, 0.04, 0, 0, 0, 0, WHITE, 1);
         }
       }
     }
@@ -979,6 +1110,13 @@ export class Renderer {
     this.coat(a);
     this.drawBeast(z > 6 ? this.top : this.row(y + 0.6), a.kind, x, y, z, flip, a.genes.size * grown, a.moving, now, a.id, a.state, a);
     this.tone = null;
+    if (a.state.startsWith('canta') && !a.moving && this.cam.zoom > 8) {
+      // Il canto, scritto sul rigo: chi ha imparato un altro dialetto ha note di un altro colore.
+      for (let i = 0; i < 2; i++) {
+        const t = (now * 0.4 + a.id * 0.37 + i * 0.5) % 1;
+        this.top.add(x + 1.6 + t * 2.4, y, z + size * 0.7 + t * 2.6 + Math.sin(now * 3 + i) * 0.3, N.song, 1.5, 1.5, 0.5, 0.5, Math.sin(now * 2 + i) * 0.2, 0, 0, 0.3, hsl(a.song * 0.85, 0.9, 1.4), Math.sin(t * Math.PI) * 0.9);
+      }
+    }
   }
 
   /** Un vertebrato di fianco, con zampe e ali che si muovono. */
@@ -986,7 +1124,7 @@ export class Renderer {
     const s = SIZE[kind] * k;
     const part = (cell: number, dx: number, dz: number, w: number, h: number, ax: number, ay: number, rot = 0, c: RGB = WHITE): void => b.add(x + dx * f, y, z + dz, cell, w * f, h, ax, ay, rot * f, 0, 0, 0.02, this.dye(c), 1);
     const run = state === 'fugge' || state === 'scatta' || state.startsWith('insegue');
-    const eats = state.startsWith('bruca') || state === 'mangia una carcassa' || state.startsWith('scava') || state.startsWith('cerca bacche') || state.startsWith('fa scorta');
+    const eats = state.startsWith('bruca') || state === 'mangia una carcassa' || state.startsWith('scava') || state.startsWith('cerca bacche') || state.startsWith('fa scorta') || state.startsWith('mangia ') || state.startsWith('si batte') || state.startsWith('si scontra') || state.startsWith('rivolta la terra');
     /** Quattro zampe che si alternano a coppie; al galoppo il corpo si alza. */
     const quad = (body: number, legs: [number, number], top: number, wide: number, foot: number, far: RGB, near: RGB, tail?: () => void): number => {
       const pace = now * (run ? 15 : 7.5) + id;
@@ -1023,6 +1161,8 @@ export class Renderer {
       case 'lepre': {
         const hop = now * (run ? 13 : 7) + id;
         if (moving) part(B.hareRun, 0, Math.abs(Math.sin(hop)) * (run ? 2.4 : 1.2), s, s, 0.5, 0.2, Math.cos(hop) * Math.sign(Math.sin(hop)) * 0.2);
+        else if (state === 'fa a pugni') part(B.hare, 0, Math.abs(Math.sin(now * 8 + id)) * 0.8, s, s, 0.4, 0.11, 0.75 + Math.sin(now * 17 + id) * 0.14);
+        else if (state === 'resta immobile') part(B.hare, 0, -0.03 * s, s, s * 0.86, 0.5, 0.11, 0);
         else part(B.hare, 0, 0, s, s, 0.5, 0.11, state.startsWith('bruca') ? -0.16 + Math.sin(now * 5) * 0.02 : 0);
         break;
       }
@@ -1055,6 +1195,17 @@ export class Renderer {
       case 'orso':
         quad(B.bear, [118, 316], 0.37, 0.62, 0.05, [0.24, 0.15, 0.1], [0.4, 0.26, 0.18]);
         break;
+      case 'cinghiale':
+        if (a.age < VERT.cinghiale.adult * 0.5) part(N.piglet, 0, moving ? Math.abs(Math.sin(now * 14 + id)) * 0.35 : 0, s, s, 0.5, 0.05, moving ? Math.sin(now * 14 + id) * 0.05 : 0);
+        else quad(N.boar, [150, 322], 0.35, 0.5, 0.06, [0.24, 0.17, 0.13], [0.36, 0.26, 0.2], () => part(N.boarTail, -0.37 * s, 0.62 * s, 0.2 * s, 0.2 * s, 0.9, 0.65, Math.sin(now * 5 + id) * 0.2));
+        break;
+      case 'pettirosso':
+      case 'cuculo': {
+        const robin = kind === 'pettirosso';
+        if (!moving || z < 0.4) part(robin ? N.robin : N.cuckoo, 0, moving ? Math.abs(Math.sin(now * 12 + id)) * 0.7 : 0, s, s, 0.5, 0.05, state.startsWith('canta') ? 0.12 + Math.sin(now * 6 + id) * 0.05 : state.startsWith('mangia') || state.startsWith('segue') ? -0.2 + Math.sin(now * 7 + id) * 0.12 : Math.sin(now * 2 + id) * 0.03);
+        else flapper(() => part(robin ? N.robinFly : N.cuckooFly, 0, 0, s, s, 0.5, 0.5, Math.sin(now * 2 + id) * 0.08), robin ? N.robinWing : N.cuckooWing, 0.05 * s, s * 0.85, s * 0.9, robin ? 24 : 9, WHITE);
+        break;
+      }
       case 'corvo':
         if (!moving || z < 0.4) part(B.crow, 0, moving ? Math.abs(Math.sin(now * 9 + id)) * 0.4 : 0, s, s, 0.5, 0.125, state.startsWith('mangia') ? -0.35 + Math.sin(now * 7) * 0.15 : state === 'gracchia' ? Math.sin(now * 5 + id) * 0.09 : 0);
         else flapper(() => part(B.crow, 0, 0, s, s * 0.8, 0.5, 0.5, -0.32), B.owlWing, 0.2, s, s * 1.05, 6.5, [0.26, 0.28, 0.4]);
@@ -1237,15 +1388,33 @@ export class Renderer {
       const grown = list.filter((a) => !kids.includes(a));
       grown.forEach((a, i) => this.drawBeast(this.top, d.kind, d.x + (i - (grown.length - 1) / 2) * s * 0.4 * k, d.y, z - s * 0.3 * k + (VERT[d.kind].bird ? 0 : 0.1), i % 2 ? -1 : 1, k * (grown.length > 1 ? 0.68 : 0.86), false, now, a.id, 'dorme', a));
       const eggs = kids.find((a) => a.kind === 'uovo');
+      const cuckoo = eggs && kids.find((a) => a.of === 'cuculo' && a !== eggs);
+      if (cuckoo) this.top.add(d.x, d.y, z - s * 0.2 * k, B.egg, s * 0.32 * k, s * 0.35 * k, 0.5, 0.2, 0.2, 0, 0, 0.3, shell(cuckoo), 1);
       const n = eggs ? eggs.clutch : kids.length;
       for (let i = 0; i < n; i++) {
         const px = d.x + (i - (n - 1) / 2) * Math.min(0.34, 1.05 / n) * s * k;
         const pz = z - s * 0.42 * k + Math.abs(i - (n - 1) / 2) * 0.05 * s * k;
-        if (eggs) this.top.add(px, d.y, pz, B.egg, s * 0.24 * k, s * 0.26 * k, 0.5, 0.2, 0, 0, 0, 0.3, WHITE, 1);
-        else this.drawBeast(this.top, d.kind, px, d.y, pz, i % 2 ? 1 : -1, k * (0.24 + 0.2 * sat(kids[i].age / VERT[d.kind].wean)), false, now, kids[i].id, 'dorme', kids[i]);
+        if (eggs) this.top.add(px, d.y, pz, B.egg, s * 0.24 * k, s * 0.26 * k, 0.5, 0.2, 0, 0, 0, 0.3, shell(eggs), 1);
+        else this.drawBeast(this.top, kids[i].kind as Beast, px, d.y, pz, i % 2 ? 1 : -1, k * (0.24 + 0.2 * sat(kids[i].age / VERT[d.kind].wean)), false, now, kids[i].id, 'dorme', kids[i]);
       }
     }
     if (!this.xray) return;
+    if (zoom > 4) {
+      // Sotto terra: i fili dei funghi portano zucchero dagli alberi grandi ai piccoli della stessa specie.
+      for (const t of w.trees) {
+        if (t.state !== 'vivo' || t.s > 0.5 || !visible(t.x, t.y, 10)) continue;
+        const m = w.mentor(t);
+        if (!m) continue;
+        const d = Math.hypot(m.x - t.x, m.y - t.y);
+        const n = Math.ceil(d / 0.8);
+        for (let i = 0; i <= n; i++) {
+          const k = i / n;
+          const bend = Math.sin(k * Math.PI) * Math.sin(t.id) * 3;
+          const lit = Math.max(0, Math.sin((k + now * 0.35 + t.id) * TAU));
+          this.top.add(mix(m.x, t.x, k) + bend, mix(m.y, t.y, k) + bend * 0.5, 0.1, S.mote, 0.7 + lit * 0.7, 0.7 + lit * 0.7, 0.5, 0.5, 0, 0, 0, 0.7, mix3([0.86, 0.78, 0.6], [1, 0.86, 0.3], lit), 0.5 + 0.5 * lit);
+        }
+      }
+    }
     for (const n of w.nests) {
       const hive = n.type === 'alveare';
       const r = Math.max(hive ? 3.3 : 2.4, 21 / zoom);
@@ -1334,6 +1503,9 @@ export class Renderer {
     gl.uniform1i(g.u.uAcqua, 2);
     this.bind(3, this.suoloTex);
     gl.uniform1i(g.u.uSuolo, 3);
+    this.bind(4, this.landTex);
+    gl.uniform1i(g.u.uLand, 4);
+    gl.uniform1i(g.u.uLayer, LAYERS.indexOf(this.layer));
     gl.uniform1fv(g.u['uLevels[0]'], w.levels);
     gl.uniform1fv(g.u['uBrims[0]'], w.brims);
     gl.uniform1fv(g.u['uAlgae[0]'], w.algae);
@@ -1352,6 +1524,8 @@ export class Renderer {
     gl.bindVertexArray(this.spriteVao);
     this.bind(0, this.atlasTex);
     gl.uniform1i(s.u.uAtlas, 0);
+    this.bind(2, this.atlas2);
+    gl.uniform1i(s.u.uAtlas2, 2);
     gl.uniform2f(s.u.uCam, cam.x, cam.y * PERSP);
     gl.uniform2f(s.u.uScale, 1 / halfX, 1 / halfY);
     gl.uniform1f(s.u.uTime, now);

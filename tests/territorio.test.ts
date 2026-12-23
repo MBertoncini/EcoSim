@@ -81,6 +81,6 @@ describe('territorio', () => {
     expect(s.world.terra).toBeUndefined();
     const again = restore(unpack(pack(s)));
     expect(again.terra).toEqual(w.terra);
-    expect(pack(snapshot(again)).length).toBeLessThan(30_000_000);
+    expect(pack(snapshot(again)).length).toBeLessThan(33_000_000);
   });
 });

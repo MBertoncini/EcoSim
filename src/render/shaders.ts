@@ -32,6 +32,7 @@ precision highp float;
 in vec2 vWorld; out vec4 o;
 uniform sampler2D uField; uniform vec2 uSize; uniform sampler2D uTerra; uniform vec4 uSeason;
 uniform vec3 uSky; uniform float uNight; uniform sampler2D uAcqua; uniform sampler2D uSuolo; uniform float uLevels[8]; uniform float uBrims[3]; uniform float uAlgae[8];
+uniform sampler2D uLand; uniform int uLayer;
 ${COMMON}${LIGHT}${SNOW}
 void main(){
   vec2 w=vWorld;
@@ -79,6 +80,11 @@ void main(){
   meadow*=clamp(1.+slope*1.15,.5,1.35);
   meadow=mix(meadow,vec3(.20,.18,.20),hatch*.30);
   meadow=mix(meadow,vec3(.68,.72,.22),f.a*.75);
+  // Sentieri: erba schiacciata, poi terra nuda. Li fa chi passa sempre dalla stessa parte.
+  vec4 land=texture(uLand,w/uSize+vec2(n2-.5,n-.5)*.0012);
+  meadow=mix(meadow,mix(vec3(.72,.66,.44),vec3(.60,.49,.34),smoothstep(.25,.7,land.r))*(.93+.12*grain),smoothstep(.07,.45,land.r)*.62*(1.-bare0)*(1.-smoothstep(.2,.6,snow)));
+  // Dove si bruca troppo l'erba è rasata e giallina.
+  meadow=mix(meadow,vec3(.76,.71,.47),smoothstep(.4,.05,land.b)*.35*(1.-bare0)*(1.-snow));
   // Stagno, con le linee di costa delle vecchie incisioni
   float depth=smoothstep(1.,.35,d);
   vec3 water=mix(vec3(.50,.68,.62),vec3(.13,.31,.38),depth);
@@ -130,8 +136,18 @@ void main(){
   float rim=smoothstep(2.4,3.4,edge)*(1.-smoothstep(3.4,7.5,edge));
   col*=1.-rim*.15;
   vec3 stain=mix(paper,meadow,.20*smoothstep(-5.,3.,edge));
+  if(uLayer>0&&mask>.5){
+    // Le mappe tematiche: tinte piatte a gradini, come in un atlante.
+    // Paura, zecche e sentieri si concentrano in pochi posti: la radice fa vedere anche i valori bassi.
+    float v=uLayer==1?sqrt(land.g*1.2):uLayer==2?land.b:uLayer==3?sqrt(land.a*1.4):pow(land.r,.4);
+    float q=floor(clamp(v,0.,.999)*7.+(noise(w*.5)-.5)*.5)/6.;
+    vec3 ramp=uLayer==1?mix(vec3(.97,.90,.72),vec3(.62,.07,.16),q):uLayer==2?mix(vec3(.93,.80,.50),vec3(.10,.42,.18),q):uLayer==3?mix(vec3(.94,.91,.82),vec3(.36,.12,.46),q):mix(vec3(.93,.90,.80),vec3(.35,.18,.08),q);
+    col=mix(vec3(dot(col,vec3(.33))),ramp,.72+.22*clamp(q,0.,1.));
+  }
   // Le nuvole passano sul prato, non sulla carta.
-  o=vec4(mix(stain*uLight,lit(col,w),mask),1);
+  // Una mappa si deve leggere anche di notte.
+  vec3 seen=uLayer>0?mix(lit(col,w),col,.7):lit(col,w);
+  o=vec4(mix(stain*uLight,seen,mask),1);
 }`;
 
 export const SPRITE_VS = `#version 300 es
@@ -144,7 +160,7 @@ uniform vec2 uCam; uniform vec2 uScale; uniform float uWind; uniform float uTime
 uniform sampler2D uTerra; uniform vec2 uSize;
 ${SNOW}
 out float vSnow; out float vSlope;
-out vec2 vUv; out vec4 vTint; out vec2 vWorld; out float vH; flat out float vKind; flat out float vEmis;
+out vec2 vUv; out vec4 vTint; out vec2 vWorld; out float vH; flat out float vKind; flat out float vEmis; flat out float vSheet;
 const float P=${PERSP};
 void main(){
   vec2 l=(aCorner-iB.zw)*iB.xy;
@@ -160,21 +176,25 @@ void main(){
   vec2 q=(p-uCam)*uScale;
   gl_Position=vec4(q.x,-q.y,0,1);
   if(iC.z>2.5) gl_Position=vec4(iA.x+l.x*uScale.x, iA.y+l.y*uScale.y, 0, 1);
-  float big=step(999.5,iA.w), id=iA.w-1000.*big;
-  float col=mod(id,16.), row=floor(id/16.);
+  // Da 2000 in su le figure stanno sul secondo foglio, che ha otto caselle per lato.
+  vSheet=step(1999.5,iA.w);
+  float cell=iA.w-2000.*vSheet, side=16.-8.*vSheet;
+  float big=step(999.5,cell), id=cell-1000.*big;
+  float col=mod(id,side), row=floor(id/side);
   vec4 tq=textureLod(uTerra,iA.xy/uSize,0.);
   vSnow=snowOn(tq.r); vSlope=tq.g-.5;
-  vUv=(vec2(col,row)+vec2(aCorner.x,1.-aCorner.y)*(.972+big*1.)+.014)/16.;
+  vUv=(vec2(col,row)+vec2(aCorner.x,1.-aCorner.y)*(.972+big*1.)+.014)/side;
   vTint=iD; vWorld=vec2(w.x+l.x,w.y); vH=h; vKind=iC.z; vEmis=iC.w;
 }`;
 
 export const SPRITE_FS = `#version 300 es
 precision highp float;
-in vec2 vUv; in vec4 vTint; in vec2 vWorld; in float vH; flat in float vKind; flat in float vEmis; out vec4 o;
-uniform sampler2D uAtlas; uniform float uIsShadow; uniform vec4 uSeason; uniform vec3 uGlow; in float vSnow; in float vSlope;
+in vec2 vUv; in vec4 vTint; in vec2 vWorld; in float vH; flat in float vKind; flat in float vEmis; flat in float vSheet; out vec4 o;
+uniform sampler2D uAtlas; uniform sampler2D uAtlas2; uniform float uIsShadow; uniform vec4 uSeason; uniform vec3 uGlow; in float vSnow; in float vSlope;
 ${COMMON}${LIGHT}
 void main(){
-  vec4 t=texture(uAtlas,vUv);
+  vec2 gx=dFdx(vUv), gy=dFdy(vUv);
+  vec4 t=vSheet>.5?textureGrad(uAtlas2,vUv,gx,gy):textureGrad(uAtlas,vUv,gx,gy);
   if(t.a<.004) discard;
   if(uIsShadow>.5){ o=vec4(.05,.07,.12,1)*t.a*vTint.a*.26; return; }
   vec3 c=t.rgb*vTint.rgb;

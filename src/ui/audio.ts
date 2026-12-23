@@ -6,6 +6,7 @@ export class Ambience {
   private rain!: GainNode;
   private buzz!: GainNode;
   private crickets!: GainNode;
+  private nextCuckoo = 0;
   private nextBird = 0;
   private nextCroak = 0;
   private nextHoot = 0;
@@ -89,7 +90,7 @@ export class Ambience {
     this.crickets.connect(this.master);
   }
 
-  update(s: { light: number; act: number; rain: boolean; bees: number; frogs: number; owls: number; wolves: number; crows: number; peckers: number; time: number }): void {
+  update(s: { light: number; act: number; rain: boolean; bees: number; frogs: number; owls: number; wolves: number; crows: number; peckers: number; cuckoos: number; time: number }): void {
     if (!this.ctx || !this.on) return;
     const t = this.ctx.currentTime;
     const set = (g: GainNode, v: number): void => void g.gain.setTargetAtTime(v, t, 0.8);
@@ -201,6 +202,27 @@ export class Ambience {
         o.connect(g).connect(this.master);
         o.start(at);
         o.stop(at + 0.04);
+      }
+    }
+    if (s.cuckoos > 0 && t > this.nextCuckoo) {
+      // Due note, una terza minore: la seconda è la più bassa.
+      this.nextCuckoo = t + 6 + Math.random() * 12;
+      const times = 2 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < times; i++) {
+        for (const [f, dt, len] of [[660, 0, 0.16], [545, 0.3, 0.26]]) {
+          const o = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          const at = t + i * 1.15 + dt;
+          o.type = 'triangle';
+          o.frequency.setValueAtTime(f * 1.02, at);
+          o.frequency.linearRampToValueAtTime(f, at + len);
+          g.gain.setValueAtTime(0, at);
+          g.gain.linearRampToValueAtTime(0.03, at + 0.03);
+          g.gain.linearRampToValueAtTime(0, at + len + 0.05);
+          o.connect(g).connect(this.master);
+          o.start(at);
+          o.stop(at + len + 0.1);
+        }
       }
     }
     if (s.light > 0.5 && !s.rain && t > this.nextBird) {

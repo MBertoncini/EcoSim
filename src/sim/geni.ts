@@ -31,7 +31,8 @@ export const parched = (kind: Kind, g: Genes, dry: number): number => pos(dry - 
 /** Nessun gene è gratis: corpi grandi, veloci, attenti o ben protetti consumano di più. */
 export function upkeep(kind: Kind, g: Genes): number {
   const body = 1 + 0.35 * (g.size - 1) + 0.35 * (g.speed - 1) + 0.2 * (g.sense - 1);
-  return onLand(kind) ? body + 0.25 * (g.cold - 1) + 0.25 * (g.dry - 1) : body;
+  // Le difese dalle malattie si pagano anche quando nessuno è malato.
+  return (onLand(kind) ? body + 0.25 * (g.cold - 1) + 0.25 * (g.dry - 1) : body) + 0.22 * (g.immune - 1);
 }
 
 /** Quanto consuma un animale dove si trova, rispetto a uno tipico in un posto mite. */
