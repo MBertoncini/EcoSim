@@ -2,9 +2,9 @@ import { ANIMALS, VERT, type Beast } from '../sim/species.ts';
 import type { Animal } from '../sim/world.ts';
 import { B } from './bosco.ts';
 import { IDENT, Mesh, Skin, boxOf, mul, put, shift, stretch, turn, type Bone, type Mat, type Placing, type Pt } from './maglia.ts';
-import { LIMB_OF, NUDI, STRISCE, zampa, type Box } from './membra.ts';
+import { LIMB_OF, NUDI, PIEDI, STRISCE, ZAMPE, type Arto, type Box, type Zampe } from './membra.ts';
 import { M } from './monti.ts';
-import { C, drift, glance, newborn, posture, type Habit, type Moto } from './moto.ts';
+import { C, PASSO, drift, glance, newborn, posture, type Habit, type Moto } from './moto.ts';
 import { N } from './nuovi.ts';
 import { PERSP } from './shaders.ts';
 import { S } from './sprites.ts';
@@ -48,8 +48,8 @@ interface Rig {
   neck: Pt;
   poll: Pt;
   nose: Pt;
-  /** Mezza larghezza delle strisce di zampa davanti e dietro. */
-  wide: [number, number];
+  /** Riga del ventre: è quella che tocca terra quando si sdraia. */
+  keel: number;
   habit: Habit;
   /** Quanto la schiena si piega al galoppo. */
   flex: number;
@@ -57,14 +57,12 @@ interface Rig {
   hops: 'mai' | 'sempre' | 'fuga';
   eye: [number, number, number, RGB];
   tail?: { skin: Skin; at: Pt; w: number; pivot: Pt; tip: Pt };
-  /** Inclinazione del corpo quando cammina, per chi è disegnato seduto. */
-  level?: number;
   /** Quanto si china con le spalle, e non solo col collo, per arrivare a terra. */
   stoops?: number;
 }
 
 function rig(box: Box, area: [number, number, number, number], cells: [number, number], ground: number, p: { hip: Pt; shoulder: Pt; rump: Pt; mid: Pt; neck: Pt; poll: Pt; nose: Pt; tail?: Bone }, rest: Omit<Rig, 'body' | 'n' | 'ground' | 'hip' | 'shoulder' | 'mid' | 'neck' | 'poll' | 'nose'>): Rig {
-  const bones: Bone[] = [[...p.mid, ...p.rump], [...p.mid, p.shoulder[0], p.neck[1] + 20], [...p.neck, ...p.poll], [...p.poll, ...p.nose]];
+  const bones: Bone[] = [[...p.mid, ...p.rump], [...p.mid, p.shoulder[0], p.neck[1] + 20], [...p.neck, (p.neck[0] + p.poll[0]) / 2, (p.neck[1] + p.poll[1]) / 2], [(p.neck[0] + p.poll[0]) / 2, (p.neck[1] + p.poll[1]) / 2, ...p.poll], [...p.poll, ...p.nose]];
   if (p.tail) bones.push(p.tail);
   return { body: new Skin(box, bones, area, cells), n: box.w, ground, hip: p.hip, shoulder: p.shoulder, mid: p.mid, neck: p.neck, poll: p.poll, nose: p.nose, ...rest };
 }
@@ -72,38 +70,42 @@ const tailOf = (cell: number, at: Pt, w: number, root: Pt, knee: Pt, tip: Pt): R
   skin: new Skin(boxOf(cell), [[...root, ...knee], [...knee, ...tip]], [0, 0, boxOf(cell).w, boxOf(cell).w], [8, 6]), at, w, pivot: root, tip: knee,
 });
 
-let rigs: Partial<Record<Beast | 'cinghialetto', Rig>> | null = null;
+type Corpo = Beast | 'cinghialetto' | 'scoiattoloCorre';
+let rigs: Partial<Record<Corpo, Rig>> | null = null;
 /** Le figure si costruiscono una volta sola, al primo uso. */
-function rigOf(kind: Beast | 'cinghialetto'): Rig | undefined {
+function rigOf(kind: Corpo): Rig | undefined {
   rigs ??= {
-    capriolo: rig(boxOf(B.deer), [70, 6, 492, 300], [18, 13], 491, { hip: [150, 214], shoulder: [326, 218], rump: [96, 200], mid: [236, 210], neck: [340, 160], poll: [404, 90], nose: [474, 118] },
-      { wide: [44, 58], habit: { graze: [-1.62, 0.5, 1.05, 0.2], proud: 0.24, tail: 0, sits: 0 }, flex: 0.62, hops: 'mai', eye: [424, 92, 10, [0.62, 0.38, 0.2]] }),
-    camoscio: rig(boxOf(M.chamois), [70, 4, 492, 304], [18, 13], 491, { hip: [146, 220], shoulder: [322, 220], rump: [94, 210], mid: [232, 214], neck: [334, 160], poll: [396, 108], nose: [470, 140] },
-      { wide: [46, 60], habit: { graze: [-1.4, 0.45, 1.25, 0.2], proud: 0.2, tail: 0, sits: 0 }, flex: 0.7, hops: 'mai', eye: [422, 113, 9, [0.17, 0.11, 0.07]] }),
-    cinghiale: rig(boxOf(N.boar), [34, 40, 508, 344], [18, 12], 481, { hip: [146, 238], shoulder: [318, 238], rump: [70, 215], mid: [226, 215], neck: [340, 180], poll: [388, 172], nose: [494, 230] },
-      { wide: [42, 52], stoops: 0.85, habit: { graze: [-0.3, 0.02, 0.3, 0.16], proud: 0.12, tail: 0, sits: 0 }, flex: 0.5, hops: 'mai', eye: [420, 176, 9, [0.36, 0.28, 0.22]],
+    capriolo: rig(boxOf(B.deer), [70, 6, 492, 300], [18, 13], 491, { hip: [138, 200], shoulder: [340, 200], rump: [96, 200], mid: [236, 210], neck: [340, 160], poll: [404, 90], nose: [474, 118] },
+      { keel: 278, habit: { graze: [-1.62, 0.5, 1.05, 0.2], proud: 0.24, tail: 0, sits: 0 }, flex: 0.62, hops: 'mai', eye: [424, 92, 10, [0.62, 0.38, 0.2]] }),
+    camoscio: rig(boxOf(M.chamois), [70, 4, 492, 304], [18, 13], 491, { hip: [138, 206], shoulder: [338, 206], rump: [94, 210], mid: [232, 214], neck: [334, 160], poll: [396, 108], nose: [470, 140] },
+      { keel: 286, habit: { graze: [-1.4, 0.45, 1.25, 0.2], proud: 0.2, tail: 0, sits: 0 }, flex: 0.7, hops: 'mai', eye: [422, 113, 9, [0.17, 0.11, 0.07]] }),
+    cinghiale: rig(boxOf(N.boar), [34, 40, 508, 344], [18, 12], 481, { hip: [132, 234], shoulder: [322, 226], rump: [70, 215], mid: [226, 215], neck: [340, 180], poll: [388, 172], nose: [494, 230] },
+      { keel: 332, stoops: 0.85, habit: { graze: [-0.3, 0.02, 0.3, 0.16], proud: 0.12, tail: 0, sits: 0 }, flex: 0.5, hops: 'mai', eye: [420, 176, 9, [0.36, 0.28, 0.22]],
         tail: tailOf(N.boarTail, [66, 196], 100, [236, 90], [160, 130], [148, 238]) }),
-    cinghialetto: rig(NUDI.piglet, [28, 66, 252, 212], [12, 8], 243, { hip: [82, 156], shoulder: [168, 158], rump: [44, 150], mid: [124, 146], neck: [174, 134], poll: [194, 124], nose: [242, 156] },
-      { wide: [20, 25], stoops: 0.6, habit: { graze: [-0.35, 0, 0.4, 0.16], proud: 0.15, tail: 0, sits: 0 }, flex: 0.8, hops: 'mai', eye: [212, 136, 7, [0.66, 0.45, 0.25]] }),
-    lupo: rig(boxOf(B.wolf), [70, 62, 512, 318], [18, 11], 476, { hip: [146, 226], shoulder: [336, 236], rump: [98, 222], mid: [242, 222], neck: [346, 176], poll: [398, 146], nose: [500, 178] },
-      { wide: [44, 56], habit: { graze: [-1.05, 0.25, 0.85, 0.2], proud: 0.26, tail: 0.5, sits: 0 }, flex: 1, hops: 'mai', eye: [436, 152, 9, [0.52, 0.48, 0.43]],
+    cinghialetto: rig(NUDI.piglet, [28, 66, 252, 212], [12, 8], 243, { hip: [80, 150], shoulder: [170, 148], rump: [44, 150], mid: [124, 146], neck: [174, 134], poll: [194, 124], nose: [242, 156] },
+      { keel: 200, stoops: 0.6, habit: { graze: [-0.35, 0, 0.4, 0.16], proud: 0.15, tail: 0, sits: 0 }, flex: 0.8, hops: 'mai', eye: [212, 136, 7, [0.66, 0.45, 0.25]] }),
+    lupo: rig(boxOf(B.wolf), [70, 62, 512, 318], [18, 11], 476, { hip: [142, 216], shoulder: [342, 218], rump: [98, 222], mid: [242, 222], neck: [346, 176], poll: [398, 146], nose: [500, 178] },
+      { keel: 302, habit: { graze: [-1.05, 0.25, 0.85, 0.2], proud: 0.26, tail: 0.5, sits: 0 }, flex: 1, hops: 'mai', eye: [436, 152, 9, [0.52, 0.48, 0.43]],
         tail: tailOf(B.wolfTail, [112, 226], 200, [492, 218], [250, 250], [40, 334]) }),
-    volpe: rig(boxOf(B.fox), [84, 74, 512, 344], [18, 11], 471, { hip: [156, 262], shoulder: [332, 268], rump: [110, 260], mid: [240, 260], neck: [346, 212], poll: [392, 172], nose: [498, 201] },
-      { wide: [37, 50], habit: { graze: [-1.05, 0.2, 0.6, 0.2], proud: 0.28, tail: 0.2, sits: 0 }, flex: 1.1, hops: 'mai', eye: [436, 180, 9, [0.74, 0.38, 0.17]],
+    volpe: rig(boxOf(B.fox), [84, 74, 512, 344], [18, 11], 471, { hip: [151, 252], shoulder: [342, 252], rump: [110, 260], mid: [240, 260], neck: [346, 212], poll: [392, 172], nose: [498, 201] },
+      { keel: 324, habit: { graze: [-1.05, 0.2, 0.6, 0.2], proud: 0.28, tail: 0.2, sits: 0 }, flex: 1.1, hops: 'mai', eye: [436, 180, 9, [0.74, 0.38, 0.17]],
         tail: tailOf(B.foxTail, [122, 252], 262, [490, 246], [270, 250], [30, 312]) }),
-    orso: rig(boxOf(B.bear), [44, 104, 512, 366], [18, 11], 486, { hip: [134, 262], shoulder: [322, 262], rump: [70, 250], mid: [232, 240], neck: [344, 190], poll: [386, 180], nose: [490, 212] },
-      { wide: [62, 74], stoops: 0.75, habit: { graze: [-0.7, 0.2, 0.7, 0.2], proud: 0.2, tail: 0, sits: 0 }, flex: 0.75, hops: 'mai', eye: [424, 184, 9, [0.42, 0.28, 0.19]] }),
-    riccio: rig(NUDI.hedgehog, [40, 190, 512, 456], [14, 9], 456, { hip: [158, 398], shoulder: [348, 398], rump: [80, 400], mid: [240, 370], neck: [330, 380], poll: [384, 372], nose: [488, 406] },
-      { wide: [22, 24], habit: { graze: [-0.2, -0.16, 0.2, 0.06], proud: 0.22, tail: 0, sits: 0 }, flex: 0.2, hops: 'mai', eye: [424, 376, 10, [0.6, 0.46, 0.33]] }),
-    topo: rig(NUDI.mouse, [2, 206, 512, 456], [16, 9], 454, { hip: [176, 372], shoulder: [326, 384], rump: [124, 390], mid: [232, 360], neck: [326, 350], poll: [366, 340], nose: [480, 380], tail: [112, 402, 20, 304] },
-      { wide: [22, 38], habit: { graze: [-0.36, -0.22, 0.2, 0.05], proud: 0.3, tail: 0, sits: 0.32 }, flex: 1.1, hops: 'fuga', eye: [406, 336, 16, [0.72, 0.52, 0.33]] }),
-    marmotta: rig(NUDI.marmot, [0, 88, 254, 234], [14, 8], 243, { hip: [80, 186], shoulder: [168, 190], rump: [46, 190], mid: [118, 172], neck: [168, 140], poll: [192, 126], nose: [246, 142], tail: [50, 206, 8, 224] },
-      { wide: [15, 20], habit: { graze: [-0.7, -0.1, 0.45, 0.12], proud: 0.3, tail: 0, sits: 0.12 }, flex: 1, hops: 'fuga', eye: [212, 122, 8, [0.63, 0.49, 0.31]] }),
-    scoiattolo: rig(NUDI.squirrel, [72, 14, 254, 244], [11, 13], 241, { hip: [118, 200], shoulder: [178, 164], rump: [92, 220], mid: [142, 176], neck: [172, 134], poll: [186, 112], nose: [234, 116] },
-      { wide: [14, 24], habit: { graze: [-0.5, -0.4, 0.2, 0.3], proud: 0.2, tail: 0, sits: 0.02 }, flex: 1.3, hops: 'sempre', eye: [208, 104, 10, [0.71, 0.35, 0.12]], level: -0.72,
+    orso: rig(boxOf(B.bear), [44, 104, 512, 366], [18, 11], 486, { hip: [127, 254], shoulder: [332, 240], rump: [70, 250], mid: [232, 240], neck: [344, 190], poll: [386, 180], nose: [490, 212] },
+      { keel: 347, stoops: 0.75, habit: { graze: [-0.7, 0.2, 0.7, 0.2], proud: 0.2, tail: 0, sits: 0 }, flex: 0.75, hops: 'mai', eye: [424, 184, 9, [0.42, 0.28, 0.19]] }),
+    riccio: rig(NUDI.hedgehog, [40, 190, 512, 456], [14, 9], 456, { hip: [158, 392], shoulder: [344, 392], rump: [80, 400], mid: [240, 370], neck: [330, 380], poll: [384, 372], nose: [488, 406] },
+      { keel: 446, habit: { graze: [-0.2, -0.16, 0.2, 0.06], proud: 0.22, tail: 0, sits: 0 }, flex: 0.2, hops: 'mai', eye: [424, 376, 10, [0.6, 0.46, 0.33]] }),
+    topo: rig(NUDI.mouse, [2, 206, 512, 456], [16, 9], 454, { hip: [172, 372], shoulder: [322, 380], rump: [124, 390], mid: [232, 360], neck: [326, 350], poll: [366, 340], nose: [480, 380], tail: [112, 402, 20, 304] },
+      { keel: 442, habit: { graze: [-0.36, -0.22, 0.2, 0.05], proud: 0.3, tail: 0, sits: 0.32 }, flex: 1.1, hops: 'fuga', eye: [406, 336, 16, [0.72, 0.52, 0.33]] }),
+    marmotta: rig(NUDI.marmot, [0, 88, 254, 234], [14, 8], 243, { hip: [78, 180], shoulder: [172, 184], rump: [46, 190], mid: [118, 172], neck: [168, 140], poll: [192, 126], nose: [246, 142], tail: [50, 206, 8, 224] },
+      { keel: 225, habit: { graze: [-0.7, -0.1, 0.45, 0.12], proud: 0.3, tail: 0, sits: 0.12 }, flex: 1, hops: 'fuga', eye: [212, 122, 8, [0.63, 0.49, 0.31]] }),
+    scoiattolo: rig(NUDI.squirrel, [72, 14, 254, 244], [11, 13], 241, { hip: [120, 192], shoulder: [176, 160], rump: [92, 220], mid: [142, 176], neck: [172, 134], poll: [186, 112], nose: [234, 116] },
+      { keel: 236, habit: { graze: [-0.5, -0.4, 0.2, 0.3], proud: 0.2, tail: 0, sits: 0.02 }, flex: 1.3, hops: 'sempre', eye: [208, 104, 10, [0.71, 0.35, 0.12]],
         tail: { skin: new Skin(boxOf(M.squirrelTail), [[176, 232, 112, 150], [112, 150, 60, 50]], [36, 10, 204, 250], [8, 9]), at: [104, 226], w: 243, pivot: [184, 240], tip: [112, 150] } }),
-    lepre: rig(NUDI.hareTorso, [40, 196, 420, 360], [15, 9], 442, { hip: [150, 290], shoulder: [344, 290], rump: [90, 286], mid: [240, 276], neck: [340, 246], poll: [384, 232], nose: [478, 236] },
-      { wide: [30, 48], habit: { graze: [-0.62, -0.28, 0.2, 0.16], proud: 0.16, tail: 0, sits: 0.5 }, flex: 1.5, hops: 'sempre', eye: [136, 118, 11, [0.69, 0.54, 0.36]] }),
+    scoiattoloCorre: rig(NUDI.squirrelRun, [26, 44, 254, 206], [16, 10], 241, { hip: [80, 160], shoulder: [172, 156], rump: [48, 158], mid: [122, 150], neck: [172, 134], poll: [190, 114], nose: [244, 122] },
+      { keel: 192, habit: { graze: [-0.5, -0.4, 0.2, 0.3], proud: 0.2, tail: 0, sits: 0 }, flex: 1.2, hops: 'sempre', eye: [214, 107, 10, [0.71, 0.35, 0.12]],
+        tail: { skin: new Skin(boxOf(M.squirrelTail), [[176, 232, 112, 150], [112, 150, 60, 50]], [36, 10, 204, 250], [8, 9]), at: [50, 160], w: 205, pivot: [184, 240], tip: [112, 150] } }),
+    lepre: rig(NUDI.hareTorso, [40, 196, 420, 360], [15, 9], 442, { hip: [144, 276], shoulder: [352, 272], rump: [90, 286], mid: [240, 276], neck: [340, 246], poll: [384, 232], nose: [478, 236] },
+      { keel: 344, habit: { graze: [-0.62, -0.28, 0.2, 0.16], proud: 0.16, tail: 0, sits: 0.5 }, flex: 1.5, hops: 'sempre', eye: [136, 118, 11, [0.69, 0.54, 0.36]] }),
   };
   return rigs[kind];
 }
@@ -116,50 +118,132 @@ const hareParts = (): { head: Skin; ear: Skin } =>
 
 /** Le andature: quota di appoggio, sfasamento delle zampe (dietro lontana, dietro vicina, davanti lontana, davanti vicina), ampiezza, alzata. */
 const GAITS = [
-  { on: 0.64, off: [0, 0.5, 0.25, 0.75], sweep: 0.235, lift: 0.06 },
-  { on: 0.48, off: [0, 0.5, 0.5, 1], sweep: 0.25, lift: 0.1 },
-  { on: 0.33, off: [0, 0.11, 0.44, 0.56], sweep: 0.42, lift: 0.15 },
-  { on: 0.36, off: [0, 0.04, 0.48, 0.56], sweep: 0.44, lift: 0.13 },
+  { on: 0.64, off: [0, 0.5, 0.25, 0.75], sweep: 0.24, lift: 0.07, curl: 0.62 },
+  { on: 0.48, off: [0, 0.5, 0.5, 1], sweep: 0.26, lift: 0.12, curl: 0.85 },
+  { on: 0.36, off: [0, 0.11, 0.44, 0.56], sweep: 0.36, lift: 0.17, curl: 1.05 },
+  { on: 0.36, off: [0, 0.04, 0.48, 0.56], sweep: 0.36, lift: 0.17, curl: 1 },
 ] as const;
 const frac = (v: number): number => v - Math.floor(v);
-/** Tre ossa per zampa, in frazioni della sua altezza. Le zampe di dietro sono più lunghe del dritto: restano piegate. */
-const HIND: [number, number, number] = [0.42, 0.42, 0.34];
-const FORE: [number, number, number] = [0.46, 0.38, 0.19];
+const INKED: RGB = [0.2, 0.145, 0.105];
+const spin = (v: Pt, a: number): Pt => [v[0] * Math.cos(a) - v[1] * Math.sin(a), v[0] * Math.sin(a) + v[1] * Math.cos(a)];
 
-/** Ginocchio e caviglia, dati anca e piede. `fold` è la parte verso cui il ginocchio sporge. */
-function bend(p: Pt, toe: Pt, len: number, [l1, l2, l3]: [number, number, number], lean: number, fold: number): Pt[] {
-  const ankle: Pt = [toe[0] - Math.sin(lean) * l3 * len, toe[1] - Math.cos(lean) * l3 * len];
-  const a = l1 * len;
-  const b = l2 * len;
-  let dx = ankle[0] - p[0];
-  let dy = ankle[1] - p[1];
-  let d = Math.hypot(dx, dy) || 1;
-  const most = (a + b) * 0.995;
-  if (d > most) {
-    // Non ci arriva: la zampa si distende e il piede si stacca.
-    const k = most / d;
-    const [ox, oy] = [ankle[0], ankle[1]];
-    ankle[0] = p[0] + dx * k;
-    ankle[1] = p[1] + dy * k;
-    toe = [toe[0] + ankle[0] - ox, toe[1] + ankle[1] - oy];
-    dx *= k;
-    dy *= k;
-    d = most;
+/**
+ * Le cinque articolazioni di una zampa, dati l'attacco, la punta del piede e quanto è raccolta.
+ * `roll` negativo alza il tallone. Se l'attacco si abbassa la zampa si piega da sola, se è troppo lontano si distende.
+ */
+function reachOut(z: Arto, hind: boolean, hang: Pt, toe: Pt, L: number, roll: number, curl: number): Pt[] {
+  const R = z.rest;
+  const from = (i: number): Pt => [R[i + 1][0] - R[i][0], R[i + 1][1] - R[i][1]];
+  const [upper, fore, shank, foot] = [from(0), from(1), from(2), from(3)];
+  const side = hind ? 1 : -1;
+  const f = spin(foot, roll);
+  // Dall'attacco al nodello, con la y verso l'alto.
+  let v: Pt = [(toe[0] - hang[0]) / L - f[0], (hang[1] - toe[1]) / L - f[1]];
+  let d = Math.hypot(...v) || 0.001;
+  const rest = Math.hypot(R[3][0] - R[0][0], R[3][1] - R[0][1]);
+  const h = Math.hypot(...upper);
+  let bent = Math.min(1.55, curl + 1.5 * Math.max(0, 1 - d / rest));
+  let e: Pt = [0, 0];
+  let l = 0;
+  const chain = (b: number): void => {
+    const k = spin(shank, side * z.fold * b);
+    e = [fore[0] + k[0], fore[1] + k[1]];
+    l = Math.hypot(...e);
+  };
+  chain(bent);
+  if (h + l < d * 1.012) {
+    // Per arrivarci si distende quel che basta: cercato per dimezzamento, così non scatta mai.
+    let lo = hind ? -0.42 : 0;
+    let hi = bent;
+    for (let i = 0; i < 12; i++) {
+      bent = (lo + hi) / 2;
+      chain(bent);
+      if (h + l < d * 1.012) hi = bent;
+      else lo = bent;
+    }
   }
-  const least = Math.abs(a - b) * 1.02 + 1;
-  const e = Math.max(d, least);
-  const along = (a * a - b * b + e * e) / (2 * e);
-  const out = Math.sqrt(Math.max(0, a * a - along * along));
-  const ux = dx / d;
-  const uy = dy / d;
-  // Perpendicolare che punta in avanti.
-  const s = uy >= 0 ? fold : -fold;
-  const knee: Pt = [p[0] + ux * along + uy * out * s, p[1] + uy * along - ux * out * s];
-  return [p, knee, ankle, toe];
+  const keep = Math.min((h + l) * 0.996, Math.max(Math.abs(h - l) * 1.03 + 0.01, d));
+  if (keep !== d) {
+    // Non ci arriva: il piede si stacca, o scivola in fuori.
+    v = [(v[0] * keep) / d, (v[1] * keep) / d];
+    d = keep;
+  }
+  const open = Math.acos(Math.min(1, Math.max(-1, (h * h + d * d - l * l) / (2 * h * d))));
+  const a = Math.atan2(v[1], v[0]) + side * open;
+  const p1: Pt = [Math.cos(a) * h, Math.sin(a) * h];
+  const p2 = spin(fore, Math.atan2(v[1] - p1[1], v[0] - p1[0]) - Math.atan2(e[1], e[0]));
+  const at = (x: number, y: number): Pt => [hang[0] + x * L, hang[1] - y * L];
+  return [hang, at(...p1), at(p1[0] + p2[0], p1[1] + p2[1]), at(...v), at(v[0] + f[0], v[1] + f[1])];
 }
 
+/** La zampa di chi è accovacciato: chi ha gli zoccoli piega i carpi sotto il petto, chi ha le dita stende le zampe davanti a sé. */
+function couch(z: Arto, hind: boolean, hoofs: boolean, hang: Pt, ground: number, L: number): Pt[] {
+  const R = z.rest;
+  const long = (i: number): number => Math.hypot(R[i + 1][0] - R[i][0], R[i + 1][1] - R[i][1]);
+  const at = (x: number, y: number): Pt => [hang[0] + x * L, ground - y * L];
+  const [, r1, r2, r3] = z.r;
+  const [, b, c, d] = [0, 1, 2, 3].map(long);
+  const toe = R[4][0] - R[3][0];
+  if (hind) {
+    // Più l'anca è alta, come in chi sta seduto, più il ginocchio punta in su.
+    const y = Math.max(r1 * 1.15, ((ground - hang[1]) / L) * 0.72);
+    const x = 0.27 - Math.sqrt(Math.max(0.01, b * b * 0.94 - (y - r2 * 1.1) ** 2));
+    return [hang, at(0.27, y), at(x, r2 * 1.1), at(x + c * 0.98, r3), at(x + c * 0.98 + toe, 0)];
+  }
+  const x = -0.15;
+  if (hoofs) return [hang, at(x, r1), at(x + b * 0.98, r2), at(x + b * 0.98 - c * 0.96, r3), at(x + b * 0.98 - c * 0.96 - d * 0.7, 0.03)];
+  return [hang, at(x, r1 * 0.95), at(x + b * 0.98, r2), at(x + b * 0.98 + c * 0.98, r3), at(x + b * 0.98 + c * 0.98 + toe, 0)];
+}
+
+/** Sul fianco le zampe si stendono verso chi guarda: davanti in avanti, dietro all'indietro. */
+function fallen(z: Arto, hind: boolean, hang: Pt, L: number, near: boolean): Pt[] {
+  const R = z.rest;
+  const way: Pt[] = hind ? [[0.5, 0.42], [-0.86, 0.3], [-0.7, 0.42], [-0.6, 0.4]] : [[0.45, 0.6], [0.93, 0.22], [0.95, 0.12], [0.95, 0.16]];
+  const out: Pt[] = [hang];
+  way.forEach(([x, y], i) => {
+    const l = Math.hypot(R[i + 1][0] - R[i][0], R[i + 1][1] - R[i][1]) * L;
+    // Quella lontana sta appena più in alto, dietro l'altra.
+    out.push([out[i][0] + x * l + (near || i ? 0 : L * 0.08), out[i][1] + y * l * (near ? 1 : 0.6)]);
+  });
+  return out;
+}
+
+/** Riveste una zampa: prima tutti i contorni, poi tutto il pelo, così le articolazioni non hanno giunture. */
+function clothe(mesh: Mesh, set: Zampe, z: Arto, hind: boolean, j: Pt[], L: number, roll: number, near: boolean, n: number, place: Placing, tint: RGB): void {
+  const r = z.r.map((v) => v * L);
+  const [f0, b0, f1, b1] = z.swell.map((v) => v * L);
+  const col = set.coat.map((c) => [c[0] * tint[0] * 1.04, c[1] * tint[1] * 1.04, c[2] * tint[2] * 1.04] as RGB);
+  const ink = shadeAll(INKED, tint);
+  const line = n * 0.0062;
+  const [wide, tall] = z.foot;
+  // La punta del calcagno: l'osso sotto il garretto sporge un po' all'indietro.
+  const heel: Pt = hind ? [j[2][0] - (j[3][0] - j[2][0]) * 0.13, j[2][1] - (j[3][1] - j[2][1]) * 0.13] : j[2];
+  const fade = near ? 0 : 1;
+  // Il piede: suola a terra, ruota sulla punta.
+  const tip = j[4];
+  const w = (wide * L * 256) / 232;
+  const h = (tall * L * 256) / 216;
+  const sole = (): void => mesh.stick(set.hoof ? PIEDI.zoccolo : PIEDI.zampa, IDENT, tip[0] + w * 0.16, tip[1], w, h, 0.92, 0.94, roll, place, [set.toe[0] * tint[0], set.toe[1] * tint[1], set.toe[2] * tint[2]]);
+  // Il pastorale finisce dentro il piede, non sulla punta.
+  const up = spin([-w * (set.hoof ? 0.34 : 0.46), tall * L * 0.55], roll);
+  const end: Pt = [tip[0] + w * 0.16 + up[0], tip[1] - up[1]];
+  for (const pass of [0, 1]) {
+    const box = pass ? STRISCE.pelo : STRISCE.liscio;
+    const g = pass ? 0 : line;
+    const c = pass ? col : col.map(() => ink);
+    const a = pass ? 1 : 0.86;
+    if (!pass && !place.fine) continue;
+    mesh.bone(box, j[3], end, r[3] + g, r[4] + g, 0, 0, place, c[3], c[4], 1, a);
+    if (pass) sole();
+    mesh.bone(box, heel, j[3], r[2] + g, r[3] + g, 0, 0, place, c[2], c[3], 1, a);
+    mesh.bone(box, j[1], j[2], r[1] * 0.94 + g, r[2] + g, f1, b1, place, c[1], c[2], 1, near && !pass ? a * 0.8 : a);
+    mesh.bone(box, j[0], j[1], r[0] + g, r[1] + g, f0, b0, place, c[0], c[1], fade, near && !pass ? 0.42 : a);
+  }
+}
+const shadeAll = (c: RGB, t: RGB): RGB => [c[0] * t[0], c[1] * t[1], c[2] * t[2]];
+
 /** Un quadrupede intero. Restituisce la matrice della testa, per chi vi appende qualcosa. */
-function quadruped(mesh: Mesh, r: Rig, m: Moto, s: Stage, kind: Beast, limb: ReturnType<typeof zampa>[]): Mat {
+function quadruped(mesh: Mesh, r: Rig, m: Moto, s: Stage, kind: Beast, limb: Zampe): Mat {
   const n = r.n;
   const g = m.gait;
   const go = m.go;
@@ -182,14 +266,15 @@ function quadruped(mesh: Mesh, r: Rig, m: Moto, s: Stage, kind: Beast, limb: Ret
     go * (g[0] * 0.006 * w1 + g[1] * 0.018 * Math.cos(TAU * (2 * p - 0.5)) + gallop * 0.026 * (1 - Math.cos(TAU * 2 * (p - 0.13))) + hop * 0.1 * Math.max(0, Math.sin(TAU * (p - 0.2))) );
   const rock = go * (g[0] * 0.012 * Math.cos(TAU * 2 * p + 1) + gallop * 0.1 * Math.cos(TAU * (p - 0.14)) + hop * 0.19 * Math.cos(TAU * (p - 0.16)));
   const arch = m.get(C.arch) + go * r.flex * (gallop * 0.24 + hop * 0.32) * Math.cos(TAU * (p - 0.94)) + 0.07 * go * r.flex * gallop;
-  const level = (r.level ?? 0) * Math.max(go, sat(m.gait[3]) * go);
   const pitch = m.get(C.pitch) + rock;
-  const down = crouch * 0.42 * len + lie * len * 0.76 + dead * len * 0.9 - (rise + m.get(C.dz)) * n;
+  const belly = r.ground - r.keel;
+  const down = crouch * 0.6 * belly + lie * belly * (1 - dead) + dead * belly * 1.12 - (rise + m.get(C.dz)) * n;
   const seek = m.get(C.nose) * (1 - dead) * (1 - go * 0.5);
   let sink = 0;
   let bow = 0;
   let pelvis = IDENT;
   let chest = IDENT;
+  let nape = IDENT;
   let neck = IDENT;
   let head = IDENT;
   const [mx, my] = r.mid;
@@ -197,18 +282,20 @@ function quadruped(mesh: Mesh, r: Rig, m: Moto, s: Stage, kind: Beast, limb: Ret
   // Chi mangia o beve deve arrivare a terra col muso: collo e spalle si aggiustano finché ci arriva.
   for (let turnNo = 0; turnNo < (seek > 0.02 ? 4 : 1); turnNo++) {
   let root = shift(m.get(C.dx) * n, down);
-  if (sit) root = mul(root, turn(r.shoulder[0], r.shoulder[1], sit * 0.62));
-  root = mul(root, turn(r.hip[0], r.hip[1], pitch + level - sink - dead * 0.05));
+  if (sit) root = mul(root, turn(r.shoulder[0], r.shoulder[1], sit * (kind === 'lupo' || kind === 'volpe' ? 0.8 : 0.62)));
+  root = mul(root, turn(r.hip[0], r.hip[1], pitch - sink - dead * 0.05));
   if (dead) root = mul(root, [1, 0, 0, 1 - 0.16 * dead, 0, r.mid[1] * 0.16 * dead]);
   // La cassa toracica si gonfia piano.
   const lungs: Mat = [1, 0, 0, 1 + breath * 0.009, 0, -breath * 0.009 * r.neck[1]];
   pelvis = mul(root, turn(mx, my, arch));
   chest = mul(mul(root, turn(mx, my, -arch * 0.8)), lungs);
-  const steady = -(pitch + level * 0.85) * 0.72 + arch * 0.55 - sit * 0.5;
+  const steady = -pitch * 0.72 + arch * 0.55 - sit * 0.5;
   const na = (m.get(C.neck) - bow) * (1 - dead) + nod + steady * (1 - dead) * (1 - rear * 0.4) - dead * 0.95;
-  neck = mul(chest, turn(r.neck[0], r.neck[1], na));
+  // Il collo si incurva: metà della piega alla base, metà più su.
+  nape = mul(chest, turn(r.neck[0], r.neck[1], na * 0.55));
   const reach = 1 + m.get(C.reach) * (1 - dead * 0.6);
-  if (reach !== 1) neck = mul(neck, stretch(r.neck[0], r.neck[1], r.poll[0], r.poll[1], reach));
+  if (reach !== 1) nape = mul(nape, stretch(r.neck[0], r.neck[1], r.poll[0], r.poll[1], reach));
+  neck = mul(nape, turn((r.neck[0] + r.poll[0]) / 2, (r.neck[1] + r.poll[1]) / 2, na * 0.45));
   const tip = put(neck, ...r.poll);
   // La testa segue il collo ma non si allunga con lui.
   const ha = (m.get(C.head) + bow * 0.7 + sink * 0.5) * (1 - dead) - nod * 0.6 + dead * 0.62;
@@ -225,51 +312,56 @@ function quadruped(mesh: Mesh, r: Rig, m: Moto, s: Stage, kind: Beast, limb: Ret
     bow = Math.min(0.5, Math.max(-0.5, bow + (gap * (1 - share)) / Math.max(n * 0.16, at[0] - from[0])));
   }
   }
-  const pose = [pelvis, chest, neck, head];
+  const pose = [pelvis, chest, nape, neck, head];
   const wag = m.get(C.tail);
-  if (r.body.grid(true).bones.length > 4) {
-    const b = r.body.grid(true).bones[4];
+  if (r.body.grid(true).bones.length > 5) {
+    const b = r.body.grid(true).bones[5];
     pose.push(mul(pelvis, turn(b[0], b[1], Math.sin(m.t * 3 + go * p * 6) * 0.14 + wag)));
   }
 
   const place: Placing = { x: s.x, y: s.y, z: s.z, ux: (s.size / n) * m.yaw, uy: s.size / n, cx: n / 2, gy: r.ground, tint: s.tint, alpha: s.alpha, fine: s.fine };
-  const dark = shade(s.tint, 0.66);
+  const dark = shade(s.tint, 0.7);
 
   // ---- le zampe
   const wsum = g[0] + g[1] + g[2] + g[3] || 1;
-  const blend = (k: 'on' | 'sweep' | 'lift'): number => (GAITS[0][k] * g[0] + GAITS[1][k] * g[1] + GAITS[2][k] * g[2] + GAITS[3][k] * g[3]) / wsum;
+  const blend = (k: 'on' | 'sweep' | 'lift' | 'curl'): number => (GAITS[0][k] * g[0] + GAITS[1][k] * g[1] + GAITS[2][k] * g[2] + GAITS[3][k] * g[3]) / wsum;
   const on = blend('on');
-  const sweep = blend('sweep') * n * 0.5 * (kind === 'riccio' ? 0.3 : kind === 'marmotta' || kind === 'topo' ? 0.7 : 1);
-  const lift = blend('lift') * Math.min(n, len * 2.2);
+  const sweep = blend('sweep') * n * 0.5 * (PASSO[kind] ?? 1);
   const narrow = 0.6 + 0.4 * Math.abs(Math.cos(m.a.dir));
+  const hoofs = limb.hoof;
   const leg = (i: number): void => {
     const hind = i < 2;
     const near = i % 2 === 1;
+    const z = hind ? limb.hind : limb.fore;
     const at = hind ? r.hip : r.shoulder;
     const L = hind ? back : len;
-    const hang = put(hind ? pelvis : chest, at[0] + (near ? 0 : n * 0.03), at[1]);
+    const hang = put(hind ? pelvis : chest, at[0] + (near ? 0 : n * 0.028), at[1]);
     let off = 0;
     for (let q = 0; q < 4; q++) off += GAITS[q].off[i] * g[q];
     const f = frac(p - off / wsum + 4);
-    const amp = go * sweep * narrow * (kind === 'orso' ? 0.85 : 1);
+    const amp = go * sweep * narrow;
     let x: number;
     let up = 0;
-    let lean: number;
+    // Quanto il tallone è alzato, e quanto la zampa è raccolta.
+    let roll = 0;
+    let curl = 0;
     if (f < on) {
       const q = f / on;
       x = amp * (1 - 2 * q);
       // A fine appoggio il tallone si alza e spinge.
-      lean = hind ? 0.16 + go * 0.5 * q * q : 0.2 + go * 0.34 * q * q;
+      roll = -go * 0.62 * smooth(0.62, 1, q);
     } else {
       const q = (f - on) / (1 - on);
       const e = q * q * (3 - 2 * q);
       x = amp * (2 * e - 1);
-      up = go * lift * Math.sin(Math.PI * Math.pow(q, 0.8)) * (hind ? 0.85 : 1.1);
-      const curl = Math.sin(Math.PI * Math.min(1, q * 1.15));
-      lean = hind ? mix(0.16 + go * 0.5, 0.05, e) + curl * go * 0.42 : mix(0.2 + go * 0.34, 0.12, e) + curl * go * (0.75 + 0.5 * gallop);
+      const arc = Math.sin(Math.PI * Math.pow(q, 0.8));
+      up = go * blend('lift') * L * arc * (hind ? 0.8 : 1);
+      curl = go * blend('curl') * Math.sin(Math.PI * Math.min(1, Math.pow(q, 0.75) * 1.08)) * (hind ? 0.62 : 0.72);
+      // Il piede penzola appena staccato, poi si distende in avanti prima di posarsi.
+      roll = -go * (0.62 * (1 - smooth(0, 0.5, q)) + (hind ? 0.55 : 0.95) * Math.sin(Math.PI * Math.min(1, q * 1.2)));
     }
-    // Il piede cerca il punto a terra sotto l'anca, non segue le oscillazioni del corpo.
-    const rest = at[0] + (near ? 0 : n * 0.035) + m.get(C.dx) * n * 0.2 + (hind ? -0.02 * n : 0.012 * n);
+    // Il piede cerca il punto a terra sotto l'attacco, non segue le oscillazioni del corpo.
+    const rest = at[0] + (near ? 0 : n * 0.034) + m.get(C.dx) * n * 0.2 + z.rest[4][0] * L;
     let toe: Pt = [rest + x + spread * n * 0.045 * (near ? 1 : -1), r.ground - up - (near ? 0 : n * 0.012)];
     // In aria i piedi salgono col corpo.
     const fly = Math.max(0, (m.quick[C.dz] + m.pose[C.dz]) * n) + go * hop * 0.07 * n * Math.max(0, Math.sin(TAU * (p - 0.2)));
@@ -278,43 +370,39 @@ function quadruped(mesh: Mesh, r: Rig, m: Moto, s: Stage, kind: Beast, limb: Ret
       // Raspa il terreno con la zampa davanti.
       const q = frac(m.t * 1.25);
       const k = m.get(C.kick);
+      const air = q < 0.55 ? 0 : Math.sin(((q - 0.55) / 0.45) * Math.PI);
       toe[0] += k * n * 0.09 * (q < 0.55 ? 1 - q * 3.2 : -0.76 + (q - 0.55) * 3.9);
-      toe[1] -= k * n * 0.05 * (q < 0.55 ? 0 : Math.sin(((q - 0.55) / 0.45) * Math.PI));
+      toe[1] -= k * n * 0.06 * air;
+      curl += k * air * 0.6;
+      roll -= k * air * 0.8;
     }
     if (rear > 0.01 && !hind) {
       // Zampe davanti libere: raccolte sul petto, a stringere o a tirar pugni.
       const jab = kind === 'lepre' && m.act === 'pugni' ? Math.max(0, Math.sin(m.t * 21 + (near ? 0 : Math.PI))) : 0;
       const eat = m.act === 'sgranocchia' ? 1 : 0;
-      const a = put(chest, at[0] + L * (0.36 + jab * 0.55 + eat * 0.1), at[1] + L * (0.52 - jab * 0.5 - eat * 0.34));
+      const a = put(chest, at[0] + L * (0.4 + jab * 0.5 + eat * 0.12), at[1] + L * (0.5 - jab * 0.5 - eat * 0.3));
       toe = [mix(toe[0], a[0], rear), mix(toe[1], a[1], rear)];
-      lean = mix(lean, 0.7 - jab * 1.4, rear);
+      roll = mix(roll, jab * 0.9 - 0.35 + eat * 0.5, rear);
+      curl = mix(curl, 0.25 * (1 - jab), rear);
     }
-    const calm = lie * (1 - dead);
+    const j = reachOut(z, hind, hang, toe, L, roll, curl);
+    const calm = Math.max(lie, hind ? sat(sit * 1.3) * (1 - go) : 0) * (1 - dead);
     if (calm > 0.01) {
-      // Accucciato: davanti le zampe si ripiegano sotto il petto, dietro il ginocchio resta in fuori.
-      const a: Pt = hind ? [hang[0] + L * 0.36, r.ground] : [hang[0] + L * 0.3, r.ground];
-      toe = [mix(toe[0], a[0], calm), mix(toe[1], a[1], calm)];
-      lean = mix(lean, hind ? 1.42 : 1.35, calm);
+      const rest = couch(z, hind, hoofs, hang, r.ground, L);
+      for (let q = 1; q < 5; q++) j[q] = [mix(j[q][0], rest[q][0], calm), mix(j[q][1], rest[q][1], calm)];
+      if (!hind && hoofs) roll = mix(roll, -1.9, calm);
     }
     if (dead > 0.01) {
-      // Sul fianco le zampe si stendono verso chi guarda.
-      const a: Pt = hind ? [hang[0] - L * (near ? 0.3 : 0.12), r.ground + L * (near ? 0.24 : 0.1)] : [hang[0] + L * (near ? 0.62 : 0.74), r.ground + L * (near ? 0.2 : 0.06)];
-      toe = [mix(toe[0], a[0], dead), mix(toe[1], a[1], dead)];
-      lean = mix(lean, hind ? -0.5 : 0.95, dead);
+      const rest = fallen(z, hind, hang, L, near);
+      for (let q = 1; q < 5; q++) j[q] = [mix(j[q][0], rest[q][0], dead), mix(j[q][1], rest[q][1], dead)];
+      roll = mix(roll, hind ? -1.75 : 0.25, dead);
     }
-    if (sit > 0.02 && hind) lean = mix(lean, 1.25, sat(sit * 1.4) * (1 - go));
-    const j = bend(hang, toe, L, hind ? HIND : FORE, lean, 1);
-    // Il piede resta piatto finché poggia, poi segue la zampa.
-    const free = sat(Math.max(up / (lift || 1), rear * (hind ? 0 : 1), dead));
-    const ex = j[3][0] - j[2][0];
-    const ey = j[3][1] - j[2][1];
-    const l = Math.hypot(ex, ey) || 1;
-    const foot: Pt = [mix(0, ex / l, free * 0.8), mix(1, ey / l, free * 0.8)];
-    mesh.limb(limb[hind ? 1 : 0], j, r.wide[hind ? 1 : 0] * (near ? 1 : 0.94), place, foot, near ? s.tint : dark);
+    clothe(mesh, limb, z, hind, j, L, roll, near, n, place, near ? s.tint : dark);
   };
 
   leg(0);
   leg(2);
+  const squirrel = kind === 'scoiattolo';
   if (r.tail) {
     const t = r.tail;
     const k = t.w / t.skin.n;
@@ -322,9 +410,9 @@ function quadruped(mesh: Mesh, r: Rig, m: Moto, s: Stage, kind: Beast, limb: Ret
     const lean = -Math.atan2(pelvis[1], pelvis[0]);
     // La coda sta in un foglio suo: si scala, si aggancia e si piega in due.
     const sway = Math.sin(m.t * 2.3 + m.a.id) * 0.07 + go * 0.1 * Math.sin(TAU * p + 1);
-    let a = lean + wag * (r.level ? 1 : -1) * -1 + sway;
+    let a = lean + wag * (squirrel ? 1 : -1) * -1 + sway - (squirrel ? 0 : sit * 0.95);
     let b = sway * 1.6 + go * gallop * 0.2 * Math.sin(TAU * p - 0.6);
-    if (r.level) {
+    if (squirrel) {
       // Lo scoiattolo la tiene alta da fermo e distesa in corsa.
       a = lean * 0.5 + go * 1.05 + sway + dead * 1.3;
       b = -go * 0.5 + sway * 1.4 + go * 0.3 * Math.sin(TAU * p - 0.6);
@@ -379,7 +467,8 @@ interface Bird {
   poll: Pt;
   /** Quanto è grande il posato rispetto al lato. */
   k?: number;
-  legs?: { box: Box; at: [Pt, Pt]; wide: number; walks: boolean };
+  /** Zampe: colore delle piume e del tarso, attacchi, spessore rispetto all'altezza. */
+  legs?: { col: [RGB, RGB]; at: [Pt, Pt]; wide: number; walks: boolean };
   /** In volo: figura, perno, rotazione. */
   fly: Box;
   at: Pt;
@@ -400,13 +489,13 @@ const perched = (box: Box, neck: Pt, poll: Pt, nose: Pt, tail: Pt, cells: [numbe
 let birds: Partial<Record<Beast, Bird>> | null = null;
 function birdOf(kind: Beast): Bird | undefined {
   birds ??= {
-    pettirosso: { sit: perched(NUDI.robin, [150, 130], [180, 96], [238, 85], [20, 196]), ground: 243, neck: [150, 130], poll: [176, 100], legs: { box: STRISCE.robin, at: [[122, 190], [146, 190]], wide: 13, walks: false },
+    pettirosso: { sit: perched(NUDI.robin, [150, 130], [180, 96], [238, 85], [20, 196]), ground: 243, neck: [150, 130], poll: [176, 100], legs: { col: [[0.72, 0.62, 0.48], [0.43, 0.29, 0.2]], at: [[122, 190], [146, 190]], wide: 0.036, walks: false },
       fly: boxOf(N.robinFly), at: [0.5, 0.5], wing: boxOf(N.robinWing), span: [0.05, 0.85, 0.9], rate: 13, sweep: 1.05, beats: 0.78, root: [0.58, 0.06] },
-    cuculo: { sit: perched(NUDI.cuckoo, [150, 120], [182, 84], [244, 82], [12, 232]), ground: 243, neck: [150, 120], poll: [180, 88], legs: { box: STRISCE.cuckoo, at: [[134, 188], [154, 188]], wide: 13, walks: false },
+    cuculo: { sit: perched(NUDI.cuckoo, [150, 120], [182, 84], [244, 82], [12, 232]), ground: 243, neck: [150, 120], poll: [180, 88], legs: { col: [[0.8, 0.8, 0.78], [0.82, 0.63, 0.23]], at: [[134, 188], [154, 188]], wide: 0.036, walks: false },
       fly: boxOf(N.cuckooFly), at: [0.5, 0.5], wing: boxOf(N.cuckooWing), span: [0.05, 0.85, 0.9], rate: 6, sweep: 0.8, beats: 0.96, root: [0.58, 0.06] },
-    corvo: { sit: perched(NUDI.crow, [320, 200], [362, 154], [486, 184], [80, 350]), ground: 448, neck: [318, 205], poll: [358, 158], legs: { box: STRISCE.crow, at: [[262, 322], [298, 322]], wide: 24, walks: true },
+    corvo: { sit: perched(NUDI.crow, [320, 200], [362, 154], [486, 184], [80, 350]), ground: 448, neck: [318, 205], poll: [358, 158], legs: { col: [[0.17, 0.18, 0.22], [0.13, 0.13, 0.16]], at: [[262, 322], [298, 322]], wide: 0.036, walks: true },
       fly: NUDI.crow, at: [0.5, 0.5], tilt: -0.34, squash: 0.82, wing: boxOf(B.owlWing), span: [0.05, 1, 1.05], rate: 4, sweep: 0.86, beats: 0.8, wingTint: [0.26, 0.28, 0.4], root: [0.58, 0.06] },
-    cicogna: { sit: perched(NUDI.stork, [262, 200], [298, 92], [490, 128], [60, 312], [14, 14]), ground: 497, neck: [262, 208], poll: [290, 104], legs: { box: STRISCE.stork, at: [[204, 296], [242, 296]], wide: 26, walks: true },
+    cicogna: { sit: perched(NUDI.stork, [262, 200], [298, 92], [490, 128], [60, 312], [14, 14]), ground: 497, neck: [262, 208], poll: [290, 104], legs: { col: [[0.95, 0.92, 0.86], [0.78, 0.27, 0.18]], at: [[204, 296], [242, 296]], wide: 0.022, walks: true },
       fly: boxOf(B.storkFly), at: [0.5, 0.48], wing: boxOf(B.storkWing), span: [0.03, 1, 1], rate: 2.1, sweep: 0.82, beats: 0.62, root: [0.57, 0.06] },
     allocco: { sit: perched(boxOf(B.owl), [256, 214], [256, 160], [256, 60], [256, 500]), ground: 461, neck: [256, 214], poll: [256, 150],
       fly: boxOf(B.owlFly), at: [0.5, 0.45], wing: boxOf(B.owlWing), span: [0.06, 1, 1.05], rate: 3, sweep: 0.86, beats: 0.6, root: [0.59, 0.07] },
@@ -632,31 +721,60 @@ function bird(mesh: Mesh, b: Bird, m: Moto, s: Stage, kind: Beast): void {
     const hang = put(root, ...at);
     let x = at[0] + n * 0.012;
     let y = b.ground;
-    let lean = 0.06;
+    // Quanto le dita penzolano.
+    let droop = 0;
     if (legs.walks && go > 0.02) {
       const f = frac(p + (near ? 0.5 : 0));
-      const amp = go * L * 0.36;
+      const amp = go * L * 0.34;
       if (f < 0.6) {
         x += amp * (1 - (2 * f) / 0.6);
-        lean += go * 0.4 * (f / 0.6 - 0.4);
+        droop = go * 0.5 * smooth(0.45, 0.6, f);
       } else {
         const q = (f - 0.6) / 0.4;
         const e = q * q * (3 - 2 * q);
         x += amp * (2 * e - 1);
-        y -= go * L * 0.34 * Math.sin(Math.PI * q);
-        lean += go * Math.sin(Math.PI * q) * 0.95;
+        y -= go * L * 0.36 * Math.sin(Math.PI * q);
+        droop = go * (0.5 * (1 - q) + Math.sin(Math.PI * q) * 0.6);
       }
-    } else y -= lift > 0 ? lift : 0;
+    } else if (lift > 0) {
+      y -= lift;
+      droop = Math.min(0.7, lift / (n * 0.1));
+    }
     if (one && near) {
-      y -= L * 0.62;
-      x -= L * 0.06;
-      lean = 1.3;
+      y -= L * 0.55;
+      x += L * 0.08;
+      droop = 1.1;
     }
     x += dead * L * 0.5;
     y -= dead * L * 0.2;
     // Negli uccelli quello che pare un ginocchio è la caviglia: piega all'indietro.
-    const j = bend(hang, [x, y], L, [0.34, 0.38, 0.32], lean + dead, -1);
-    mesh.limb(legs.box, j, legs.wide, place, [0, 1], near ? tint : shade(tint, 0.7));
+    const la = L * 0.5;
+    const lb = L * 0.54;
+    let dx = x - hang[0];
+    let dy = y - hang[1];
+    let d = Math.hypot(dx, dy) || 1;
+    if (d > (la + lb) * 0.998) {
+      const k = ((la + lb) * 0.998) / d;
+      dx *= k;
+      dy *= k;
+      d *= k;
+    }
+    const along = (la * la - lb * lb + d * d) / (2 * d);
+    const out = Math.sqrt(Math.max(0, la * la - along * along));
+    const ankle: Pt = [hang[0] + (dx * along - dy * out) / d, hang[1] + (dy * along + dx * out) / d];
+    const foot: Pt = [hang[0] + dx, hang[1] + dy];
+    const w = legs.wide * L;
+    const tone = near ? tint : shade(tint, 0.7);
+    const [plume, shin] = legs.col.map((c) => shadeAll(c, tone));
+    const ink = shadeAll(INKED, tone);
+    for (const g of place.fine ? [n * 0.006, 0] : [0]) {
+      const box = STRISCE.liscio;
+      mesh.bone(box, ankle, [foot[0], foot[1] - w], w * 1.15 + g, w * 0.9 + g, 0, 0, place, g ? ink : shin, g ? ink : shin);
+      mesh.bone(box, hang, [mix(hang[0], ankle[0], 0.5), mix(hang[1], ankle[1], 0.5)], w * 3.4 + g, w * 1.3 + g, 0, 0, place, g ? ink : plume, g ? ink : plume);
+      mesh.bone(box, [mix(hang[0], ankle[0], 0.5), mix(hang[1], ankle[1], 0.5)], ankle, w * 1.1 + g, w * 1.15 + g, 0, 0, place, g ? ink : shin, g ? ink : shin);
+    }
+    const toes = Math.max(L * 0.34, w * 7);
+    mesh.stick(PIEDI.dita, IDENT, foot[0], foot[1], toes, toes * 0.8, 0.36, 0.86, -droop, place, shin);
   };
   const spread = Math.min(1, flutter);
   const beat = t * b.rate * (m.act === 'accoppia' ? 5 : TAU * 0.6);
@@ -909,10 +1027,10 @@ export function drawFigure(mesh: Mesh, m: Moto, s: Stage, unit: number, marmotUp
     return;
   }
   const pig = kind === 'cinghiale' && m.a.age < VERT.cinghiale.adult * 0.5;
-  const r = rigOf(pig ? 'cinghialetto' : kind);
+  const r = rigOf(pig ? 'cinghialetto' : kind === 'scoiattolo' && (m.go > 0.35 || m.pose[C.dead] > 0.3) ? 'scoiattoloCorre' : kind);
   const of = pig ? 'cinghialetto' : LIMB_OF[kind];
   if (!r || !of) return;
-  const head = quadruped(mesh, r, m, s, kind, [zampa(of, false), zampa(of, true)]);
+  const head = quadruped(mesh, r, m, s, kind, ZAMPE[of]);
   const place: Placing = { x: s.x, y: s.y, z: s.z, ux: (s.size / r.n) * m.yaw, uy: s.size / r.n, cx: r.n / 2, gy: r.ground, tint: s.tint, alpha: s.alpha, fine: s.fine };
   if (kind === 'capriolo' && s.antlers) mesh.stick(boxOf(B.antler), head, 394, 64, 102, 122, 0.55, 0.95, 0, place);
   if (m.prey) {

@@ -1,5 +1,5 @@
 import type { Rng } from '../sim/rng.ts';
-import { eye, fur, shape, type At } from './bosco.ts';
+import { eye, fur, shape, volume, type At } from './bosco.ts';
 import { INK, TAU, blob, leaf, posa, wash, type Ctx } from './sprites.ts';
 
 /** Il secondo foglio di figure: il primo è pieno. Otto caselle per lato; quelle da 3000 in su sono grandi il doppio. */
@@ -235,6 +235,8 @@ function boar(at: At): void {
     shape(c, [56, 226], [58, 168, 110, 128, 176, 122], [226, 96, 276, 82, 326, 92], [368, 100, 400, 128, 424, 168], [446, 192, 474, 204, 494, 214], [502, 224, 500, 242, 488, 248], [452, 256, 420, 262, 392, 276], [376, 312, 330, 332, 270, 330], [200, 338, 130, 336, 90, 306], [64, 284, 54, 256, 56, 226]);
     wash(c, '#5b4637', 'rgba(20,10,0,.45)', 0.9, 3.4);
     fur(c, r, 720, [54, 84, 470, 334], Math.PI * 0.86, 24, ['rgba(25,16,10,.55)', 'rgba(150,120,92,.45)', 'rgba(70,52,38,.5)'], 2.6);
+    shape(c, [56, 226], [58, 168, 110, 128, 176, 122], [226, 96, 276, 82, 326, 92], [368, 100, 400, 128, 424, 168], [446, 192, 474, 204, 494, 214], [502, 224, 500, 242, 488, 248], [452, 256, 420, 262, 392, 276], [376, 312, 330, 332, 270, 330], [200, 338, 130, 336, 90, 306], [64, 284, 54, 256, 56, 226]);
+    volume(c, 90, 340, [[146, 236, 78, 74], [324, 222, 62, 84]]);
     // La criniera di setole dritte sul dorso.
     c.lineCap = 'round';
     for (let i = 0; i < 74; i++) {

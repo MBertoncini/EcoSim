@@ -1,4 +1,4 @@
-import { GIUNTI, LATO, type Box } from './membra.ts';
+import { LATO, PIENO, type Box } from './membra.ts';
 import { CELL_PX, COLS, cellBox } from './sprites.ts';
 
 /** Numeri per vertice: x y | dx h | u v foglio emissione | rgba. */
@@ -197,44 +197,53 @@ export class Mesh {
     this.weave(base, nx, ny);
   }
 
-  /** Una striscia avvolta attorno a una linea spezzata. `half` è la mezza larghezza, `last` la direzione del piede. */
-  limb(box: Box, joints: Pt[], half: number, p: Placing, last: Pt, tint = p.tint): void {
-    const rows = p.fine ? 14 : 6;
+  /**
+   * Un osso rivestito: una capsula che va da `a` a `b`, più grossa da una parte, con le estremità tonde.
+   * Più ossa in fila si fondono da sole alle articolazioni, comunque siano piegate.
+   */
+  bone(box: Box, a: Pt, b: Pt, ra: number, rb: number, front: number, back: number, p: Placing, ta: RGB, tb: RGB, fade = 1, alpha = 1): void {
+    const caps = p.fine ? 4 : 2;
+    const mid = p.fine ? (front || back ? 6 : 3) : front || back ? 3 : 1;
+    const rows = caps * 2 + mid;
     this.room((rows + 1) * 2, rows * 6);
     const base = this.verts;
-    const cuts = [0, ...GIUNTI, 1];
-    const dirs: Pt[] = [];
-    for (let i = 0; i < 3; i++) {
-      const dx = joints[i + 1][0] - joints[i][0];
-      const dy = joints[i + 1][1] - joints[i][1];
-      const l = Math.hypot(dx, dy) || 1;
-      dirs.push([dx / l, dy / l]);
-    }
-    dirs.push(last);
-    const reach = Math.hypot(joints[3][0] - joints[2][0], joints[3][1] - joints[2][1]) * 0.24;
-    const stops: Pt[] = [...joints, [joints[3][0] + last[0] * reach, joints[3][1] + last[1] * reach]];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 0.001;
+    const dx = (b[0] - a[0]) / len;
+    const dy = (b[1] - a[1]) / len;
+    const all = len + ra + rb;
+    const tall = Math.min(0.94, (all / (ra + rb)) * 0.13);
+    const c: RGB = [0, 0, 0];
     for (let r = 0; r <= rows; r++) {
-      const v = r / rows;
-      let i = 0;
-      while (i < 3 && v > cuts[i + 1]) i++;
-      const t = (v - cuts[i]) / (cuts[i + 1] - cuts[i]);
-      const x = stops[i][0] + (stops[i + 1][0] - stops[i][0]) * t;
-      const y = stops[i][1] + (stops[i + 1][1] - stops[i][1]) * t;
-      let [nx, ny] = dirs[i];
-      // Vicino all'articolazione la piega è morbida.
-      const near = t < 0.5 ? i - 1 : i + 1;
-      if (near >= 0 && near < 4) {
-        const k = 0.5 * Math.max(0, 1 - Math.min(t, 1 - t) / 0.34);
-        nx += (dirs[near][0] - nx) * k;
-        ny += (dirs[near][1] - ny) * k;
-        const l = Math.hypot(nx, ny) || 1;
-        nx /= l;
-        ny /= l;
+      let s: number;
+      let w: number;
+      let bulge = 0;
+      if (r <= caps) {
+        const q = (Math.PI / 2) * (1 - r / caps);
+        s = -ra * Math.sin(q);
+        w = ra * Math.cos(q);
+      } else if (r >= rows - caps) {
+        const q = (Math.PI / 2) * (1 - (rows - r) / caps);
+        s = len + rb * Math.sin(q);
+        w = rb * Math.cos(q);
+      } else {
+        const t = (r - caps) / mid;
+        s = len * t;
+        w = ra + (rb - ra) * t;
+        bulge = Math.sin(Math.PI * t);
       }
-      const uv = (box.y + (0.006 + v * 0.988) * box.h) / LATO;
+      const t = Math.min(1, Math.max(0, s / len));
+      for (let k = 0; k < 3; k++) c[k] = ta[k] + (tb[k] - ta[k]) * t;
+      // In alto la zampa nasce dal corpo: compare a poco a poco.
+      const rise = Math.min(1, Math.max(0, ((s + ra) / all - 0.3) / 0.42));
+      const show = fade + (1 - fade) * rise * rise * (3 - 2 * rise);
+      const x = a[0] + dx * s;
+      const y = a[1] + dy * s;
+      const wb = (w + bulge * back) / PIENO;
+      const wf = (w + bulge * front) / PIENO;
+      const v = (box.y + (0.03 + tall * ((s + ra) / all)) * box.h) / LATO;
       // Il lato sinistro della striscia è il dietro della zampa.
-      this.vertex(p, (x - ny * half - p.cx) * p.ux, p.z + (p.gy - (y + nx * half)) * p.uy, (box.x + 2) / LATO, uv, 2, tint, p.alpha);
-      this.vertex(p, (x + ny * half - p.cx) * p.ux, p.z + (p.gy - (y - nx * half)) * p.uy, (box.x + box.w - 2) / LATO, uv, 2, tint, p.alpha);
+      this.vertex(p, (x - dy * wb - p.cx) * p.ux, p.z + (p.gy - y - dx * wb) * p.uy, (box.x + 1) / LATO, v, 2, c, p.alpha * alpha * show);
+      this.vertex(p, (x + dy * wf - p.cx) * p.ux, p.z + (p.gy - y + dx * wf) * p.uy, (box.x + box.w - 1) / LATO, v, 2, c, p.alpha * alpha * show);
     }
     this.weave(base, 1, rows);
   }

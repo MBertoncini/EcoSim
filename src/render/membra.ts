@@ -1,7 +1,7 @@
 import { Rng } from '../sim/rng.ts';
 import type { Beast } from '../sim/species.ts';
 import { drawBeasts } from './bestie.ts';
-import { B, drawWood, eye, fur, shape } from './bosco.ts';
+import { B, drawWood, eye, fur, sagoma, shape, volume } from './bosco.ts';
 import { M, drawHighlands } from './monti.ts';
 import { N, drawNew } from './nuovi.ts';
 import { blob, posa, wash, type Ctx } from './sprites.ts';
@@ -39,6 +39,8 @@ export const NUDI = {
   piglet: small(2),
   robin: small(3),
   cuckoo: small(4),
+  /** Lo scoiattolo in corsa, disteso. */
+  squirrelRun: small(5),
 } as const;
 
 /** Da quale figura del primo o del secondo foglio viene ogni corpo nudo. */
@@ -47,152 +49,202 @@ const COPIES: [number, Box][] = [
   [M.squirrel, NUDI.squirrel], [M.marmot, NUDI.marmot], [N.piglet, NUDI.piglet], [N.robin, NUDI.robin], [N.cuckoo, NUDI.cuckoo],
 ];
 
-type Foot = 'zoccolo' | 'zampa' | 'artiglio';
-interface LegArt {
-  /** Mantello in alto, colore in basso, piede. */
-  coat: string;
-  low: string;
-  foot: string;
-  type: Foot;
-  hairs: string[];
-  /** Mezza larghezza a coscia, ginocchio, caviglia e piede, su 64. */
-  w: [number, number, number, number];
-}
-
 export type Limb = 'capriolo' | 'lupo' | 'volpe' | 'orso' | 'cinghiale' | 'camoscio' | 'lepre' | 'topo' | 'marmotta' | 'scoiattolo' | 'riccio' | 'cinghialetto';
-const LEGS: Record<Limb, { fore: LegArt; hind: LegArt }> = (() => {
-  const make = (coat: string, low: string, foot: string, type: Foot, hairs: string[], fore: LegArt['w'], hind: LegArt['w']): { fore: LegArt; hind: LegArt } => ({
-    fore: { coat, low, foot, type, hairs, w: fore },
-    hind: { coat, low, foot, type, hairs, w: hind },
-  });
-  return {
-    capriolo: make('#a96a3b', '#93592f', '#2a1c15', 'zoccolo', ['rgba(90,45,15,.35)', 'rgba(225,165,110,.4)'], [44, 21, 13, 17], [58, 26, 14, 17]),
-    camoscio: make('#8a5f3b', '#33211a', '#17100c', 'zoccolo', ['rgba(60,30,10,.4)', 'rgba(205,155,105,.35)'], [46, 24, 15, 20], [58, 28, 16, 20]),
-    cinghiale: make('#4c3a2d', '#33261e', '#17100c', 'zoccolo', ['rgba(25,16,10,.5)', 'rgba(150,120,92,.4)'], [46, 24, 15, 20], [58, 28, 16, 20]),
-    cinghialetto: make('#a8733f', '#7a5030', '#3a2417', 'zoccolo', ['rgba(80,40,10,.35)', 'rgba(240,205,150,.35)'], [42, 24, 17, 21], [54, 28, 18, 21]),
-    lupo: make('#8a8073', '#a69a86', '#6f665b', 'zampa', ['rgba(45,38,32,.45)', 'rgba(190,178,158,.45)'], [44, 26, 19, 28], [58, 30, 18, 28]),
-    volpe: make('#cb6a2e', '#2b1c17', '#1f1512', 'zampa', ['rgba(120,50,15,.35)', 'rgba(240,160,95,.4)'], [42, 25, 18, 27], [57, 29, 17, 27]),
-    orso: make('#68452f', '#4a3022', '#38241a', 'zampa', ['rgba(40,22,10,.5)', 'rgba(150,105,70,.4)'], [52, 42, 35, 46], [60, 45, 36, 48]),
-    lepre: make('#ab8557', '#b8976a', '#c7a97c', 'zampa', ['rgba(75,48,25,.4)', 'rgba(232,200,150,.45)'], [34, 20, 15, 22], [60, 34, 18, 28]),
-    topo: make('#b5814f', '#d8a590', '#dca798', 'zampa', ['rgba(90,55,25,.35)', 'rgba(235,190,130,.4)'], [36, 21, 15, 26], [58, 32, 17, 28]),
-    marmotta: make('#a07c4f', '#6b4e34', '#4a3424', 'zampa', ['rgba(70,42,20,.45)', 'rgba(230,195,140,.4)'], [46, 32, 24, 34], [58, 38, 25, 36]),
-    scoiattolo: make('#b5581f', '#9a4a1c', '#8c4420', 'zampa', ['rgba(95,35,5,.4)', 'rgba(240,160,90,.45)'], [34, 23, 17, 26], [60, 36, 19, 30]),
-    riccio: make('#7a5b42', '#6a4c36', '#5a3f2c', 'zampa', ['rgba(40,22,10,.4)', 'rgba(200,170,130,.3)'], [40, 30, 24, 36], [46, 32, 25, 38]),
-  };
-})();
-const LIMBS = Object.keys(LEGS) as Limb[];
+export type Rgb = [number, number, number];
+type Pt = [number, number];
+type Five<T> = [T, T, T, T, T];
+
+/**
+ * Una zampa ferma, in frazioni della sua altezza: x in avanti, y verso l'alto, zero sotto l'attacco.
+ * Davanti: spalla, gomito, carpo, nodello, punta. Dietro: anca, ginocchio, garretto, nodello, punta.
+ * Il gomito e il garretto guardano indietro, il ginocchio in avanti: da qui vengono tutte le pieghe.
+ */
+export interface Arto {
+  rest: Five<Pt>;
+  /** Mezzo spessore a ogni articolazione. */
+  r: Five<number>;
+  /** Muscolo in più a metà del primo e del secondo osso: davanti e dietro. */
+  swell: [number, number, number, number];
+  /** Quanto si piega l'articolazione bassa quando la zampa è tutta raccolta, in radianti. */
+  fold: number;
+  /** Lunghezza e altezza del piede. */
+  foot: [number, number];
+}
+export interface Zampe {
+  fore: Arto;
+  hind: Arto;
+  /** Colore a ogni articolazione, e quello del piede. */
+  coat: Five<Rgb>;
+  toe: Rgb;
+  hoof: boolean;
+}
+const rgb = (h: string): Rgb => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as Rgb;
+const coat = (...c: Five<string>): Five<Rgb> => c.map(rgb) as Five<Rgb>;
+
+/** Zoccoli: ossa lunghe e sottili, garretto alto. `k` ingrossa tutto. */
+const hoofed = (k: number, col: Five<Rgb>, toe: string): Zampe => ({
+  fore: { rest: [[0, 1], [-0.15, 0.71], [-0.06, 0.38], [-0.06, 0.105], [0.01, 0]], r: [0.1 * k, 0.07 * k, 0.038 * k, 0.027 * k, 0.027 * k], swell: [0.01, 0.015, 0.014 * k, 0.012 * k], fold: 1.75, foot: [0.1 * k, 0.075 * k] },
+  hind: { rest: [[0, 1], [0.14, 0.66], [-0.14, 0.41], [-0.105, 0.11], [-0.03, 0]], r: [0.13 * k, 0.09 * k, 0.041 * k, 0.028 * k, 0.027 * k], swell: [0.02, 0.05, 0.012 * k, 0.03 * k], fold: 0.95, foot: [0.1 * k, 0.075 * k] },
+  coat: col, toe: rgb(toe), hoof: true,
+});
+/** Zampe da corridore: carpo e garretto bassi, dita larghe. */
+const pawed = (k: number, col: Five<Rgb>, toe: string): Zampe => ({
+  fore: { rest: [[0, 1], [-0.16, 0.66], [-0.055, 0.26], [-0.03, 0.085], [0.07, 0]], r: [0.1 * k, 0.076 * k, 0.045 * k, 0.038 * k, 0.034 * k], swell: [0.01, 0.015, 0.016 * k, 0.014 * k], fold: 1.6, foot: [0.17 * k, 0.1 * k] },
+  hind: { rest: [[0, 1], [0.17, 0.62], [-0.15, 0.32], [-0.09, 0.085], [0.02, 0]], r: [0.14 * k, 0.1 * k, 0.045 * k, 0.036 * k, 0.034 * k], swell: [0.02, 0.05, 0.014 * k, 0.034 * k], fold: 1.0, foot: [0.175 * k, 0.095 * k] },
+  coat: col, toe: rgb(toe), hoof: false,
+});
+/** Piccoli: zampe corte davanti, dietro un piede lungo che si posa tutto. */
+const small4 = (k: number, long: number, col: Five<Rgb>, toe: string): Zampe => ({
+  fore: { rest: [[0, 1], [-0.16, 0.62], [-0.04, 0.24], [-0.01, 0.09], [0.1, 0]], r: [0.13 * k, 0.1 * k, 0.062 * k, 0.05 * k, 0.04 * k], swell: [0.02, 0.02, 0.01, 0.01], fold: 1.5, foot: [0.2 * k, 0.1 * k] },
+  hind: { rest: [[0, 1], [0.26, 0.56], [-0.17, 0.25], [-0.13, 0.08], [long * 0.72 - 0.13, 0]], r: [0.2 * k, 0.16 * k, 0.07 * k, 0.055 * k, 0.045 * k], swell: [0.03, 0.05, 0.01, 0.03], fold: 0.9, foot: [long, 0.11 * k] },
+  coat: col, toe: rgb(toe), hoof: false,
+});
+export const ZAMPE: Record<Limb, Zampe> = {
+  capriolo: hoofed(1, coat('#b67343', '#b06d3e', '#9c5f35', '#8a522d', '#7d4a2a'), '#33231b'),
+  camoscio: hoofed(1.1, coat('#94663f', '#875a37', '#4a3124', '#38251c', '#32211a'), '#1f1612'),
+  cinghiale: hoofed(1.22, coat('#5d4838', '#523e30', '#3b2c22', '#30231b', '#2c2019'), '#1d1511'),
+  cinghialetto: hoofed(1.25, coat('#ac7743', '#a06c3c', '#865a35', '#6f4a2d', '#684529'), '#3a2619'),
+  lupo: pawed(1.04, coat('#8c8274', '#928878', '#ab9e8a', '#b3a692', '#b3a692'), '#a99c88'),
+  volpe: pawed(1, coat('#cf6e31', '#c2622b', '#4a2a1d', '#2c1d18', '#2c1d18'), '#2a1c17'),
+  orso: {
+    fore: { rest: [[0, 1], [-0.1, 0.58], [-0.02, 0.2], [0, 0.1], [0.14, 0]], r: [0.17, 0.15, 0.115, 0.1, 0.08], swell: [0.02, 0.03, 0.01, 0.02], fold: 1.3, foot: [0.32, 0.15] },
+    hind: { rest: [[0, 1], [0.15, 0.52], [-0.1, 0.2], [-0.08, 0.1], [0.15, 0]], r: [0.2, 0.17, 0.115, 0.1, 0.08], swell: [0.02, 0.05, 0.01, 0.03], fold: 0.8, foot: [0.37, 0.15] },
+    coat: coat('#6f4b34', '#69462f', '#573827', '#4b3022', '#472d20'), toe: rgb('#46301f'), hoof: false,
+  },
+  lepre: small4(0.84, 0.36, coat('#b18b5c', '#b08a5b', '#bb986a', '#c5a478', '#c9a97e'), '#c9a97e'),
+  topo: small4(0.95, 0.42, coat('#b98552', '#b98552', '#cf9a7c', '#dba592', '#dca798'), '#dca798'),
+  marmotta: small4(1.05, 0.44, coat('#a37f51', '#9a764a', '#7b5b3c', '#644831', '#5d432e'), '#523b29'),
+  scoiattolo: small4(0.85, 0.4, coat('#b95c22', '#b1551f', '#a34c1c', '#96481f', '#8c4420'), '#8c4420'),
+  riccio: small4(1.1, 0.4, coat('#7f6047', '#7a5b42', '#6f523b', '#6a4c36', '#6a4c36'), '#634732'),
+};
 
 const strip = (n: number): Box => ({ sheet: 2, x: (n % 16) * 128, y: 1024 + Math.floor(n / 16) * 512, w: 128, h: 512 });
-export const zampa = (of: Limb, hind: boolean): Box => strip(LIMBS.indexOf(of) * 2 + (hind ? 1 : 0));
+const plate = (n: number): Box => ({ sheet: 2, x: n * 256, y: 1536, w: 256, h: 256 });
 export const STRISCE = {
-  stork: strip(24),
-  crow: strip(25),
-  robin: strip(26),
-  cuckoo: strip(27),
+  /** Pelo chiaro, da tingere: riveste ogni osso. */
+  pelo: strip(0),
+  /** Tinta unita: contorni, tarsi degli uccelli. */
+  liscio: strip(1),
   biscia: strip(28),
   vipera: strip(29),
 } as const;
-/** Quota delle articolazioni lungo la striscia: ginocchio, caviglia, piede. */
-export const GIUNTI = [0.36, 0.72, 0.94] as const;
+export const PIEDI = { zoccolo: plate(0), zampa: plate(1), dita: plate(2) } as const;
+/** Quota della larghezza della striscia che è davvero dipinta: il resto sfuma. */
+export const PIENO = 0.93;
 
-/** Una zampa distesa, piede in basso e dita verso destra. Il ginocchio e la caviglia stanno alle quote di GIUNTI. */
-function leg(c: Ctx, r: Rng, a: LegArt, hind: boolean): void {
-  const [t, k, n, f] = a.w;
-  const X = 64;
-  const [yk, yn, yf] = GIUNTI.map((v) => v * 512);
-  const heel = hind && a.type === 'zampa' ? 6 : 3;
-  const outline = (): void =>
-    shape(
-      c,
-      [X - t * 0.9, 0],
-      [X - t * 1.02, 60, X - k * 1.35, yk - 50, X - k, yk],
-      [X - k * 0.95, yk + 50, X - n - heel, yn - 60, X - n - heel, yn],
-      [X - n, yn + 30, X - n, yf - 40, X - n - 1, yf - 8],
-      [X - f * 0.9, yf + 6, X - f * 0.8, 506, X - f * 0.5, 506],
-      [X, 508, X + f * 0.8, 508, X + f * 1.5, 505],
-      [X + f * 1.75, 498, X + f * 1.4, yf + 2, X + n + 1, yf - 14],
-      [X + n, yf - 50, X + n, yn + 40, X + n + 1, yn],
-      [X + n + 2, yn - 60, X + k * 1.05, yk + 60, X + k, yk],
-      [X + k * 1.25, yk - 60, X + t * 1.05, 70, X + t * 0.95, 0],
-    );
-  outline();
-  const g = c.createLinearGradient(0, 0, 0, 512);
-  g.addColorStop(0, a.coat);
-  g.addColorStop(0.34, a.coat);
-  g.addColorStop(0.62, a.low);
-  g.addColorStop(1, a.low);
-  wash(c, g, 'rgba(40,18,4,.32)', 0.8, 3);
-  outline();
-  fur(c, r, 170, [0, 0, 128, yn], Math.PI * 0.56, 20, a.hairs, 2);
-  // Il lato in ombra dà volume al muscolo.
-  c.save();
-  outline();
-  c.clip();
-  const s = c.createLinearGradient(X - t, 0, X + t, 0);
-  s.addColorStop(0, 'rgba(20,8,0,.26)');
-  s.addColorStop(0.45, 'rgba(20,8,0,0)');
-  s.addColorStop(0.8, 'rgba(255,235,200,.1)');
-  c.fillStyle = s;
+/** Il rivestimento di un osso: bordi morbidi, luce davanti, ombra dietro. */
+function sleeve(c: Ctx, r: Rng, hairy: boolean): void {
+  // Il contorno ha il bordo netto, il pelo un po' più morbido.
+  const e = hairy ? 6 : 2.5;
+  c.fillStyle = hairy ? '#ececec' : '#ffffff';
   c.fillRect(0, 0, 128, 512);
-  c.fillStyle = a.foot;
-  if (a.type === 'zoccolo') {
-    c.fillRect(0, yf + 1, 128, 40);
-    c.strokeStyle = 'rgba(255,240,220,.25)';
+  if (hairy) {
     c.lineWidth = 2;
-    c.beginPath();
-    c.moveTo(X + f * 0.5, yf + 4);
-    c.lineTo(X + f * 0.8, 506);
-    c.stroke();
-  } else {
-    c.globalAlpha = 0.6;
-    c.fillRect(0, yf - 4, 128, 44);
-    c.globalAlpha = 1;
-    c.strokeStyle = 'rgba(20,10,5,.6)';
-    c.lineWidth = 2.4;
-    for (const d of [0.5, 0.95]) {
+    for (let i = 0; i < 520; i++) {
+      const x = r.range(0, 128);
+      const y = r.range(-20, 512);
+      c.strokeStyle = r.pick(['rgba(40,20,5,.3)', 'rgba(40,20,5,.18)', 'rgba(255,255,255,.7)']);
       c.beginPath();
-      c.moveTo(X + f * d, yf + 10);
-      c.lineTo(X + f * (d + 0.12), 506);
+      c.moveTo(x, y);
+      c.lineTo(x + r.gauss() * 4 - 2, y + 20);
       c.stroke();
     }
+    const g = c.createLinearGradient(0, 0, 128, 0);
+    g.addColorStop(0, 'rgba(30,12,0,.42)');
+    g.addColorStop(0.38, 'rgba(30,12,0,.06)');
+    g.addColorStop(0.7, 'rgba(255,250,235,.16)');
+    g.addColorStop(1, 'rgba(30,12,0,.14)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 128, 512);
   }
-  c.restore();
-  // In alto sfuma: la spalla e la coscia si fondono col corpo.
-  c.save();
-  c.globalCompositeOperation = 'destination-out';
-  const top = c.createLinearGradient(0, 0, 0, 120);
-  top.addColorStop(0, 'rgba(0,0,0,1)');
-  top.addColorStop(0.25, 'rgba(0,0,0,.85)');
-  top.addColorStop(1, 'rgba(0,0,0,0)');
-  c.fillStyle = top;
-  c.fillRect(0, 0, 128, 120);
-  c.restore();
+  c.globalCompositeOperation = 'destination-in';
+  const m = c.createLinearGradient(0, 0, 128, 0);
+  m.addColorStop(0, 'rgba(0,0,0,0)');
+  m.addColorStop(e / 128, 'rgba(0,0,0,1)');
+  m.addColorStop(1 - e / 128, 'rgba(0,0,0,1)');
+  m.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = m;
+  c.fillRect(0, 0, 128, 512);
+  c.globalCompositeOperation = 'source-over';
 }
 
-/** Zampa d'uccello: sottile, a scaglie, con le dita aperte. */
-function birdLeg(c: Ctx, col: string, w: number, feather: string): void {
-  const [yk, yn, yf] = GIUNTI.map((v) => v * 512);
-  shape(c, [64 - w * 2.6, 0], [64 - w * 2.4, 60, 64 - w * 1.2, yk - 40, 64 - w, yk], [64 - w * 0.3, yk + 6, 64 + w * 0.3, yk + 6, 64 + w, yk], [64 + w * 1.2, yk - 40, 64 + w * 2.4, 60, 64 + w * 2.6, 0]);
-  wash(c, feather, 'rgba(0,0,0,.25)', 0.4, 2);
-  c.lineCap = 'round';
-  for (const [k, color] of [[5, 'rgba(48,36,28,.85)'], [0, col]] as const) {
-    c.strokeStyle = color;
-    c.lineWidth = w * 1.5 + k;
+/** I piedi, chiari da tingere: suola in basso (y 240), punta a destra (x 244), tallone a sinistra (x 12). */
+function feet(at: (b: Box, fn: (c: Ctx, r: Rng) => void) => void): void {
+  at(PIEDI.zoccolo, (c) => {
+    shape(c, [40, 238], [34, 180, 44, 90, 62, 36], [96, 14, 150, 14, 176, 40], [204, 100, 228, 170, 244, 238], [180, 242, 100, 242, 40, 238]);
+    wash(c, '#ffffff', 'rgba(20,8,0,.3)', 0.9, 8);
+    // Le due unghie.
+    c.strokeStyle = 'rgba(0,0,0,.55)';
+    c.lineWidth = 9;
     c.beginPath();
-    c.moveTo(64, yk - 30);
-    c.lineTo(64, yf);
-    c.moveTo(64, yn - 5);
-    c.lineTo(64, yn + 5);
+    c.moveTo(132, 70);
+    c.quadraticCurveTo(142, 160, 156, 236);
     c.stroke();
-    c.lineWidth = w * 1.05 + k * 0.8;
-    c.beginPath();
-    c.moveTo(64, yf);
-    c.quadraticCurveTo(80, 494, 114, 500);
-    c.moveTo(64, yf);
-    c.quadraticCurveTo(84, 486, 108, 484);
-    c.moveTo(64, yf);
-    c.quadraticCurveTo(50, 492, 30, 500);
-    c.stroke();
+  });
+  at(PIEDI.zampa, (c) => {
+    shape(c, [14, 206], [14, 130, 40, 66, 92, 56], [150, 44, 214, 92, 240, 160], [250, 196, 246, 238, 222, 240], [150, 244, 80, 244, 40, 240], [20, 238, 14, 226, 14, 206]);
+    wash(c, '#ffffff', 'rgba(20,8,0,.28)', 0.9, 7);
+    c.strokeStyle = 'rgba(25,12,5,.6)';
+    c.lineWidth = 7;
+    for (const x of [172, 208]) {
+      c.beginPath();
+      c.moveTo(x - 10, 172);
+      c.quadraticCurveTo(x + 4, 200, x, 236);
+      c.stroke();
+    }
+  });
+  at(PIEDI.dita, (c) => {
+    // Zampa d'uccello: tre dita avanti, una dietro.
+    for (const [w, col] of [[34, 'rgba(48,36,28,.85)'], [22, '#ffffff']] as const) {
+      c.strokeStyle = col;
+      c.lineWidth = w;
+      for (const [x, y, qx, qy] of [[238, 226, 150, 190], [214, 190, 150, 168], [20, 226, 60, 190]]) {
+        c.beginPath();
+        c.moveTo(92, 176);
+        c.quadraticCurveTo(qx, qy, x, y);
+        c.stroke();
+      }
+    }
+  });
+}
+
+/** Le zampe ferme, sull'icona di una scheda: due di fianco, nei pixel del disegno del corpo (lato 512). */
+export function gambe(c: Ctx, of: Limb, hip: Pt, shoulder: Pt, ground: number, near: boolean): void {
+  const set = ZAMPE[of];
+  const dim = near ? 1 : 0.7;
+  const css = ([r, g, b]: Rgb): string => `rgb(${[r, g, b].map((v) => Math.round(v * 255 * dim)).join(',')})`;
+  for (const [z, at] of [[set.hind, hip], [set.fore, shoulder]] as const) {
+    const L = ground - at[1];
+    const j = z.rest.map(([x, y]) => [at[0] + x * L + (near ? 0 : 30), ground - y * L]);
+    for (const grow of [5, 0]) {
+      c.fillStyle = '#33251b';
+      for (let i = near && grow ? 1 : 0; i < 3; i++) {
+        const [a, b] = [j[i], j[i + 1]];
+        const n = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const [nx, ny] = [-(b[1] - a[1]) / n, (b[0] - a[0]) / n];
+        const [ra, rb] = [z.r[i] * L + grow, z.r[i + 1] * L + grow];
+        if (!grow) {
+          const g = c.createLinearGradient(a[0], a[1], b[0], b[1]);
+          g.addColorStop(0, css(set.coat[i]));
+          g.addColorStop(1, css(set.coat[i + 1]));
+          c.fillStyle = g;
+        }
+        c.beginPath();
+        c.moveTo(a[0] + nx * ra, a[1] + ny * ra);
+        c.lineTo(b[0] + nx * rb, b[1] + ny * rb);
+        c.lineTo(b[0] - nx * rb, b[1] - ny * rb);
+        c.lineTo(a[0] - nx * ra, a[1] - ny * ra);
+        c.fill();
+        blob(c, a[0], a[1], ra, ra);
+        c.fill();
+        blob(c, b[0], b[1], rb, rb);
+        c.fill();
+      }
+      const [w, h] = [z.foot[0] * L, z.foot[1] * L];
+      if (!grow) c.fillStyle = css(set.toe);
+      blob(c, j[4][0] - w * 0.3, ground - h * 0.45, w * 0.55 + grow, h * 0.55 + grow);
+      c.fill();
+    }
   }
 }
 
@@ -243,12 +295,20 @@ function hare(at: (b: Box, fn: (c: Ctx, r: Rng) => void) => void): void {
   at(NUDI.hareTorso, (c, r) => {
     blob(c, 72, 262, 25, 20);
     wash(c, '#f2eadb', 'rgba(90,60,30,.2)', 0.6, 2);
-    shape(c, [78, 300], [84, 220, 170, 206, 256, 222], [316, 234, 346, 216, 378, 208], [414, 228, 406, 294, 368, 318], [304, 350, 214, 350, 150, 350], [100, 348, 76, 332, 78, 300]);
-    wash(c, '#ab8557', 'rgba(60,35,10,.35)', 0.85, 3);
-    fur(c, r, 380, [80, 205, 400, 350], Math.PI, 18, ['rgba(75,48,25,.4)', 'rgba(232,200,150,.45)', 'rgba(110,75,40,.35)']);
-    shape(c, [150, 344], [220, 326, 300, 330, 362, 306], [340, 344, 230, 356, 150, 350]);
-    c.fillStyle = 'rgba(245,232,208,.75)';
+    const body = (): void => sagoma(c, [[78, 292], [86, 248], [122, 222], [176, 214], [236, 222], [290, 230], [334, 222], [366, 208], [394, 216], [402, 246], [390, 284], [366, 314], [322, 332], [262, 330], [206, 322], [160, 336], [112, 340], [86, 322]]);
+    body();
+    wash(c, '#b08a5c', 'rgba(60,35,10,.35)', 0.85, 3);
+    body();
+    fur(c, r, 420, [80, 205, 400, 345], Math.PI, 18, ['rgba(75,48,25,.4)', 'rgba(232,200,150,.45)', 'rgba(110,75,40,.35)']);
+    c.save();
+    body();
+    c.clip();
+    blob(c, 268, 344, 112, 24);
+    c.fillStyle = 'rgba(245,232,208,.8)';
     c.fill();
+    c.restore();
+    body();
+    volume(c, 208, 344, [[146, 276, 70, 58], [350, 262, 44, 50]]);
   });
   at(NUDI.hareHead, (c, r) => {
     // Attaccata per la nuca, in basso a sinistra.
@@ -283,6 +343,32 @@ function hare(at: (b: Box, fn: (c: Ctx, r: Rng) => void) => void): void {
   });
 }
 
+/** Lo scoiattolo disteso nella corsa: schiena lunga, petto bianco, ciuffi all'indietro. */
+function squirrelRun(c: Ctx, r: Rng): void {
+  for (const [x, k] of [[184, 0], [196, 1]] as const) {
+    shape(c, [x + 8, 100], [x - 4, 82, x - 22, 62, x - 34, 54], [x - 20, 50, x + 8, 62, x + 20, 92]);
+    wash(c, k ? '#a9501f' : '#7c3815', 'rgba(50,15,0,.4)', 0.85, 2.4);
+  }
+  const body = (): void => sagoma(c, [[38, 166], [48, 138], [80, 122], [116, 126], [148, 122], [170, 106], [188, 92], [208, 86], [228, 95], [241, 110], [247, 122], [236, 134], [214, 140], [198, 154], [186, 176], [162, 190], [122, 188], [92, 184], [62, 194], [44, 186]]);
+  body();
+  wash(c, '#b95c22', 'rgba(80,25,0,.4)', 0.85, 3);
+  body();
+  fur(c, r, 260, [36, 84, 230, 196], Math.PI * 0.96, 13, ['rgba(95,35,5,.4)', 'rgba(240,160,90,.45)']);
+  c.save();
+  body();
+  c.clip();
+  sagoma(c, [[104, 192], [140, 176], [176, 164], [200, 142], [236, 128], [214, 150], [192, 186], [150, 204]]);
+  c.fillStyle = 'rgba(243,230,210,.92)';
+  c.fill();
+  c.restore();
+  body();
+  volume(c, 84, 196, [[74, 158, 42, 36], [170, 156, 26, 30]]);
+  blob(c, 246, 118, 5, 5);
+  c.fillStyle = '#2a140c';
+  c.fill();
+  eye(c, 214, 107, 8);
+}
+
 export function drawAnatomy(): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = LATO;
@@ -308,6 +394,7 @@ export function drawAnatomy(): HTMLCanvasElement {
   drawHighlands(copy);
   drawNew(copy);
   posa.nudo = false;
+  at(NUDI.squirrelRun, squirrelRun, 77);
   hare((b, fn) => at(b, fn, 71));
   at(NUDI.lid, (k) => {
     // Palpebra: una mezzaluna di pelo, da tingere.
@@ -330,14 +417,9 @@ export function drawAnatomy(): HTMLCanvasElement {
     k.closePath();
     wash(k, '#f6efe0', 'rgba(110,90,60,.35)', 0.8, 4);
   }, 4);
-  LIMBS.forEach((of) => {
-    at(zampa(of, false), (k, r) => leg(k, r, LEGS[of].fore, false), 40 + LIMBS.indexOf(of));
-    at(zampa(of, true), (k, r) => leg(k, r, LEGS[of].hind, true), 80 + LIMBS.indexOf(of));
-  });
-  at(STRISCE.stork, (k) => birdLeg(k, '#c2402b', 11, '#f0eadc'), 5);
-  at(STRISCE.crow, (k) => birdLeg(k, '#1b1b22', 11, '#2b2d38'), 6);
-  at(STRISCE.robin, (k) => birdLeg(k, '#6d4a34', 9, '#d9cdb4'), 7);
-  at(STRISCE.cuckoo, (k) => birdLeg(k, '#d1a23a', 9, '#d9dadb'), 8);
+  at(STRISCE.pelo, (k, r) => sleeve(k, r, true), 40);
+  at(STRISCE.liscio, (k, r) => sleeve(k, r, false), 41);
+  feet((b, fn) => at(b, fn, 42));
   at(STRISCE.biscia, (k, r) => snake(k, r, false), 9);
   at(STRISCE.vipera, (k, r) => snake(k, r, true), 10);
   return canvas;

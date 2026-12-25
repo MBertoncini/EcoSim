@@ -33,7 +33,6 @@ export const B = {
   bones: big(28),
   crag: big(29), // 29-30
   juniper: big(31),
-  leg: 84,
   burrow: 85,
   leaves: 86,
   hole: 87,
@@ -60,6 +59,45 @@ export function shape(c: Ctx, start: Pt, ...curves: [number, number, number, num
   c.moveTo(...start);
   for (const k of curves) c.bezierCurveTo(...k);
   c.closePath();
+}
+
+/** Una sagoma morbida che passa per tutti i punti: per i corpi, dove le curve si susseguono. */
+export function sagoma(c: Ctx, p: Pt[]): void {
+  const n = p.length;
+  c.beginPath();
+  c.moveTo(...p[0]);
+  for (let i = 0; i < n; i++) {
+    const [a, b, d, e] = [p[(i + n - 1) % n], p[i], p[(i + 1) % n], p[(i + 2) % n]];
+    c.bezierCurveTo(b[0] + (d[0] - a[0]) / 6, b[1] + (d[1] - a[1]) / 6, d[0] - (e[0] - b[0]) / 6, d[1] - (e[1] - b[1]) / 6, d[0], d[1]);
+  }
+  c.closePath();
+}
+
+/** Dà rilievo alla figura appena tracciata: luce sul dorso, ombra sotto il ventre, e i muscoli di groppa e spalla. */
+export function volume(c: Ctx, top: number, bottom: number, muscles: [number, number, number, number][] = [], k = 1): void {
+  c.save();
+  c.clip();
+  const g = c.createLinearGradient(0, top, 0, bottom);
+  g.addColorStop(0, `rgba(255,238,205,${0.26 * k})`);
+  g.addColorStop(0.38, 'rgba(255,238,205,0)');
+  g.addColorStop(0.55, 'rgba(35,14,2,0)');
+  g.addColorStop(1, `rgba(35,14,2,${0.42 * k})`);
+  c.fillStyle = g;
+  c.fillRect(0, 0, 512, 512);
+  for (const [x, y, rx, ry] of muscles) {
+    c.save();
+    c.translate(x, y);
+    c.scale(rx, ry);
+    const m = c.createRadialGradient(-0.12, -0.25, 0.1, 0, 0, 1.25);
+    m.addColorStop(0, `rgba(255,236,200,${0.12 * k})`);
+    m.addColorStop(0.6, 'rgba(255,236,200,0)');
+    m.addColorStop(0.78, `rgba(35,14,2,${0.1 * k})`);
+    m.addColorStop(1, 'rgba(35,14,2,0)');
+    c.fillStyle = m;
+    c.fillRect(-1.3, -1.3, 2.6, 2.6);
+    c.restore();
+  }
+  c.restore();
 }
 
 /** Pelo o piume: trattini fitti dentro la figura appena tracciata. */
@@ -287,9 +325,13 @@ function mammals(at: At): void {
       c.fillStyle = '#2b1c17';
       c.fill();
     }
-    shape(c, [104, 262], [120, 200, 220, 222, 300, 212], [336, 206, 346, 176, 368, 152], [392, 136, 420, 142, 436, 162], [456, 178, 480, 188, 500, 197], [503, 208, 496, 214, 482, 215], [450, 222, 430, 230, 414, 236], [402, 276, 384, 316, 340, 326], [280, 330, 220, 304, 170, 330], [112, 344, 88, 310, 104, 262]);
-    wash(c, '#cb6a2e', 'rgba(90,30,0,.35)', 0.85, 3);
-    fur(c, r, 420, [90, 150, 440, 330], Math.PI * 0.94, 17, ['rgba(120,50,15,.35)', 'rgba(240,160,95,.4)', 'rgba(90,40,15,.25)']);
+    const body = (): void => sagoma(c, [[102, 262], [112, 230], [146, 214], [206, 220], [262, 220], [312, 204], [342, 178], [368, 152], [398, 141], [426, 150], [446, 168], [474, 186], [500, 195], [503, 206], [486, 214], [452, 220], [428, 232], [413, 256], [396, 290], [364, 317], [322, 323], [264, 312], [214, 296], [178, 298], [146, 312], [114, 300]]);
+    body();
+    wash(c, '#d0702f', 'rgba(90,30,0,.35)', 0.85, 3);
+    body();
+    fur(c, r, 460, [90, 140, 440, 330], Math.PI * 0.94, 17, ['rgba(120,50,15,.35)', 'rgba(245,170,105,.4)', 'rgba(90,40,15,.25)']);
+    body();
+    volume(c, 150, 326, [[160, 262, 62, 54], [338, 258, 50, 62]]);
     shape(c, [482, 212], [450, 204, 428, 198, 412, 212], [392, 232, 368, 270, 346, 318], [380, 312, 402, 276, 414, 236], [434, 226, 460, 220, 482, 212]);
     wash(c, '#f3e7d4', 'rgba(120,80,40,.2)', 0, 2);
     eye(c, 436, 180, 6.5, '#c98a2b');
@@ -472,10 +514,6 @@ function owl(at: At): void {
 }
 
 function homes(at: At): void {
-  at(B.leg, (c) => {
-    shape(c, [92, 8], [96, 90, 106, 170, 104, 226], [106, 250, 160, 252, 160, 238], [156, 224, 134, 222, 132, 208], [140, 150, 160, 80, 160, 8]);
-    wash(c, '#ffffff', 'rgba(0,0,0,.2)', 0.8, 3);
-  });
   at(B.burrow, (c, r) => {
     shape(c, [14, 246], [40, 150, 100, 110, 140, 112], [200, 114, 230, 180, 244, 246]);
     wash(c, '#97744e', 'rgba(60,30,0,.35)', 0.6, 2.4);

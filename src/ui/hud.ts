@@ -8,6 +8,7 @@ import { LAST, PLACES } from '../sim/clima.ts';
 import { Raccolta, type RaccoltaEvents } from './raccolta.ts';
 import { css, hsl } from '../render/renderer.ts';
 import { B } from '../render/bosco.ts';
+import { gambe, type Limb } from '../render/membra.ts';
 import { S, stamp } from '../render/sprites.ts';
 import { onLand } from '../sim/geni.ts';
 import { title as formName } from '../sim/forme.ts';
@@ -268,14 +269,14 @@ const LAYER_NAMES: Record<Exclude<Layer, ''>, [string, string]> = {
   zecche: ['Zecche', 'Dove le zecche aspettano chi passa'],
   sentieri: ['Sentieri', 'Dove l’erba è stata calpestata di più'],
 };
-/** I quadrupedi si compongono: corpo, zampe, coda. Zampe: due posizioni, lato, altezza; colori lontano e vicino. */
-const QUAD: Partial<Record<string, { cell: number; legs: [number, number]; side: number; low: number; up: number; far: string; near: string; tail?: [number, number, number, number] }>> = {
-  volpe: { cell: B.fox, legs: [-0.17, 0.19], side: 0.34, low: 0.24, up: 0, far: '#5a2f1a', near: '#9e4f26', tail: [B.foxTail, 0.5, -0.25, -0.02] },
-  capriolo: { cell: B.deer, legs: [-0.17, 0.13], side: 0.46, low: 0.21, up: -0.06, far: '#70452a', near: '#9e6438' },
-  lupo: { cell: B.wolf, legs: [-0.18, 0.17], side: 0.4, low: 0.21, up: -0.03, far: '#544c47', near: '#8c8273', tail: [B.wolfTail, 0.42, -0.36, 0.02] },
-  orso: { cell: B.bear, legs: [-0.24, 0.13], side: 0.42, low: 0.25, up: -0.02, far: '#3d261a', near: '#66422e' },
-  cinghiale: { cell: N.boar, legs: [-0.2, 0.13], side: 0.4, low: 0.24, up: -0.02, far: '#3d2b21', near: '#5c4233' },
-  camoscio: { cell: M.chamois, legs: [-0.17, 0.13], side: 0.46, low: 0.21, up: -0.06, far: '#3d291c', near: '#61422e' },
+/** I quadrupedi si compongono: corpo, zampe, coda. Anca, spalla e terra sono nei pixel del disegno del corpo. */
+const QUAD: Partial<Record<Limb, { cell: number; hip: [number, number]; shoulder: [number, number]; ground: number; up: number; tail?: [number, number, number, number] }>> = {
+  volpe: { cell: B.fox, hip: [151, 252], shoulder: [342, 252], ground: 471, up: 0, tail: [B.foxTail, 0.5, -0.25, -0.02] },
+  capriolo: { cell: B.deer, hip: [138, 200], shoulder: [340, 200], ground: 491, up: -0.04 },
+  lupo: { cell: B.wolf, hip: [142, 216], shoulder: [342, 218], ground: 476, up: -0.03, tail: [B.wolfTail, 0.42, -0.36, 0.02] },
+  orso: { cell: B.bear, hip: [127, 254], shoulder: [332, 240], ground: 486, up: -0.04 },
+  cinghiale: { cell: N.boar, hip: [132, 234], shoulder: [322, 226], ground: 481, up: -0.02 },
+  camoscio: { cell: M.chamois, hip: [138, 206], shoulder: [338, 206], ground: 491, up: -0.04 },
 };
 const PLAIN: Partial<Record<string, number>> = { topo: B.mouse, lepre: B.hare, riccio: B.hedgehog, allocco: B.owl, corvo: B.crow, picchio: B.pecker, cicogna: B.stork, rondine: B.swallow, marmotta: M.marmot, aquila: M.eagle, gruccione: M.beeEater, pettirosso: N.robin, cuculo: N.cuckoo };
 
@@ -684,16 +685,22 @@ export class Hud {
       return;
     }
     const kind = key.replace('piccoli_', '');
-    const q = QUAD[kind];
+    const q = QUAD[kind as Limb];
     if (q && key !== 'piccoli_cinghiale') {
       const k = young ? 0.68 : 0.92;
       const [tail, size, x, y] = q.tail ?? [0, 0, 0, 0];
       const y0 = young ? 0.08 : 0;
-      for (const [i, col] of [[0, q.far], [1, q.near]] as const) {
-        if (i && q.tail) this.put(c, tail, size * k * 1.08, undefined, x * k * 1.08, (y + q.up) * k * 1.08 + y0);
-        for (const lx of q.legs) this.put(c, B.leg, q.side * k * 1.08, col, (lx + (i ? 0 : 0.05)) * k * 1.08, (q.low + q.up) * k * 1.08 + y0);
-      }
+      const legs = (near: boolean): void => {
+        g.save();
+        g.translate(c.width * (0.5 + 0.06 * k - k / 2), c.width * (0.5 + q.up * k + y0 - k / 2));
+        g.scale((c.width * k) / 512, (c.width * k) / 512);
+        gambe(g, kind as Limb, q.hip, q.shoulder, q.ground, near);
+        g.restore();
+      };
+      legs(false);
+      if (q.tail) this.put(c, tail, size * k * 1.08, undefined, x * k * 1.08, (y + q.up) * k * 1.08 + y0);
       this.put(c, q.cell, k, undefined, 0.06 * k, q.up * k + y0);
+      legs(true);
       return;
     }
     if (key === 'piccoli_cinghiale') {

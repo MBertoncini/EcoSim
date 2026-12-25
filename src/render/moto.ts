@@ -105,6 +105,9 @@ export function glance(id: number, t: number): number {
   return h(i) + (h(i + 1) - h(i)) * f * f * (3 - 2 * f);
 }
 
+/** Chi ha le zampe corte fa passi più corti: vale per il disegno e per la strada percorsa. */
+export const PASSO: Partial<Record<Beast, number>> = { riccio: 0.42, topo: 0.68, marmotta: 0.68, cinghiale: 0.86, orso: 0.86 };
+
 export class Moto {
   /** Fase del passo, in cicli, e del battito d'ali. */
   phase: number;
@@ -208,7 +211,8 @@ export class Moto {
     const quick = this.speed / Math.max(0.6, this.a.genes.speed);
     const g = hops ? 3 : quick < v.walk * 1.3 ? 0 : quick < v.walk + (v.run - v.walk) * 0.55 ? 1 : 2;
     for (let i = 0; i < 4; i++) this.gait[i] += ((i === g ? 1 : 0) - this.gait[i]) * k;
-    const stride = size * (0.36 * this.gait[0] + 0.42 * this.gait[1] + 0.42 * this.gait[2] + 0.56 * this.gait[3]);
+    // In appoggio il piede arretra di quanto avanza il corpo: passo × quota d'appoggio = ampiezza in GAITS.
+    const stride = size * (PASSO[kind] ?? 1) * (0.375 * this.gait[0] + 0.54 * this.gait[1] + 0.84 * this.gait[2] + 0.84 * this.gait[3]);
     // Quando il tempo corre le zampe non devono diventare un ventilatore.
     const most = size > 14 ? 2.1 : size > 8 ? 2.8 : 4.2;
     this.phase += Math.min(dist / stride, most * dt);
