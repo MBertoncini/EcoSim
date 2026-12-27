@@ -41,13 +41,8 @@ export interface HudEvents {
   director(): void;
 }
 
-/** Il rettangolo inquadrato, in unità di mondo. */
-export interface View {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-}
+/** I quattro angoli di ciò che si inquadra, in unità di mondo. */
+export type View = [number, number][];
 
 const DOTS: Record<Beast, string> = {
   cinciallegra: '#e2c52c', topo: '#8a5a35', lepre: '#5b3a1e', riccio: '#231a15', volpe: '#d2491c', allocco: '#7a4fa0',
@@ -327,6 +322,10 @@ export class Hud {
   private map = el('canvas', 'mappa');
   private land: HTMLCanvasElement | null = null;
   private landFor = '';
+  /** Di quale prato è il terreno pronto, e quello che si sta ridisegnando. */
+  private landOf = '';
+  private sketch: HTMLCanvasElement | null = null;
+  private sketched = false;
   private showTab: (i: number) => void = () => {};
 
   constructor(
@@ -554,6 +553,69 @@ export class Hud {
     return c.toDataURL('image/jpeg', 0.8);
   }
 
+  /** Il terreno visto dall'alto, un punto ogni due. */
+  private ground(w: World, width: number, height: number): HTMLCanvasElement {
+    const [wide, high] = [width / 2, height / 2];
+    const small = el('canvas');
+    small.width = wide;
+    small.height = high;
+    const s = small.getContext('2d')!;
+    const pic = s.createImageData(wide, high);
+    const { karst, stream } = w.acqua;
+    const { arid, rock, relief, height: up } = w.terra;
+    const put = (o: number, r: number, g: number, b: number): void => {
+      pic.data[o] = r;
+      pic.data[o + 1] = g;
+      pic.data[o + 2] = b;
+      pic.data[o + 3] = 255;
+    };
+    for (let j = 0, o = 0; j < high; j++) for (let i = 0; i < wide; i++, o += 4) {
+      const [x, y] = [(i / wide) * WIDE, (j / wide) * WIDE];
+      const n = w.cell(x, y);
+      const { d, level } = w.basin(x, y);
+      const snow = Math.min(1, w.snowAt(x, y) * 1.2);
+      if (d < level || stream[n] < -0.6) {
+        if (snow > 0.6) put(o, 207, 221, 226);
+        else put(o, 127, 169, 180);
+      } else if (d < 1) {
+        if (level < 0.35) put(o, 195, 197, 140);
+        else put(o, 179, 154, 110);
+      } else if (d < 1.06) put(o, 93, 82, 56);
+      else {
+        const m = w.baseMoist[n] * 26;
+        const [lime, dry, stone, white] = [karst[n] * 0.8, arid[n], rock[n] * (1 - karst[n]), snow * 0.85];
+        const lamp = 1 + (relief[n] - 0.5) * (up[n] > 0.06 ? 0.9 : 0.3);
+        const mix = (v: number, l: number, a: number, r: number, f: number): number => {
+          v += (l - v) * lime;
+          v += (a - v) * dry;
+          v += (r - v) * stone;
+          return (v + (f - v) * white) * lamp;
+        };
+        put(o, mix(204 - m, 214, 222, 168, 246), mix(206 - m * 0.5, 211, 184, 162, 249), mix(146 - m, 184, 126, 154, 252));
+      }
+    }
+    s.putImageData(pic, 0, 0);
+    const land = el('canvas');
+    land.width = width;
+    land.height = height;
+    const l = land.getContext('2d')!;
+    l.imageSmoothingEnabled = false;
+    l.drawImage(small, 0, 0, width, height);
+    return land;
+  }
+  private woods(w: World, land: HTMLCanvasElement, k: number): void {
+    const l = land.getContext('2d')!;
+    l.strokeStyle = 'rgba(48,36,28,.4)';
+    for (const t of w.trees) {
+      if (t.state === 'tronco' || t.s < 0.15) continue;
+      l.beginPath();
+      l.arc(t.x * k, t.y * k, 4.4 * t.s, 0, 7);
+      l.fillStyle = t.state === 'secco' ? '#a08e78' : ['#6f8f4c', '#93a95a', '#4c6e50', '#7d8a5c'][t.sp];
+      l.fill();
+      l.stroke();
+    }
+  }
+
   private drawMap(w: World, v: View): void {
     const c = this.map;
     const g = c.getContext('2d')!;
@@ -561,37 +623,19 @@ export class Hud {
     // Il paesaggio cambia piano: si ridisegna due volte al giorno, o se cambia il prato.
     const land = `${w.code}${Math.floor((w.time / DAY) * 2)}${[...w.snows].map((v) => Math.round(v * 5))}`;
     if (this.landFor !== land || !this.land) {
-      this.landFor = land;
-      this.land = el('canvas');
-      this.land.width = c.width;
-      this.land.height = c.height;
-      const l = this.land.getContext('2d')!;
-      for (let j = 0; j < c.height; j += 2) {
-        for (let i = 0; i < c.width; i += 2) {
-          const n = w.cell(i / k, j / k);
-          const { d, level } = w.basin(i / k, j / k);
-          const { karst, stream } = w.acqua;
-          const m = w.baseMoist[n] * 26;
-          const { arid, rock, relief, height } = w.terra;
-          const blend = (a: number[], b: number[], t: number): number[] => a.map((v, q) => v + (b[q] - v) * t);
-          const snow = Math.min(1, w.snowAt(i / k, j / k) * 1.2);
-          const ground = blend(blend(blend(blend([204 - m, 206 - m * 0.5, 146 - m], [214, 211, 184], karst[n] * 0.8), [222, 184, 126], arid[n]), [168, 162, 154], rock[n] * (1 - karst[n])), [246, 249, 252], snow * 0.85);
-          const lamp = 1 + (relief[n] - 0.5) * (height[n] > 0.06 ? 0.9 : 0.3);
-          l.fillStyle = d < level || stream[n] < -0.6 ? (snow > 0.6 ? '#cfdde2' : '#7fa9b4') : d < 1 ? (level < 0.35 ? '#c3c58c' : '#b39a6e') : d < 1.06 ? '#5d5238' : `rgb(${ground.map((v) => Math.min(255, v * lamp)).join(',')})`;
-          l.fillRect(i, j, 2, 2);
-        }
+      // Terreno adesso, alberi al prossimo giro: in due tempi il disegno del prato non se ne accorge.
+      const now = !this.land || this.landOf !== w.code;
+      if (now || !this.sketch) this.sketch = this.ground(w, c.width, c.height);
+      if (now || this.sketched) {
+        this.woods(w, this.sketch, k);
+        this.land = this.sketch;
+        this.landFor = land;
+        this.landOf = w.code;
+        this.sketch = null;
       }
-      for (const t of w.trees) {
-        if (t.state === 'tronco' || t.s < 0.15) continue;
-        l.beginPath();
-        l.arc(t.x * k, t.y * k, 4.4 * t.s, 0, 7);
-        l.fillStyle = t.state === 'secco' ? '#a08e78' : ['#6f8f4c', '#93a95a', '#4c6e50', '#7d8a5c'][t.sp];
-        l.fill();
-        l.strokeStyle = 'rgba(48,36,28,.4)';
-        l.stroke();
-      }
+      this.sketched = !!this.sketch;
     }
-    g.drawImage(this.land, 0, 0);
+    if (this.land) g.drawImage(this.land, 0, 0);
     g.fillStyle = '#33282a';
     for (const s of w.acqua.sites) {
       if (s.kind !== 'grotta' && s.kind !== 'inghiottitoio') continue;
@@ -613,7 +657,11 @@ export class Hud {
     for (const a of w.animals) if (isBeast(a) && !dependent(a)) dot(a.x, a.y, (DOT_SIZE[a.kind] ?? 3.8) * 0.72, DOTS[a.kind]);
     g.strokeStyle = '#a8321c';
     g.lineWidth = 3;
-    g.strokeRect(Math.max(2, v.x0 * k), Math.max(2, v.y0 * k), Math.min(c.width - 2, v.x1 * k) - Math.max(2, v.x0 * k), Math.min(c.height - 2, v.y1 * k) - Math.max(2, v.y0 * k));
+    g.lineJoin = 'round';
+    g.beginPath();
+    for (const [x, y] of v) g.lineTo(x * k, y * k);
+    g.closePath();
+    g.stroke();
   }
 
   private toolbar(): HTMLElement {

@@ -18,7 +18,7 @@ const DEGREES = 30;
 /** Gradi guadagnati, o persi, rispetto a un individuo tipico. I grandi si raffreddano più piano. */
 export const warmth = (g: Genes): number => DEGREES * (g.cold - 1) + 4 * (g.size - 1);
 /** La stessa cosa in un posto più fresco o più caldo della pianura: una pelliccia più spessa del necessario non dà vantaggi. */
-export const relief = (g: Genes, heat: number): number => Math.min(warmth(g), pos(-heat));
+export const relief = (w: number, heat: number): number => Math.min(w, pos(-heat));
 /** I geni di chi vive da sempre in un posto: solo in parte adattati. */
 export const native = (heat: number, dry: number): { cold: number; dry: number } => ({ cold: 1 - (0.5 * heat) / DEGREES, dry: 1 + 0.4 * pos(dry - 0.3) });
 
@@ -35,17 +35,26 @@ export function upkeep(kind: Kind, g: Genes): number {
   return (onLand(kind) ? body + 0.25 * (g.cold - 1) + 0.25 * (g.dry - 1) : body) + 0.22 * (g.immune - 1) + (kind in VERT ? 0.12 * (g.mind - 1) : 0);
 }
 
-/** Quanto consuma un animale dove si trova, rispetto a uno tipico in un posto mite. */
-export function toll(kind: Kind, g: Genes, temp: number, dry: number, beast: boolean): number {
-  const base = upkeep(kind, g);
-  if (!onLand(kind)) return base;
-  const w = warmth(g);
-  const alpine = ALPINE.has(kind);
+/** Cosa è una specie, in un numero solo: si chiede a ogni passo per ogni animale. */
+export const BEAST = 1;
+export const LAND = 2;
+const HIGH = 4;
+const DRY = 8;
+export const nature = (kind: Kind): number => (kind in VERT ? BEAST : 0) | (onLand(kind) ? LAND : 0) | (ALPINE.has(kind) ? HIGH : 0) | (DESERT.has(kind) ? DRY : 0);
+
+/** Quanto consuma un animale dove si trova, rispetto a uno tipico in un posto mite. `base` è `upkeep`, `w` è `warmth`. */
+export function spend(is: number, base: number, w: number, geneDry: number, temp: number, dry: number): number {
+  if (!(is & LAND)) return base;
+  const alpine = (is & HIGH) !== 0;
+  const beast = (is & BEAST) !== 0;
   // Gli insetti al freddo si fermano e non consumano: per loro il gelo è un rischio, non una spesa.
   const chill = beast ? 0.05 * pos((alpine ? -20 : -6) - w - temp) : 0;
   const heat = 0.05 * pos(temp - (alpine ? 24 : 29) + w);
-  return base * (1 + Math.min(0.8, chill + heat + (beast ? 0.4 : 0.8) * parched(kind, g, dry)));
+  return base * (1 + Math.min(0.8, chill + heat + (beast ? 0.4 : 0.8) * pos(dry - 0.4 - (is & DRY ? 0.3 : 0) - 1.1 * (geneDry - 1))));
 }
+
+export const toll = (kind: Kind, g: Genes, temp: number, dry: number, beast: boolean): number =>
+  spend((nature(kind) & ~BEAST) | (beast ? BEAST : 0), upkeep(kind, g), warmth(g), g.dry, temp, dry);
 
 /** Quanto un posto è lontano da quello ideale per questi geni: si cerca il clima a cui si è adatti. `heat` è lo scarto dalla pianura, `dry` l'aridità abituale. */
 export const misplaced = (g: Genes, heat: number, dry: number): number =>

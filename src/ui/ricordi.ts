@@ -396,7 +396,6 @@ export class Nuvole {
     const g = this.g;
     g.setTransform(d, 0, 0, d, 0, 0);
     g.clearRect(0, 0, r.width, r.height);
-    const zoom = r.cam.zoom;
     const chosen = r.selected ? w.animal(r.selected) : undefined;
     if (chosen && isBeast(chosen) && !hidden(chosen)) this.chart(w, r, chosen, k);
 
@@ -405,6 +404,7 @@ export class Nuvole {
     for (const a of w.animals) {
       if (!isBeast(a) || (!a.recall && !this.open.has(a.id)) || hidden(a)) continue;
       const first = a === chosen;
+      const zoom = r.scala(a.x, a.y);
       if (!first && SIZE[a.kind] * zoom < 34) continue;
       const [x, y] = at(a);
       if (x < -40 || y < -20 || x > r.width + 40 || y > r.height + 160) continue;
@@ -421,6 +421,7 @@ export class Nuvole {
       if (a.recall && a.recall.m !== c?.m && (!c || now - c.from > 3.2)) this.open.set(a.id, (c = { m: a.recall.m, from: now, last: now }));
       if (!c) continue;
       if (a.recall?.m === c.m && now - c.from < 7) c.last = now;
+      const zoom = r.scala(a.x, a.y);
       const age = now - c.from;
       const end = Math.max(c.last, c.from + 3.4);
       const fade = Math.min(1, Math.max(0, 1 - (now - end) / 0.6));

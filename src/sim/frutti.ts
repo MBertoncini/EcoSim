@@ -221,7 +221,18 @@ export class Frutti {
   }
 
   bush(id: number): Bush | undefined {
-    return id < 0 ? this.bushes.find((b) => b.id === id) : undefined;
+    // I numeri scendono di uno a ogni cespuglio nuovo, che va sempre in coda: si cerca a metà per volta.
+    const { bushes } = this;
+    let from = 0;
+    let to = id < 0 ? bushes.length - 1 : -1;
+    while (from <= to) {
+      const k = (from + to) >> 1;
+      const b = bushes[k];
+      if (b.id === id) return b;
+      if (b.id > id) from = k + 1;
+      else to = k - 1;
+    }
+    return undefined;
   }
 
   nearest(x: number, y: number, r: number, ok: (b: Bush) => boolean): Bush | undefined {

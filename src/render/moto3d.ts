@@ -71,6 +71,8 @@ export class Corpo3D {
   readonly M = new Float32Array(OSSA * 12);
   /** La punta del muso, rispetto al punto a terra, in metri. */
   muso: V3 = [0, 0, 0];
+  /** Quota del terreno in un punto, in metri del modello (y a nord). Senza, il terreno è piatto. */
+  terreno: ((x: number, y: number) => number) | null = null;
   private th = 0;
   private psi = 0;
   private x = 0;
@@ -86,6 +88,8 @@ export class Corpo3D {
   private arco = 0;
   private curva = 0;
   private lato: number;
+  /** Sul pendio il corpo visto in pianta è più corto. */
+  private scorcio = 1;
 
   constructor(readonly kind: Beast, readonly moto: Moto) {
     this.s = SPECIE[kind]!;
@@ -110,8 +114,8 @@ export class Corpo3D {
     const giu = Math.max(v[C.lie], av ? 0 : v[C.sit]);
     const dx = q[0] - s.spina[av ? 2 : 0][0] + giu * this.H * (av ? 0.22 : 0.3);
     const dy = q[1] * (i % 2 ? -1 : 1) * (1 - 0.35 * this.moto.gait[2] + 0.55 * v[C.spread] + (av ? 0 : 0.5 * giu));
-    const f = (av ? 0.5 : -0.5) * this.L;
-    return [this.x + Math.cos(this.psi) * f + Math.cos(y) * dx - Math.sin(y) * dy, this.y + Math.sin(this.psi) * f + Math.sin(y) * dx + Math.cos(y) * dy];
+    const f = (av ? 0.5 : -0.5) * this.L * this.scorcio;
+    return [this.x + Math.cos(this.psi) * f + Math.cos(y) * dx * this.scorcio - Math.sin(y) * dy, this.y + Math.sin(this.psi) * f + Math.sin(y) * dx * this.scorcio + Math.cos(y) * dy];
   }
 
   /** Un fotogramma: `x`, `y` sono unità di mondo (y a sud), `dt` il tempo dell'animazione. */
@@ -163,6 +167,10 @@ export class Corpo3D {
     this.psi += b * (1 - Math.exp(-dt * (2.2 + (ve / L) * 0.9)));
     b = wrap(this.th - this.psi);
     if (Math.abs(b) > 0.75) this.psi = this.th - Math.sign(b) * 0.75;
+    if (this.terreno) {
+      const [cx, cy] = [Math.cos(this.psi) * L * 0.5, Math.sin(this.psi) * L * 0.5];
+      this.scorcio = 1 / Math.hypot(1, (this.terreno(X + cx, Y + cy) - this.terreno(X - cx, Y - cy)) / L);
+    }
     const A = this.versi();
     const fermo = v[C.lie] > 0.3 || v[C.dead] > 0.1;
     // Quando ruota sul posto cammina lo stesso, a passettini.
@@ -301,13 +309,32 @@ export class Corpo3D {
     const dz = (Math.max(0, get(C.dz)) * lunghezza(s)) / s.lungo;
     zs += dz;
     zh += dz;
+    // Sul pendio il corpo si inclina un po' meno del terreno: le zampe a monte si piegano, quelle a valle si allungano.
+    const base = this.terreno?.(this.x, this.y) ?? 0;
+    const suolo = (px: number, py: number): number => (this.terreno ? this.terreno(px, py) - base : 0);
+    if (this.terreno) {
+      const meta = 0.5 * L * this.scorcio;
+      const [cx, cy] = [Math.cos(this.psi) * meta, Math.sin(this.psi) * meta];
+      const [sx, sy] = [(-Math.sin(this.psi) * s.ant[0][1]) * 1.2, Math.cos(this.psi) * s.ant[0][1] * 1.2];
+      // Di traverso conta il lato più basso, altrimenti la zampa a valle non arriva.
+      const sotto = (px: number, py: number): number => {
+        const [e, d] = [suolo(px + sx, py + sy), suolo(px - sx, py - sy)];
+        return Math.min(e, d) * 0.7 + Math.max(e, d) * 0.3;
+      };
+      const [gs, gh] = [sotto(this.x + cx, this.y + cy), sotto(this.x - cx, this.y - cy)];
+      const mezzo = (gs + gh) / 2;
+      const mossa = (gs - gh) / 2;
+      const cede = (mossa < 0 ? 0.34 : 0.22) * Math.abs(mossa) + 0.05 * H * (1 - this.scorcio);
+      zs += mezzo + mossa * 0.78 - cede;
+      zh += mezzo - mossa * 0.78 - cede;
+    }
     const slope = Math.asin(Math.max(-0.97, Math.min(0.97, (zs - zh - (z0[2] - z0[0])) / L)));
     const corto = Math.cos(slope);
     const dx = (get(C.dx) * lunghezza(s)) / s.lungo;
     const ux = Math.cos(this.psi);
     const uy = Math.sin(this.psi);
     // Chi si impenna tiene i piedi di dietro sotto di sé.
-    const f0 = -0.5 * L + dx + (alza > 0 ? (1 - corto) * L * 0.35 : 0);
+    const f0 = -0.5 * L * (this.terreno && alza <= 0.01 ? corto : 1) + dx + (alza > 0 ? (1 - corto) * L * 0.35 : 0);
     const S0b: V3 = [this.x + ux * f0, this.y + uy * f0, zh];
     const S2b: V3 = [this.x + ux * (f0 + L * corto), this.y + uy * (f0 + L * corto), zs];
     const q: V3[][] = [];
@@ -363,10 +390,10 @@ export class Corpo3D {
       let np = 0;
       for (let i = 0; i < 12; i++) {
         np = (lo + hi) / 2;
-        if (calcola(np) > terra) hi = np;
+        if (calcola(np) > terra + suolo(q[5][1][0], q[5][1][1])) hi = np;
         else lo = np;
       }
-      const resto = calcola(np) - terra;
+      const resto = calcola(np) - terra - suolo(q[5][1][0], q[5][1][1]);
       calo = resto > 0 ? Math.min(H * 0.3, resto * 1.05) * gr * (1 - lie) : 0;
       calcola(lerp(collo, np, gr));
     } else calcola(collo);
@@ -406,7 +433,7 @@ export class Corpo3D {
       const d = sub(B[6 + i][1], B[6 + i][0]);
       const l = len(d);
       const b = mad(a, ypr(k.y.x, Math.atan2(d[2], -d[0]) + k.p.x + slope * 0.2), l);
-      b[2] = Math.max(b[2], raso);
+      b[2] = Math.max(b[2], raso + suolo(b[0], b[1]));
       met(6 + i, a, b, mul(lat(k.y.x), -1));
       a = b;
     });
@@ -425,7 +452,7 @@ export class Corpo3D {
       const l2 = len(sub(R[2], R[1]));
       const piega = -1.25 * Math.max(lie, av ? 0 : sit);
       let roll = lerp(f.roll, piega, Math.max(lie, av ? 0 : sit));
-      let P: V3 = [f.x, f.y, f.z + dz];
+      let P: V3 = [f.x, f.y, f.z + dz + suolo(f.x, f.y)];
       if (av && (rear > 0.01 || kick > 0.01)) {
         // Le zampe davanti alzate: raccolte al petto, a pugni, o che raspano il terreno.
         const l = l1 + l2;
@@ -464,7 +491,7 @@ export class Corpo3D {
       met(j, an, E, la);
       met(j + 1, E, K, la);
       met(j + 2, K, T2, la);
-      const pr = -Math.max(0, roll) * 0.75;
+      const pr = -Math.max(0, roll) * 0.75 + (this.terreno ? Math.atan((suolo(f.x + fw[0] * 0.05, f.y + fw[1] * 0.05) - suolo(f.x, f.y)) / 0.05) : 0);
       met(j + 3, T2, add(T2, [fw[0] * Math.cos(pr) * s.piede, fw[1] * Math.cos(pr) * s.piede, Math.sin(pr) * s.piede]), la);
     });
     const hd = norm(sub(q[5][1], q[5][0]));

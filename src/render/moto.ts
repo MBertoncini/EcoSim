@@ -162,6 +162,11 @@ export class Moto {
   fresh = true;
   /** Il corpo in tre dimensioni. */
   corpo: Corpo3D | Vivente | null = null;
+  /** L'ultima posa, e da quanto dura: da lontano si rinnova una volta ogni tanto. */
+  ossa: Float32Array | null = null;
+  /** Da lontano: ciò che si era disegnato, da ripetere un fotogramma su due. */
+  copia: { flat: Float32Array; mid: Float32Array; aria: Float32Array; corpi: unknown[] } | null = null;
+  attesa = 0;
   /** Verso imposto da chi gli sta di fronte; altrimenti vale quello della simulazione. */
   dir: number | null = null;
 

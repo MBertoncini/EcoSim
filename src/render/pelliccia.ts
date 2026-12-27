@@ -2,26 +2,22 @@ import type { Kind } from '../sim/species.ts';
 import { ALTRI, forma, haForma } from './forme3d.ts';
 import { OSSA, PASSO_V, type Modello } from './pelle3d.ts';
 import { SPECIE, lunghezza } from './specie3d.ts';
-import { COMMON, LIGHT, PERSP, SNOW } from './shaders.ts';
+import { LUCE_VERTICI, LUCE_VIVI, TESTA_300 } from './shaders.ts';
 
 /** La pelliccia: la pelle, poi tanti gusci sempre più larghi dove restano solo i peli. */
 
 /** Tutti i corpi che la fucina prepara: prima i mammiferi, i più grandi sullo schermo. */
 const TUTTI = [...Object.keys(SPECIE), ...ALTRI] as Kind[];
-/** Quanto si accorcia ciò che è alto, visto da questa inclinazione. */
-const COS = Math.sqrt(1 - PERSP * PERSP);
 const NOISE = `
 float h3(vec3 p){p=fract(p*vec3(.1031,.11369,.13787));p+=dot(p,p.yzx+19.19);return fract((p.x+p.y)*p.z);}
 float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float fb(vec3 p){return n3(p)*.55+n3(p*2.1+7.)*.3+n3(p*4.3+3.)*.15;}`;
 
-const VS = `#version 300 es
-precision highp float;
-layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec3 aC;layout(location=3)in vec2 aF;layout(location=4)in vec3 aT;layout(location=5)in vec4 aI;layout(location=6)in vec4 aW;
-uniform vec4 uB[${OSSA * 3}];uniform vec3 uAt;uniform float uUnit,uShell,uBlink,uFar,uBias;uniform vec2 uCam,uScale;
-uniform sampler2D uTerra;uniform vec2 uSize;${SNOW}
-out vec3 vR,vN,vC,vT;out vec2 vF,vW;out float vSnow,vSlope,vZ;
+const VS = `${TESTA_300}layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec3 aC;layout(location=3)in vec2 aF;layout(location=4)in vec3 aT;layout(location=5)in vec4 aI;layout(location=6)in vec4 aW;
+uniform vec4 uB[${OSSA * 3}];uniform vec3 uAt;uniform float uUnit,uShell,uBlink,uAvanti,uSopra;uniform vec2 uGira;uniform mat4 uPV;uniform vec3 uVerso;
+${LUCE_VERTICI}
+out vec3 vR,vN,vC,vT,vP;out vec2 vF;out float vSnow,vZ;
 void main(){vec4 r0=vec4(0),r1=vec4(0),r2=vec4(0);
  for(int i=0;i<4;i++){int k=int(aI[i])*3;r0+=uB[k]*aW[i];r1+=uB[k+1]*aW[i];r2+=uB[k+2]*aW[i];}
  vec3 q=aP;if(aF.y>.5&&aF.y<1.5)q-=aN*aF.x*uBlink;
@@ -30,29 +26,31 @@ void main(){vec4 r0=vec4(0),r1=vec4(0),r2=vec4(0);
  vR=aP;vC=aC;vF=aF;
  if(aF.y>3.5)vT=aT;
  if(uShell>0.&&aF.y<.5){float l=aF.x,h=uShell;p+=vN*l*h*(1.-.5*h)*.9+vT*l*h*(.35+.85*h)+vec3(0,0,-1)*l*h*h*.2;}
- vW=vec2(uAt.x+p.x*uUnit,uAt.y-p.y*uUnit);vZ=p.z*uUnit;
- vec2 s=(vec2(vW.x,vW.y*${PERSP}-uAt.z-vZ*${COS.toFixed(4)})-uCam)*uScale;
- // Chi è più a sud e più in alto è più vicino a chi guarda.
- float d=((vW.y-uCam.y/${PERSP})*${COS.toFixed(4)}+(uAt.z+vZ)*${PERSP})/uFar;
- gl_Position=vec4(s.x,-s.y,clamp(.5-d*.45-uBias,-.99,.99),1);
- vec4 tq=textureLod(uTerra,uAt.xy/uSize,0.);vSnow=snowOn(tq.r);vSlope=tq.g-.5;}`;
+ mat2 g=mat2(uGira.x,uGira.y,-uGira.y,uGira.x);p.xy=g*p.xy;vN.xy=g*vN.xy;if(aF.y<3.5)vT.xy=g*vT.xy;
+ vZ=p.z*uUnit;vP=vec3(uAt.x+p.x*uUnit,uAt.z+vZ,uAt.y-p.y*uUnit);
+ gl_Position=uPV*vec4(vP,1.);
+ // Nelle lenti sta davanti a tutto; altrove si fa largo quanto basta tra i fili d'erba.
+ vec3 q2=uSopra>.5?uOcchio+(vP-uOcchio)*uAvanti:vP-uVerso*uAvanti;vec4 d=uPV*vec4(q2,1.);
+ gl_Position.z=d.z/max(d.w,.01)*gl_Position.w;
+ vSnow=neveA(uAt.z/330.);}`;
 
-const FS = `#version 300 es
-precision highp float;precision highp int;
-in vec3 vR,vN,vC,vT;in vec2 vF,vW;in float vSnow,vSlope,vZ;out vec4 o;
-uniform vec3 uL,uTint,uGlow;uniform vec3 uVela;uniform float uShell,uDet,uPx,uAlpha,uEmis,uStripe,uLustro,uSquame,uAcqua;${COMMON}${NOISE}${LIGHT}
-const vec3 E=vec3(0.,-${COS.toFixed(4)},${PERSP});
+const FS = `${TESTA_300}
+in vec3 vR,vN,vC,vT,vP;in vec2 vF;in float vSnow,vZ;out vec4 o;
+uniform vec3 uL,uTint,E;uniform vec3 uVela;uniform float uShell,uDet,uPx,uAlpha,uEmis,uStripe,uLustro,uSquame,uAcqua,uInSole;${LUCE_VIVI}${NOISE}
 vec3 day(vec3 c,vec3 n){
  c=mix(c,vec3(.95,.97,1.),vSnow*.3*smoothstep(.35,.95,n.z)*step(uEmis,.01));
  // Sott'acqua i colori si spengono nel verde.
  c=mix(c,vec3(.19,.30,.25)*(.6+.4*dot(c,vec3(.4))),uAcqua);
- vec3 l=lit(c,vW)*clamp(1.+vSlope*.8,.62,1.2)+c*uGlow*(.12+.42*smoothstep(-.2,.7,dot(n,uL)));
- return mix(l,c,uEmis);}
+ // I disegni hanno già il loro chiaroscuro: qui prendono il colore della luce, dal sole e dal cielo.
+ c=pigmento(c);float d=dot(n,uL);
+ vec3 l=c*(uSoleC*(.30+.62*smoothstep(-.35,.8,d))*uInSole+mix(uTerraC,uVolta,n.z*.4+.6)*1.12);
+ l+=c*uSoleC*pow(1.-max(dot(n,E),0.),3.)*max(dot(-E,uL),0.)*uInSole*.8;
+ return uEmis>0.?mix(l,c*1.15,uEmis):aria(l,vP);}
 void main(){
  if(uAlpha<.99&&hash(gl_FragCoord.xy*.731)>uAlpha)discard;
  vec3 n=normalize(vN);
  if(vF.y>.5&&vF.y<2.5){if(uShell>0.)discard;float s=max(dot(n,normalize(uL+E)),0.);
-  o=vec4(vF.y<1.5?day(vC,n)+uLight*(vec3(.85)*smoothstep(.93,.965,s)+vec3(.25,.17,.1)*max(-n.z*.5+.3,0.)*.6):day(vC+vec3(.4)*pow(s,18.),n),1);return;}
+  o=vec4(vF.y<1.5?day(vC,n)+(uSoleC*.3*uInSole+uVolta*.5)*(vec3(.85)*smoothstep(.93,.965,s)+vec3(.25,.17,.1)*max(-n.z*.5+.3,0.)*.6):day(vC+vec3(.4)*pow(s,18.),n),1);return;}
  if(vF.y>3.5){
   // Penne, membrane, elitre: due facce, sempre rivolte a chi guarda.
   if(uShell>0.)discard;bool sotto=dot(n,E)<0.;if(sotto)n=-n;
@@ -116,40 +114,39 @@ export interface Manto {
   vela?: [number, number, number];
   /** Quanto è immerso, 0..1. */
   acqua?: number;
+  /** Pixel per unità di mondo, lì dove sta. */
+  px: number;
+  /** Quanto prende il sole, 0..1. */
+  sole: number;
+  /** Di quanto ruotarlo in pianta: nelle lenti si gira con chi guarda. */
+  gira: number;
 }
 interface Pezzo {
   vao: WebGLVertexArrayObject;
   tutto: number;
   nudo: number;
 }
-export interface Scena {
-  cam: [number, number];
-  scale: [number, number];
-  zoom: number;
-  dpr: number;
-  far: number;
-  size: [number, number];
-  snows: ArrayLike<number>;
-  light: [number, number, number];
-  time: number;
-  clouds: number;
-  glow: [number, number, number];
-  sun: [number, number, number];
+/** Quanto basta per la sagoma di un corpo vista dal sole. */
+const FS_OMBRA = `${TESTA_300}in vec3 vR,vN,vC,vT,vP;in vec2 vF;in float vSnow,vZ;out vec4 o;void main(){o=vec4(gl_FragCoord.z);}`;
+
+/** Un programma e i nomi di ciò che gli si passa. */
+export interface Programma {
+  p: WebGLProgram;
+  u: Record<string, WebGLUniformLocation | null>;
 }
 
 export class Pelliccia {
-  private p: WebGLProgram;
-  private u: Record<string, WebGLUniformLocation | null> = {};
+  private pieno: Programma;
+  private ombra: Programma;
   private vicini = new Map<Kind, Pezzo>();
   private lontani = new Map<Kind, Pezzo>();
-  private zoom = 1;
+  private distanza = 100;
   /** Quanti corpi e quanti gusci nell'ultimo fotogramma: serve a misurare. */
   conta = { corpi: 0, gusci: 0 };
 
-  constructor(private gl: WebGL2RenderingContext, make: (vs: string, fs: string) => { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> }) {
-    const { p, u } = make(VS, FS);
-    this.p = p;
-    this.u = u;
+  constructor(private gl: WebGL2RenderingContext, make: (vs: string, fs: string) => Programma, private illumina: (p: Programma) => void) {
+    this.pieno = make(VS, FS);
+    this.ombra = make(VS, FS_OMBRA);
     try {
       const fucina = new Worker(new URL('./fucina.ts', import.meta.url), { type: 'module' });
       let mancano = TUTTI.length * 2;
@@ -186,32 +183,56 @@ export class Pelliccia {
     (m.fine ? this.vicini : this.lontani).set(m.kind, { vao, tutto: s.indici.length, nudo: s.nudo });
   }
 
-  /** Ciò che vale per tutto il fotogramma. La terra sta nell'unità 1. */
-  prepara(s: Scena): void {
-    const { gl, u } = this;
-    this.zoom = s.zoom * s.dpr;
+  /** Ciò che vale per tutto il fotogramma. `occhio` è il verso da cui si guarda, con y a nord e z in alto. */
+  prepara(pv: Float32List, occhio: [number, number, number], sole: [number, number, number], distanza: number): void {
+    const { gl } = this;
+    const { p, u } = this.pieno;
+    this.distanza = distanza;
     this.conta = { corpi: 0, gusci: 0 };
-    gl.useProgram(this.p);
-    gl.uniform2f(u.uCam, ...s.cam);
-    gl.uniform2f(u.uScale, ...s.scale);
-    gl.uniform1f(u.uFar, s.far);
-    gl.uniform1i(u.uTerra, 1);
-    gl.uniform2f(u.uSize, ...s.size);
-    gl.uniform1fv(u['uSnows[0]'], s.snows as Float32List);
-    gl.uniform3f(u.uLight, ...s.light);
-    gl.uniform1f(u.uTime, s.time);
-    gl.uniform1f(u.uClouds, s.clouds);
-    gl.uniform3f(u.uGlow, ...s.glow);
-    const l = Math.hypot(...s.sun);
-    gl.uniform3f(u.uL, s.sun[0] / l, s.sun[1] / l, s.sun[2] / l);
+    gl.useProgram(p);
+    this.illumina(this.pieno);
+    gl.uniformMatrix4fv(u.uPV, false, pv);
+    gl.uniform3f(u.uVerso, -occhio[0], -occhio[2], occhio[1]);
+    gl.uniform3f(u.E, ...occhio);
+    gl.uniform3f(u.uL, ...sole);
+  }
+
+  /** La sagoma nella mappa delle ombre: solo la pelle, senza peli. */
+  ombreggia(pv: Float32List, corpi: Manto[]): void {
+    const { gl } = this;
+    const { p, u } = this.ombra;
+    gl.useProgram(p);
+    this.illumina(this.ombra);
+    gl.uniformMatrix4fv(u.uPV, false, pv);
+    gl.uniform3f(u.uVerso, 0, 0, 0);
+    gl.uniform1f(u.uAvanti, 0);
+    gl.uniform1f(u.uSopra, 0);
+    gl.uniform2f(u.uGira, 1, 0);
+    gl.uniform1f(u.uShell, 0);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    for (const m of corpi) {
+      const pezzo = this.lontani.get(m.kind);
+      if (!pezzo || m.above || (m.acqua ?? 0) > 0 || m.alpha < 0.5 || m.unit * m.px < 26) continue;
+      gl.bindVertexArray(pezzo.vao);
+      gl.uniform4fv(u['uB[0]'], m.bones);
+      gl.uniform3f(u.uAt, m.x, m.y, m.z);
+      gl.uniform1f(u.uUnit, m.unit);
+      gl.uniform1f(u.uBlink, 0);
+      gl.drawElements(gl.TRIANGLES, m.horns ? pezzo.tutto : pezzo.nudo, gl.UNSIGNED_INT, 0);
+    }
+    gl.bindVertexArray(null);
   }
 
   disegna(m: Manto): void {
-    const { gl, u } = this;
+    const { gl } = this;
+    const { p, u } = this.pieno;
     const altro = haForma(m.kind) ? forma(m.kind) : null;
     const len = altro ? 1 : lunghezza(SPECIE[m.kind as keyof typeof SPECIE]!);
     // Pixel per metro del modello: decide quanto dettaglio serve.
-    const ppm = m.unit * this.zoom;
+    const ppm = m.unit * m.px;
     const px = ppm * len;
     const pezzo = (px > 110 && this.vicini.get(m.kind)) || this.lontani.get(m.kind);
     if (!pezzo) return;
@@ -222,11 +243,10 @@ export class Pelliccia {
     // Peli più fini di un pixel sfarfallerebbero: da lontano si infittiscono a scatti.
     const fino = 50 / len;
     const det = fino * Math.pow(2, Math.min(0, Math.floor(Math.log2(ppm / 3.2 / fino))));
-    gl.useProgram(this.p);
+    gl.useProgram(p);
     gl.bindVertexArray(pezzo.vao);
     gl.uniform4fv(u['uB[0]'], m.bones);
     gl.uniform3f(u.uAt, m.x, m.y, m.z);
-    gl.uniform1f(u.uUnit, m.unit);
     gl.uniform1f(u.uBlink, m.lid);
     gl.uniform3f(u.uTint, ...m.tint);
     gl.uniform3f(u.uVela, ...(m.vela ?? m.tint));
@@ -236,12 +256,19 @@ export class Pelliccia {
     gl.uniform1f(u.uAlpha, m.alpha);
     gl.uniform1f(u.uEmis, m.glow);
     gl.uniform1f(u.uStripe, m.stripe);
-    gl.uniform1f(u.uBias, m.above ? 0.95 : 0);
+    gl.uniform1f(u.uSopra, m.above ? 1 : 0);
+    gl.uniform1f(u.uAvanti, m.above ? 0.09 : (m.acqua ?? 0) > 0 ? 2.5 : Math.min(1.4, 0.35 + this.distanza * 0.004));
+    gl.uniform1f(u.uInSole, m.sole);
+    gl.uniform2f(u.uGira, Math.cos(m.gira), -Math.sin(m.gira));
+    gl.uniform1f(u.uUnit, m.unit);
     gl.uniform1f(u.uDet, det);
     gl.uniform1f(u.uPx, scala);
     gl.uniform1f(u.uShell, 0);
     gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
     gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const quanti = m.horns ? pezzo.tutto : pezzo.nudo;
     gl.drawElements(gl.TRIANGLES, quanti, gl.UNSIGNED_INT, 0);
     gl.enable(gl.CULL_FACE);
@@ -250,7 +277,6 @@ export class Pelliccia {
       gl.drawElements(gl.TRIANGLES, pezzo.nudo, gl.UNSIGNED_INT, 0);
     }
     gl.disable(gl.CULL_FACE);
-    gl.disable(gl.DEPTH_TEST);
     this.conta.corpi++;
     this.conta.gusci += n;
   }

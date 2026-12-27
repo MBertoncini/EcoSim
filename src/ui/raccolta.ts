@@ -138,7 +138,7 @@ export class Raccolta {
       );
       others.append(c);
     }
-    this.body.replaceChildren(now, this.climate(w), make, others, el('p', 'nota lieve', 'I prati restano in questo browser: se ne cancelli i dati spariscono. Per tenerne uno al sicuro o portarlo altrove, salvalo su file.'));
+    this.body.replaceChildren(now, this.climate(w), make, others, el('p', 'nota lieve', (location.protocol === 'app:' ? 'I prati restano su questo computer. ' : 'I prati restano in questo browser: se ne cancelli i dati spariscono. ') + 'Per tenerne uno al sicuro o portarlo altrove, salvalo su file.'));
   }
 
   /** Dove e quando comincia il prossimo prato. */

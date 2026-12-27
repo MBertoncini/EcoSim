@@ -12,15 +12,59 @@
     "typecheck": "tsc --noEmit",
     "pubblica": "npm run build && node scripts/pubblica.mjs",
     "bilancio": "node --experimental-strip-types --no-warnings scripts/bilancio.ts",
-    "memoria": "node --experimental-strip-types --no-warnings scripts/memoria.ts"
+    "memoria": "node --experimental-strip-types --no-warnings scripts/memoria.ts",
+    "app": "npm run app:pagine && electron .",
+    "app:pagine": "vite build --mode app",
+    "misura": "npm run app:pagine && electron . --misura",
+    "programma": "tsc --noEmit && npm run app:pagine && electron-builder --win"
   },
   "devDependencies": {
+    "@types/three": "^0.188.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
   },
   "dependencies": {
     "@fontsource/alegreya-sans": "^5.3.1",
-    "@fontsource/im-fell-english": "^5.3.1"
+    "@fontsource/im-fell-english": "^5.3.1",
+    "three": "^0.188.0"
+  },
+  "main": "electron/main.js",
+  "author": "MBertoncini",
+  "build": {
+    "appId": "io.github.mbertoncini.ecosim",
+    "productName": "EcoSim",
+    "directories": {
+      "output": "programma",
+      "buildResources": "electron"
+    },
+    "files": [
+      "dist-app/**",
+      "electron/main.js",
+      "package.json",
+      "!node_modules/**"
+    ],
+    "electronLanguages": [
+      "it",
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "electron/icona.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerLanguages": [
+        "it_IT"
+      ],
+      "language": "1040"
+    },
+    "publish": null
   }
 }

@@ -1,6 +1,6 @@
 # EcoSim
 
-Un prato vivo nel browser, con la sua foresta, le montagne, una terra arida, un altopiano carsico, il lago e i suoi torrenti. Fiori, insetti e vertebrati nascono, si cercano, si mangiano ed evolvono, disegnati come una tavola naturalistica che ha preso vita.
+Un prato vivo in un programma per Windows, con la sua foresta, le montagne, una terra arida, un altopiano carsico, il lago e i suoi torrenti. Fiori, insetti e vertebrati nascono, si cercano, si mangiano ed evolvono, disegnati come una tavola naturalistica che ha preso vita.
 
 Ogni immagine e ogni suono è generato dal codice: nel progetto non ci sono file grafici né audio.
 
@@ -15,11 +15,25 @@ Poi apri http://localhost:5183. `npm run build` crea in `dist/` un sito statico 
 
 Il sito è su https://mbertoncini.github.io/EcoSim/. `npm run pubblica` lo aggiorna dal commit corrente, tramite il ramo `gh-pages`.
 
+### Il programma per Windows
+
+```
+npm run app
+npm run programma
+```
+
+`npm run app` apre il gioco in una finestra sua, senza browser e senza rete. `npm run programma` crea in `programma/` l'installatore e, in `win-unpacked/`, la versione da avviare senza installarla. `F11` passa a schermo intero, `Alt` mostra il menu. Alla chiusura il prato si salva da solo; i salvataggi sono separati da quelli del browser, e si passano dall'uno all'altro con i file `.ecosim`.
+
+Il paesaggio è in tre dimensioni e dipinto a olio: luce, ombre e cielo seguono l’ora, il tempo e la stagione. Se la scheda video fatica, il gioco riduce da solo la definizione della scena per restare fluido; le scritte restano nitide.
+
+`npm run misura` apre il gioco, visita sei viste e scrive per ognuna quanto lavorano scheda video e processore e quanti fotogrammi al secondo ne escono, a definizione piena. `npx electron . --misura --misure=2560x1440` sceglie la misura della finestra.
+
 ## Comandi
 
 | Azione | Come |
 | --- | --- |
 | Spostarsi, avvicinarsi | trascina, rotella o pizzico, frecce, `+` e `-` |
+| Girare intorno e inclinare lo sguardo | trascina col tasto destro (o `Maiusc` e trascina), `Q` e `W`; `N` rimette il nord in alto |
 | Attraversare il prato | clicca o trascina sulla mappa |
 | Guardare dentro nidi, tane e rifugi | `R` |
 | Lasciare che la telecamera scelga da sola cosa guardare | `D`, o «Regia» |
@@ -55,7 +69,7 @@ I dati stanno nel progetto e non serve la rete. Vengono da [Open-Meteo](https://
 
 ## Salvataggio
 
-Il prato si salva da solo nel browser, una volta al minuto e quando lasci la pagina, e al ritorno riprende esattamente da lì. Il tempo non scorre mentre è chiuso. «Prati» (`P`) elenca quelli salvati e permette di esportarne uno in un file `.ecosim` per conservarlo o portarlo su un altro computer. Se lo stesso prato è aperto in due schede, si salva solo la prima.
+Il prato si salva da solo, ogni mezzo minuto e quando chiudi il gioco, e al ritorno riprende esattamente da lì. Il tempo non scorre mentre è chiuso. «Prati» (`P`) elenca quelli salvati e permette di esportarne uno in un file `.ecosim` per conservarlo o portarlo su un altro computer. Se lo stesso prato è aperto in due schede, si salva solo la prima.
 
 ## Chi vive nel prato
 
@@ -227,7 +241,9 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/sim/geni.ts`: cosa fanno i geni al corpo, quanto costano e chi si sceglie
 - `src/sim/forme.ts`: varietà e specie nuove, riconosciute osservando le popolazioni
 - `src/sim/ostacoli.ts`: quanto spazio occupano i corpi, come si gira attorno ai tronchi e agli altri
-- `src/render/`: WebGL 2, shader e figure disegnate a codice
+- `src/sim/operaio.ts`, `ponte.ts`, `specchio.ts`: il prato vive in un thread a parte, su un altro core; a chi disegna arriva una copia aggiornata a ogni tratto, così un passo lento non ferma l'immagine
+- `src/paesaggio/`: il paesaggio dipinto in tre dimensioni, con Three.js: rilievo e acqua (`rilievo.ts`, `terreno.ts`), alberi, erba, luce, ore e meteo (`luce.ts`), le pennellate su tutta la scena (`pittura.ts`); `misura.ts` è la prova di `npm run misura`
+- `src/render/`: WebGL 2, shader e figure disegnate a codice, posate sul paesaggio
 - `src/render/specie3d.ts`, `pelle3d.ts`, `moto3d.ts`, `pelliccia.ts`: i mammiferi in tre dimensioni, dalle misure dello scheletro al pelo; le pelli si costruiscono all’avvio in un thread a parte (`fucina.ts`)
 - `src/render/forme3d.ts`, `vivi3d.ts`, `gesti.ts`: uccelli, rettili, rane, pesci e insetti in tre dimensioni, con penne, squame e ali trasparenti, e le loro pose; le uova e chi è troppo lontano restano figure piatte
 - `src/sim/memoria.ts`: lo stato completo di un mondo, casualità compresa; se una modifica rende illeggibili i vecchi salvataggi va aumentato `SAVE`

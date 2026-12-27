@@ -28,7 +28,7 @@ export interface Saved {
 /** Lo stato completo del mondo. Contiene riferimenti vivi: va clonato o impacchettato subito. */
 export function snapshot(w: World): Saved {
   const { code, rng, fauna, stirpe, paura, frutti, salute, mente, actor: _actor, clima: _clima, terra: _terra, acqua: _acqua, pondAt: _near, baseSoil: _soil, patch: _patch, ...world } = w as unknown as Fields & { code: string; rng: { state: number }; fauna: Fields; stirpe: Fields };
-  const { w: _, ...den } = fauna;
+  const { w: _, posts: _posts, ...den } = fauna;
   const { brush: _brush, ...fruit } = frutti as Fields;
   return { ecosim: SAVE, code, rng: rng.state, world, fauna: den, paura: { ...(paura as Fields) }, frutti: fruit, salute: { ...(salute as Fields) }, mente: { ...(mente as Fields) }, stirpe: { ...stirpe, forme: { ...(stirpe.forme as Fields) } } };
 }
@@ -74,6 +74,65 @@ function climateGenes(w: World): void {
   for (const list of series.values()) for (const s of list) for (const t of TRAITS) (s as Sample)[t] ??= [1, 1, 1];
 }
 
+/** La stessa parola, ma nell'unica copia che il motore usa per i nomi dei campi: si confronta e si cerca con un colpo solo, non lettera per lettera. */
+export const intern = (s: string): string => Object.keys({ [s]: 0 })[0];
+
+const plain = (v: object): v is Fields => Object.getPrototypeOf(v) === Object.prototype;
+
+/**
+ * Chi è riletto dal disco ha in memoria una forma diversa da chi è nato nel prato, e il processore ci mette il doppio a leggerlo.
+ * Si rifanno tutti sullo stampo di quelli di un prato appena nato; i riferimenti tra loro restano.
+ */
+function recast(s: Saved, w: World): void {
+  const molds = new Map<string, Fields>();
+  const met = new Set<object>();
+  const study = (v: unknown): void => {
+    if (typeof v !== 'object' || v === null || ArrayBuffer.isView(v) || met.has(v)) return;
+    met.add(v);
+    if (Array.isArray(v)) return v.forEach(study);
+    if (v instanceof Map || v instanceof Set) return [...v.values()].forEach(study);
+    if (!plain(v)) return;
+    const keys = Object.keys(v);
+    if (keys.length > 3 && !molds.has(keys.join())) molds.set(keys.join(), v);
+    for (const k of keys) study(v[k]);
+  };
+  study([w.animals, w.plants, w.trees, w.nests, w.frutti.bushes, w.fauna.dens, w.stirpe.kin]);
+
+  const words = new Map<string, string>();
+  const word = (s: string): string => {
+    let one = words.get(s);
+    if (one === undefined) words.set(s, (one = intern(s)));
+    return one;
+  };
+  const made = new Map<object, object>();
+  const remake = (v: unknown): unknown => {
+    if (typeof v !== 'object' || v === null || ArrayBuffer.isView(v)) return v;
+    const known = made.get(v);
+    if (known) return known;
+    if (Array.isArray(v)) {
+      made.set(v, v);
+      for (let i = 0; i < v.length; i++) if (typeof v[i] === 'object') v[i] = remake(v[i]);
+      return v;
+    }
+    if (v instanceof Map) {
+      made.set(v, v);
+      for (const [k, o] of v) if (typeof o === 'object') v.set(k, remake(o));
+      return v;
+    }
+    if (!plain(v)) return v;
+    const keys = Object.keys(v);
+    const mold = keys.length > 3 && molds.get(keys.join());
+    const o: Fields = mold ? { ...mold } : v;
+    made.set(v, o);
+    for (const k of keys) {
+      const x = v[k];
+      o[k] = typeof x === 'string' ? word(x) : remake(x);
+    }
+    return o;
+  };
+  for (const part of [s.world, s.fauna, s.stirpe, s.paura, s.frutti, s.salute, s.mente]) if (part) for (const k of Object.keys(part)) part[k] = remake(part[k]);
+}
+
 export function restore(s: Saved): World {
   if (!s || s.ecosim !== SAVE || typeof s.code !== 'string' || !s.code || s.code.length > 40 || !Number.isInteger(s.rng)) throw new Error('Questo non è un salvataggio leggibile');
   // I prati della prima edizione non dicono la loro misura: è 1.
@@ -84,6 +143,7 @@ export function restore(s: Saved): World {
   const empty = Object.fromEntries(Object.keys(w.history[0]).map((k) => [k, 0])) as Counts;
   const { heads } = w as unknown as { heads: Int32Array };
   const { fauna, stirpe, rng } = w;
+  recast(s, w);
   const world = { ...s.world };
   for (const k of ['code', 'rng', 'fauna', 'stirpe', 'terra', 'acqua', 'pondAt', 'baseSoil', 'patch', 'scale', 'actor', 'clima']) delete world[k];
   for (const k of ['time', 'tick', 'plants', 'animals', 'nests', 'trees', 'ponds', 'nextId']) if (!Object.hasOwn(world, k)) throw new Error(`Salvataggio incompleto: ${k}`);
@@ -93,6 +153,7 @@ export function restore(s: Saved): World {
   overlay(stirpe, kin, 'stirpe');
   if (forme) overlay(stirpe.forme, forme as Fields, 'forme');
   for (const k of ['paura', 'frutti', 'salute', 'mente'] as const) if (s[k]) overlay(w[k], s[k], k);
+  w.gather();
   rng.state = s.rng;
   climateGenes(w);
   for (const a of [...w.animals, ...fauna.away]) for (const [k, v] of Object.entries(unmarked())) if (!Object.hasOwn(a, k)) (a as unknown as Fields)[k] = v;

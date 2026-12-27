@@ -15,7 +15,8 @@ export interface Den {
   tree: number;
 }
 
-export const isBeast = (a: Animal): a is Animal & { kind: Beast } => a.kind in VERT;
+const BEASTS = new Set<string>(Object.keys(VERT));
+export const isBeast = (a: Animal): a is Animal & { kind: Beast } => BEASTS.has(a.kind);
 /** Nutrito dai genitori, non esce ancora. */
 export const dependent = (a: Animal): boolean => isBeast(a) && a.age < VERT[a.kind].wean;
 
@@ -90,7 +91,11 @@ const FOES: Partial<Record<Beast, { near: number; of: Beast[]; sly: Beast[] }>> 
 const DRINKERS = new Set<Beast>(['capriolo', 'lupo', 'orso', 'volpe', 'cinghiale']);
 /** Chi preferisce una grotta alle radici di un albero. */
 const CAVERS = new Set<Beast>(['orso', 'lupo', 'volpe']);
+/** Più di quanto chiunque possa spostarsi in un passo. */
+const LEAP = 40;
 const HUNTERS = new Set(Object.values(FOES).flatMap((f) => [...f.of, ...f.sly]));
+/** Chi deve guardarsi da ogni cacciatore. */
+const PREYS = new Map([...HUNTERS].map((h) => [h as string, (Object.keys(FOES) as Beast[]).filter((k) => FOES[k]!.of.includes(h) || FOES[k]!.sly.includes(h))]));
 /** Davanti a una carcassa mangia prima il più grosso. */
 const RANK: Partial<Record<Beast, number>> = { orso: 3, lupo: 2, aquila: 1.5, volpe: 1, corvo: 0 };
 const REPTILE = new Set<Beast>(['lucertola', 'biscia', 'vipera']);
@@ -136,6 +141,10 @@ export class Fauna {
   /** Nidi con un padre in forze: imbocca la femmina che cova. */
   private fathers = new Set<number>();
   private hunters: Animal[] = [];
+  /** Le loro posizioni a inizio passo, una accanto all’altra. */
+  private posts = new Float64Array(0);
+  /** Per ogni preda, quali cacciatori la riguardano. */
+  #chase = new Map<string, number[]>(Object.keys(FOES).map((k) => [k, []]));
   private missing = new Map<string, number>();
   private numbers = new Map<Beast, number>();
   private grown = new Map<Beast, Animal[]>();
@@ -862,6 +871,17 @@ export class Fauna {
    * La fuga ha tre tempi: finché nessuno l'ha visto un animale si immobilizza; poi corre, scegliendo il folto;
    * al riparo si ferma e aspetta, con il cuore in gola.
    */
+  /** Dove sono i cacciatori all'inizio del passo. */
+  muster(): void {
+    const { hunters } = this;
+    if (this.posts.length < hunters.length * 2) this.posts = new Float64Array(hunters.length * 4);
+    for (const list of this.#chase.values()) list.length = 0;
+    for (let i = 0; i < hunters.length; i++) {
+      this.posts[i * 2] = hunters[i].x;
+      this.posts[i * 2 + 1] = hunters[i].y;
+      for (const k of PREYS.get(hunters[i].kind) ?? []) this.#chase.get(k)!.push(i);
+    }
+  }
   private escape(a: Animal & { kind: Beast }): boolean {
     const foes = FOES[a.kind];
     if (!foes) return false;
@@ -875,14 +895,30 @@ export class Fauna {
     }
     const v = VERT[a.kind];
     const running = a.state === 'fugge';
-    const cover = w.paura.cover(w, a.x, a.y);
+    const { hunters, posts } = this;
+    const [ax, ay] = [a.x, a.y];
+    const chase = this.#chase.get(a.kind)!;
     // Allo scoperto si vede arrivare il pericolo da lontano; gli audaci lo lasciano avvicinare; chi è in gruppo ha più occhi.
     const wary = clampP2(1.9 - 0.95 * a.genes.bold + 0.5 * a.fear, 0.6, 1.8);
-    let near = running
-      ? foes.near * 1.7 + 6
-      : foes.near * a.genes.sense * (a.state === IDLE.marmotta ? 1.7 : 1) * wary * (1.55 - 0.7 * cover) * (1 + 0.06 * Math.min(6, a.band));
+    const range = (cover: number): number =>
+      running
+        ? foes.near * 1.7 + 6
+        : foes.near * a.genes.sense * (a.state === IDLE.marmotta ? 1.7 : 1) * wary * (1.55 - 0.7 * cover) * (1 + 0.06 * Math.min(6, a.band));
+    // Quasi sempre non c'è nessuno nemmeno a vederci benissimo: allora non serve guardare quanto è folto il posto.
+    let far = range(0) * 1.35 + LEAP;
+    let alone = true;
+    for (let c = 0; c < chase.length && alone; c++) alone = Math.abs(posts[chase[c] * 2] - ax) > far || Math.abs(posts[chase[c] * 2 + 1] - ay) > far;
+    const cover = alone && !running && a.state !== 'corre al riparo' && a.kind !== 'marmotta' ? 0 : w.paura.cover(w, a.x, a.y);
+    let near = range(cover);
     let foe: Animal | undefined;
-    for (const b of this.hunters) {
+    far = near * 1.35 + LEAP;
+    if (!alone) for (const i of chase) {
+      // A inizio passo era lontano: nemmeno un balzo lo porta qui.
+      const gx = posts[i * 2] - ax;
+      if (gx > far || gx < -far) continue;
+      const gy = posts[i * 2 + 1] - ay;
+      if (gy > far || gy < -far) continue;
+      const b = hunters[i];
       // Prima il conto più economico: quasi tutti i cacciatori sono lontani.
       const dx = b.x - a.x;
       const reach = running ? near : near * 1.35;
@@ -898,6 +934,7 @@ export class Fauna {
       if (!running) d /= w.mente.knows(w, a, b);
       if (d >= near) continue;
       near = d;
+      far = near * 1.35 + LEAP;
       foe = b;
     }
     const whistle = this.alarm;
@@ -1608,6 +1645,13 @@ export class Fauna {
     }
   }
 
+  /** Se accanto alla carcassa c’è già qualcuno di più grosso. */
+  private bossed(a: Animal, c: Corpse, mine: number): boolean {
+    const bigger = (b: Animal): boolean => !b.dead && b !== a && RANK[b.kind as Beast]! > mine && dist(b.x - c.x, b.y - c.y) < 5;
+    for (const b of this.hunters) if (bigger(b)) return true;
+    for (const b of this.w.animals) if (b.kind === 'orso' && bigger(b)) return true;
+    return false;
+  }
   /** Una carcassa sfama molti: prima i grossi, poi volpi e corvi. */
   private scavenge(a: Animal & { kind: Beast }, provide: boolean): boolean {
     const w = this.w;
@@ -1624,7 +1668,7 @@ export class Fauna {
     if (!c) return false;
     const v = VERT[a.kind];
     const mine = RANK[a.kind]!;
-    const boss = near < 14 && a.energy > 0.12 && this.hunters.concat(w.animals.filter((b) => b.kind === 'orso')).some((b) => !b.dead && b !== a && RANK[b.kind as Beast]! > mine && dist(b.x - c!.x, b.y - c!.y) < 5);
+    const boss = near < 14 && a.energy > 0.12 && this.bossed(a, c, mine);
     const side = a.id % 2 ? 1 : -1;
     const off = boss ? 9 + (a.id % 3) * 2 : 1.6;
     if (this.move(a, c.x + side * off, c.y + (a.id % 3) - 0.6, 0, v.walk * 1.4) > 1) {

@@ -1,0 +1,239 @@
+import * as THREE from 'three';
+import { H, W, type World } from '../sim/world.ts';
+import { Alberi, type Sguardo } from './alberi.ts';
+import { Cronometro } from './cronometro.ts';
+import { Erba } from './erba.ts';
+import { Carte, Luce } from './luce.ts';
+import { Pittura } from './pittura.ts';
+import { Rilievo } from './rilievo.ts';
+import { Terreno } from './terreno.ts';
+
+/** Il paesaggio dipinto attorno agli animali: rilievo, acqua, bosco, erba, cielo e pennello. */
+
+const FOV = 40;
+const TAN = Math.tan((FOV * Math.PI) / 360);
+const limita = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
+const liscia = (a: number, b: number, v: number): number => {
+  const t = limita((v - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+
+/** Dove si guarda, come lo intende il gioco: un punto del prato, quanti pixel vale un'unità, e l'angolo. */
+export interface Inquadratura {
+  x: number;
+  y: number;
+  zoom: number;
+  /** Verso dello sguardo: 0 è nord, cresce verso est. */
+  giro: number;
+  /** Quanto si è alzato o abbassato lo sguardo rispetto al solito. */
+  alza: number;
+  /** Quanto sopra il terreno sta ciò che si guarda. */
+  z: number;
+}
+
+export class Paesaggio implements Sguardo {
+  readonly r: THREE.WebGLRenderer;
+  readonly luce: Luce;
+  readonly pittura: Pittura;
+  readonly cam = new THREE.PerspectiveCamera(FOV, 1, 2, 9000);
+  rl!: Rilievo;
+  terreno!: Terreno;
+  alberi!: Alberi;
+  erba!: Erba;
+  /** Proiezione per vista, in una sola matrice. */
+  readonly pv = new THREE.Matrix4();
+  readonly meta = new THREE.Vector3();
+  readonly occhio = this.cam.position;
+  /** Inclinazione di adesso: 0 è l'orizzonte, 1.57 dall'alto. */
+  alto = 0.5;
+  /** Quanto si rimpicciolisce la tela quando la scheda fatica. */
+  scala = 1;
+  /** Durante le misure la tela non cambia. */
+  fissa = false;
+  private scena = new THREE.Scene();
+  private buio = new THREE.Scene();
+  private piani = new THREE.Frustum();
+  private palla = new THREE.Sphere();
+  private via = 100;
+  private orologio: Cronometro;
+  private conto = 0;
+  private misure = '';
+  /** Il momento in cui si aggiungono animali, fiori e insetti, con la scena già profonda. */
+  private vivi = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+
+  constructor(tela: HTMLCanvasElement) {
+    this.r = new THREE.WebGLRenderer({ canvas: tela, antialias: false, powerPreference: 'high-performance' });
+    this.r.setClearColor(0xffffff, 1);
+    this.r.outputColorSpace = THREE.LinearSRGBColorSpace;
+    this.r.info.autoReset = false;
+    this.luce = new Luce(this.r);
+    this.pittura = new Pittura(this.luce);
+    this.orologio = new Cronometro(this.gl);
+    this.vivi.frustumCulled = false;
+    this.vivi.renderOrder = 100;
+    this.scena.add(this.vivi);
+  }
+  get gl(): WebGL2RenderingContext {
+    return this.r.getContext() as WebGL2RenderingContext;
+  }
+
+  /** Costruisce il paesaggio di un prato. */
+  mondo(w: World): void {
+    const vecchi = this.rl ? [this.terreno, this.alberi, this.erba] : [];
+    const carte = this.rl ? this.luce.carte : null;
+    this.rl = new Rilievo(w);
+    this.luce.terra(new Carte(w, this.rl));
+    this.terreno = new Terreno(this.luce, this.rl);
+    this.alberi = new Alberi(w, this.rl, this.luce, this.terreno.comuni.uTaglio);
+    this.erba = new Erba(this.luce);
+    this.scena.add(this.terreno.gruppo, this.alberi.gruppo, this.erba.gruppo);
+    this.buio.clear();
+    for (const m of this.alberi.gruppo.children as THREE.Mesh[]) {
+      const o = new THREE.Mesh(m.geometry, m.userData.ombra as THREE.Material);
+      o.frustumCulled = false;
+      o.onBeforeRender = () => {};
+      o.userData.di = m;
+      this.buio.add(o);
+    }
+    this.misure = '';
+    for (const v of vecchi) {
+      this.scena.remove(v.gruppo);
+      v.libera();
+    }
+    carte?.libera();
+  }
+
+  misura(w: number, h: number, dpr: number): void {
+    const d = dpr * this.scala;
+    const m = `${w} ${h} ${d}`;
+    if (m === this.misure) return;
+    this.misure = m;
+    this.r.setPixelRatio(d);
+    this.r.setSize(w, h, false);
+    const [pw, ph] = [Math.max(1, Math.floor(w * d)), Math.max(1, Math.floor(h * d))];
+    this.pittura.misura(pw, ph, d, 4);
+    this.terreno.misura(pw, ph, 0.5);
+    this.cam.aspect = w / h;
+    this.cam.updateProjectionMatrix();
+  }
+
+  /** L'inclinazione abituale: dall'alto si vede tutto il prato, da vicino si guarda verso i monti. */
+  static alzo(zoom: number): number {
+    return 1.02 - 0.74 * liscia(Math.log(1.1), Math.log(9), Math.log(zoom)) + 0.12 * liscia(Math.log(14), Math.log(45), Math.log(zoom));
+  }
+
+  inquadra(c: Inquadratura, w: number, h: number): void {
+    const { rl, cam, meta } = this;
+    const [x, y] = [limita(c.x, 0, W), limita(c.y, 0, H)];
+    meta.set(c.x, rl.sopra(x, y) + 1.5 + c.z, c.y);
+    const via = (this.via = h / (2 * TAN * c.zoom));
+    const [s, k] = [Math.sin(c.giro), Math.cos(c.giro)];
+    let alto = limita(Paesaggio.alzo(c.zoom) + c.alza, -0.05, 1.5);
+    // Una costa davanti all'obiettivo coprirebbe tutto: ci si alza quanto basta.
+    for (let i = 1; i <= 14; i++) {
+      const d = (via * i) / 14;
+      const [px, py] = [meta.x - s * d * Math.cos(alto), meta.z + k * d * Math.cos(alto)];
+      const suolo = px > 0 && py > 0 && px < W && py < H ? rl.sopra(px, py) : rl.fuori(px, py);
+      const serve = Math.atan2(suolo + 2.5 + d * 0.02 - meta.y, d * Math.cos(alto));
+      if (serve > alto) alto = Math.min(1.5, serve);
+    }
+    this.alto = alto;
+    const q = Math.cos(alto);
+    cam.position.set(meta.x - s * q * via, meta.y + Math.sin(alto) * via, meta.z + k * q * via);
+    cam.near = Math.max(1.2, via * 0.04);
+    cam.aspect = w / h;
+    cam.updateProjectionMatrix();
+    cam.lookAt(meta);
+    cam.updateMatrixWorld();
+    this.pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    this.piani.setFromProjectionMatrix(this.pv);
+  }
+
+  vede(x: number, y: number, z: number, r: number): boolean {
+    this.palla.center.set(x, z, y);
+    // Chi sta appena fuori può ancora gettare la sua ombra nell'inquadratura.
+    this.palla.radius = r + Math.min(60, this.via * 0.3);
+    return this.piani.intersectsSphere(this.palla);
+  }
+
+  /** Dal prato allo schermo, da -1 a 1; `w` è la distanza in profondità. */
+  proietta(x: number, y: number, z: number): [number, number, number] {
+    const e = this.pv.elements;
+    const w = e[3] * x + e[7] * z + e[11] * y + e[15];
+    return [(e[0] * x + e[4] * z + e[8] * y + e[12]) / w, (e[1] * x + e[5] * z + e[9] * y + e[13]) / w, w];
+  }
+
+  /** Dove il raggio che passa per un punto dello schermo (-1..1) incontra il prato. Verso il cielo si ferma lontano. */
+  tocca(sx: number, sy: number, fin = 1e9): [number, number] {
+    const { rl, cam } = this;
+    const v = new THREE.Vector3(sx, sy, 0.5).unproject(cam).sub(cam.position).normalize();
+    const p = cam.position.clone();
+    const orlo = Math.min(fin, 2600);
+    for (let t = 0; t < orlo; ) {
+      const dentro = p.x > 0 && p.z > 0 && p.x < W && p.z < H;
+      const su = p.y - (dentro ? rl.sopra(p.x, p.z) : 0);
+      if (su < 0.05) break;
+      const passo = limita(su * 0.45, 0.12, 60);
+      p.addScaledVector(v, passo);
+      t += passo;
+    }
+    return [p.x, p.z];
+  }
+
+  /** Dipinge tutto. `vivi` disegna animali e fiori dentro la scena; `ombre` chi, tra loro, fa ombra. */
+  dipingi(w: World, tempo: number, veli: Map<number, [number]>, mappa: number, vivi: () => void, ombre: (m: THREE.Matrix4) => void): void {
+    const { r, luce, cam, terreno, alberi, erba, pittura, scena, buio, meta } = this;
+    this.cronaca();
+    r.info.reset();
+    this.orologio.via();
+    luce.u.uTempo.value = tempo;
+    (luce.u.uOcchio.value as THREE.Vector3).copy(cam.position);
+    luce.carte.aggiorna();
+    terreno.aggiorna(w, mappa);
+    // Il pelo dell'acqua lo leggono solo gli animali: Three da sé non lo caricherebbe.
+    r.initTexture(luce.carte.pelo);
+    // Dall'alto si guarda attraverso molta più aria: la foschia si dirada, o tutto sbiadirebbe.
+    luce.u.uDens.value = luce.ora.densita * Math.min(1, 300 / this.via);
+    alberi.aggiorna(w, this, veli, mappa ? 0.8 : 0, this.via);
+    erba.gruppo.visible = !mappa;
+    erba.aggiorna(cam, meta);
+    for (const o of buio.children) o.visible = (o.userData.di as THREE.Mesh).visible;
+    // Le ombre precise coprono ciò che si guarda: poco e fini da vicino, tanto e larghe da lontano.
+    const largo = limita(this.via * 1.15, 90, 900);
+    const c = meta.clone();
+    const avanti = cam.getWorldDirection(new THREE.Vector3());
+    c.addScaledVector(avanti.setY(0), limita(largo * 0.35, 0, 220));
+    c.y = this.rl.z(limita(c.x, 0, W), limita(c.z, 0, H));
+    // Dall'alto le ombre cambiano piano: si rifanno un fotogramma sì e due no.
+    if (this.via < 700 || this.conto % 3 === 0) luce.proietta(c, largo, (sole, dove) => {
+      r.setRenderTarget(dove);
+      r.clear();
+      r.render(buio, sole);
+      ombre(luce.u.uSoleM.value as THREE.Matrix4);
+    });
+    this.vivi.visible = false;
+    terreno.rifletti(r, scena, cam, () => (erba.gruppo.visible = false), () => (erba.gruppo.visible = !mappa));
+    this.vivi.visible = true;
+    this.vivi.onAfterRender = vivi;
+    r.setRenderTarget(pittura.scena);
+    r.clear();
+    r.render(scena, cam);
+    r.resetState();
+    pittura.finisci(r);
+    this.orologio.stop();
+  }
+
+  /** Se la scheda fatica si dipinge su una tela un po' più piccola, e si torna a quella piena appena si può. */
+  private cronaca(): void {
+    if (++this.conto < 90) return;
+    this.conto = 0;
+    const ms = this.orologio.mediana();
+    if (ms === null) return;
+    this.ultima = ms;
+    if (this.fissa) return;
+    if (ms > 13.6) this.scala = Math.max(0.6, this.scala * 0.92);
+    else if (ms < 10.4) this.scala = Math.min(1, this.scala / 0.92);
+  }
+  /** Quanto ha lavorato la scheda di recente, in millisecondi per fotogramma. */
+  ultima = 0;
+}

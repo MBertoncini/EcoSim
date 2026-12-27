@@ -8,7 +8,7 @@ import { Frutti } from './frutti.ts';
 import { Salute, type Ill } from './salute.ts';
 import { Mente, type Impegno, type Lampo, type Ricordo } from './mente.ts';
 import { OUTLET, SPRING, TORRENT, makeAcqua, type Acqua, type Pond, type Site } from './acqua.ts';
-import { aloof, attraction, clashing, dryness, frost, misplaced, native, onLand, parched, relief, toll, warmth } from './geni.ts';
+import { aloof, attraction, clashing, dryness, frost, misplaced, native, nature, onLand, parched, relief, spend, upkeep, warmth, BEAST, LAND } from './geni.ts';
 import { LAPSE, TREELINE, makeTerra, type Biome, type Terra } from './terra.ts';
 import { HOPPER_ADULT, hopper, stockHoppers } from './cavallette.ts';
 import { around, settle, solid } from './ostacoli.ts';
@@ -447,7 +447,7 @@ export class World extends Sheet {
   readonly terra: Terra;
   readonly acqua: Acqua;
   /** Lo specchio d'acqua più vicino a ogni cella. */
-  private readonly pondAt = new Uint8Array(GW * GH);
+  readonly pondAt = new Uint8Array(GW * GH);
   /** Dove i fiori crescono fitti, 0..1. Tra una macchia e l'altra c'è solo erba. */
   readonly patch = new Float32Array(GW * GH).fill(1);
   /** La terra che ogni posto tende a riavere: magra sulle rocce e nell'arido. */
@@ -511,6 +511,21 @@ export class World extends Sheet {
   /** Frazione di piante con una colonia di afidi. */
   private infested = 0;
   private nextId = 1;
+  // Le scorciatoie per la memoria del processore: dati che si leggono insieme, uno accanto all'altro. Non si salvano, si rifanno con `gather`.
+  /** Per ogni cella: caldo, aridità, stagno, torrente, quale stagno, quale corso, quota, umidità abituale. */
+  #place = new Float32Array(0);
+  /** Le piante di ogni casella come liste concatenate, con la posizione a portata di mano. */
+  #first = new Int32Array(0);
+  #next = new Int32Array(0);
+  #spots = new Float64Array(0);
+  #plantAt: (Plant | null)[] = [];
+  #used = 1;
+  #free = 0;
+  /** Per ogni animale: chi è, quanto consuma, quanto regge freddo e sete, che cos'è. */
+  readonly #body = new Float64Array(16384 * 8);
+  /** Il punto dell'anno, calcolato una volta per passo. */
+  #at = NaN;
+  #phase = 0;
   private buckets: Plant[][] = Array.from({ length: BW * BH }, () => []);
   private plantById = new Map<number, Plant>();
   private animalById = new Map<number, Animal>();
@@ -605,6 +620,7 @@ export class World extends Sheet {
         this.soil[k] = clamp((0.35 + n2(x * 0.045, y * 0.045) * 0.6) * rich, 0.12, 1);
       }
     }
+    this.gather();
     this.fillPonds(1);
     this.growWood(makeNoise(seed ^ 0x2f6e2b1));
     this.salute.start(this.paura.danger.length);
@@ -859,7 +875,7 @@ export class World extends Sheet {
     if (!this.rng.chance(0.02)) return;
     const sp = this.rng.int(0, FLOWERS.length - 1);
     const [px, py] = [x + this.rng.gauss() * 4, y + this.rng.gauss() * 3];
-    if (Math.abs(this.baseMoist[this.cell(px, py)] - FLOWERS[sp].moist) < 0.2 && this.canRoot(px, py, sp)) this.bucketOf(px, py).push(this.addPlant(sp, px, py, 0.08));
+    if (Math.abs(this.baseMoist[this.cell(px, py)] - FLOWERS[sp].moist) < 0.2 && this.canRoot(px, py, sp)) this.root(px, py, this.addPlant(sp, px, py, 0.08));
   }
   sprout(sp: number, x: number, y: number): boolean {
     if (this.trees.length >= maxTrees(this.scale) || !this.inside(x, y, 10) || !this.firm(x, y) || this.shade[this.cell(x, y)] > 0.75 || !this.treeFits(sp, x, y)) return false;
@@ -902,22 +918,51 @@ export class World extends Sheet {
     a.name = makeName(a.id, a.female);
   }
   plantSeed(from: Plant, x: number, y: number): void {
-    if (this.canRoot(x, y, from.sp)) this.bucketOf(x, y).push(this.addPlant(from.sp, x, y, 0.08, from));
+    if (this.canRoot(x, y, from.sp)) this.root(x, y, this.addPlant(from.sp, x, y, 0.08, from));
   }
 
   cell(x: number, y: number): number {
-    const i = clamp(Math.floor(x / CELL), 0, GW - 1);
-    const j = clamp(Math.floor(y / CELL), 0, GH - 1);
-    return j * GW + i;
+    const i = Math.floor(x / CELL);
+    const j = Math.floor(y / CELL);
+    return (j < 0 ? 0 : j >= GH ? GH - 1 : j) * GW + (i < 0 ? 0 : i >= GW ? GW - 1 : i);
+  }
+  /** Mette in fila i dati del terreno, uguali per sempre. */
+  #lay(): void {
+    const { heat, arid, height } = this.terra;
+    const { stream, run } = this.acqua;
+    const g = (this.#place = new Float32Array(this.pond.length * 8));
+    for (let k = 0, o = 0; k < this.pond.length; k++) {
+      g[o++] = heat[k];
+      g[o++] = arid[k];
+      g[o++] = this.pond[k];
+      g[o++] = stream[k];
+      g[o++] = this.pondAt[k];
+      g[o++] = run[k];
+      g[o++] = height[k];
+      g[o++] = this.baseMoist[k];
+    }
+  }
+  /** Rifà tutte le scorciatoie: serve dopo aver ripreso un prato salvato. */
+  gather(): void {
+    this.#lay();
+    this.#body.fill(0);
+    this.#at = NaN;
+    this.#first = new Int32Array(this.buckets.length);
+    this.#used = 1;
+    this.#free = 0;
+    this.#plantAt = [null];
+    this.buckets.forEach((b, c) => b.forEach((p) => this.#hook(c, p)));
   }
   isWater(x: number, y: number): boolean {
-    const k = this.cell(x, y);
-    return this.pond[k] < this.levels[this.pondAt[k]] || this.acqua.stream[k] < this.brims[this.acqua.run[k]];
+    const g = this.#place;
+    const o = this.cell(x, y) * 8;
+    return g[o + 2] < this.levels[g[o + 4]] || g[o + 3] < this.brims[g[o + 5]];
   }
   /** Dentro un corso d'acqua, e non in uno stagno. */
   inStream(x: number, y: number): boolean {
-    const k = this.cell(x, y);
-    return this.acqua.stream[k] < this.brims[this.acqua.run[k]] && this.pond[k] >= this.levels[this.pondAt[k]];
+    const g = this.#place;
+    const o = this.cell(x, y) * 8;
+    return g[o + 3] < this.brims[g[o + 5]] && g[o + 2] >= this.levels[g[o + 4]];
   }
   /** Acqua bassa, dove arriva chi pesca dalla riva. */
   shallow(x: number, y: number): boolean {
@@ -958,7 +1003,11 @@ export class World extends Sheet {
   // ----------------------------------------------------------------- tempo
 
   get yearPhase(): number {
-    return (this.time % YEAR) / YEAR;
+    if (this.time !== this.#at) {
+      this.#at = this.time;
+      this.#phase = (this.time % YEAR) / YEAR;
+    }
+    return this.#phase;
   }
   get season(): number {
     return Math.floor(this.yearPhase * 4);
@@ -993,8 +1042,9 @@ export class World extends Sheet {
 
   /** Temperatura di un posto: scende con la quota, sale nella terra arida, che di notte però gela prima. */
   tempAt(x: number, y: number): number {
-    const k = this.cell(x, y);
-    return this.temp + this.terra.heat[k] - 5 * this.terra.arid[k] * (1 - this.light);
+    const g = this.#place;
+    const o = this.cell(x, y) * 8;
+    return this.temp + g[o] - 5 * g[o + 1] * (1 - this.light);
   }
   actAt(x: number, y: number): number {
     return smooth(4, 12, this.tempAt(x, y));
@@ -1006,11 +1056,11 @@ export class World extends Sheet {
   }
   /** Quanto un posto è lontano da quello per cui un animale è fatto. */
   private strange(a: Animal, x: number, y: number): number {
-    const k = this.cell(x, y);
-    return misplaced(a.genes, this.terra.heat[k], dryness(this.baseMoist[k]));
+    const o = this.cell(x, y) * 8;
+    return misplaced(a.genes, this.#place[o], dryness(this.#place[o + 7]));
   }
   snowAt(x: number, y: number): number {
-    const b = this.terra.height[this.cell(x, y)] * (BANDS - 1);
+    const b = this.#place[this.cell(x, y) * 8 + 6] * (BANDS - 1);
     const i = Math.min(BANDS - 2, Math.floor(b));
     return this.snows[i] + (this.snows[i + 1] - this.snows[i]) * (b - i);
   }
@@ -1226,7 +1276,7 @@ export class World extends Sheet {
           p.bloom = this.bloomWindow(best, x, y) * 0.8;
           p.nectar = 0.5;
           if (r.chance(0.12)) p.aphids = r.range(3, 9);
-          this.bucketOf(x, y).push(p);
+          this.root(x, y, p);
         }
       }
     }
@@ -1314,20 +1364,72 @@ export class World extends Sheet {
   private reindex(): void {
     for (const b of this.buckets) b.length = 0;
     for (const p of this.plants) this.bucketOf(p.x, p.y).push(p);
+    this.gather();
+  }
+  /** Una pianta nuova prende posto nell'indice. */
+  private root(x: number, y: number, p: Plant): void {
+    const b = this.bucketOf(x, y);
+    b.push(p);
+    this.#hook(this.#bucket(x, y), p);
+  }
+  #bucket(x: number, y: number): number {
+    return clamp(Math.floor(y / BUCKET), 0, BH - 1) * BW + clamp(Math.floor(x / BUCKET), 0, BW - 1);
+  }
+  /** In fondo alla fila della sua casella: l'ordine conta, perché decide chi viene scelto a parità. */
+  #hook(c: number, p: Plant): void {
+    let n = this.#free;
+    if (n) this.#free = this.#next[n];
+    else {
+      n = this.#used++;
+      if (n >= this.#next.length) {
+        const more = Math.max(4096, n * 2);
+        const [next, spots] = [new Int32Array(more), new Float64Array(more * 2)];
+        next.set(this.#next);
+        spots.set(this.#spots);
+        this.#next = next;
+        this.#spots = spots;
+      }
+    }
+    this.#next[n] = 0;
+    this.#spots[n * 2] = p.x;
+    this.#spots[n * 2 + 1] = p.y;
+    this.#plantAt[n] = p;
+    let last = this.#first[c];
+    if (!last) this.#first[c] = n;
+    else {
+      while (this.#next[last]) last = this.#next[last];
+      this.#next[last] = n;
+    }
+  }
+  #unhook(c: number, p: Plant): void {
+    for (let prev = 0, n = this.#first[c]; n; prev = n, n = this.#next[n]) {
+      if (this.#plantAt[n] !== p) continue;
+      if (prev) this.#next[prev] = this.#next[n];
+      else this.#first[c] = this.#next[n];
+      this.#plantAt[n] = null;
+      this.#next[n] = this.#free;
+      this.#free = n;
+      return;
+    }
   }
 
   /** Visita le piante entro un raggio. */
   near(x: number, y: number, r: number, fn: (p: Plant, d: number) => void): void {
+    const first = this.#first;
+    const next = this.#next;
+    const spots = this.#spots;
+    const plants = this.#plantAt;
     const x0 = Math.max(0, Math.floor((x - r) / BUCKET));
     const x1 = Math.min(BW - 1, Math.floor((x + r) / BUCKET));
     const y0 = Math.max(0, Math.floor((y - r) / BUCKET));
     const y1 = Math.min(BH - 1, Math.floor((y + r) / BUCKET));
     for (let j = y0; j <= y1; j++) {
       for (let i = x0; i <= x1; i++) {
-        for (const p of this.buckets[j * BW + i]) {
-          if (p.dead) continue;
-          const d = dist(p.x - x, p.y - y);
-          if (d <= r) fn(p, d);
+        for (let n = first[j * BW + i]; n; n = next[n]) {
+          const d = dist(spots[n * 2] - x, spots[n * 2 + 1] - y);
+          if (d > r) continue;
+          const p = plants[n]!;
+          if (!p.dead) fn(p, d);
         }
       }
     }
@@ -1429,6 +1531,8 @@ export class World extends Sheet {
       this.heads[c] = i;
     }
     if (this.tick % 10 === 5) this.fauna.census();
+    this.fauna.muster();
+    this.#litter();
     const n = this.animals.length;
     for (let i = 0; i < n; i++) this.updateAnimal(this.animals[i]);
     this.actor = null;
@@ -1443,6 +1547,40 @@ export class World extends Sheet {
       this.animals = this.animals.filter((a) => !a.dead && !a.gone);
     }
     if (this.tick % 40 === 0) this.census();
+  }
+
+  /** I resti che si possono ancora raccogliere, casella per casella come gli animali: le formiche li cercano di continuo. */
+  #lying = new Int32Array(0);
+  #beside = new Int32Array(512);
+  #laid = 0;
+  #litter(): void {
+    const { corpses } = this;
+    if (this.#lying.length !== RW * RH) this.#lying = new Int32Array(RW * RH);
+    else this.#lying.fill(0);
+    if (this.#beside.length <= corpses.length) this.#beside = new Int32Array(corpses.length * 2);
+    for (let i = corpses.length; i > 0; i--) {
+      const c = corpses[i - 1];
+      if (c.taken || (c.full && c.meat <= 0)) continue;
+      const k = Math.floor(c.y / RANGE) * RW + Math.floor(c.x / RANGE);
+      this.#beside[i] = this.#lying[k];
+      this.#lying[k] = i;
+    }
+    this.#laid = corpses.length;
+  }
+  /** Il primo resto a portata, nell'ordine in cui sono caduti. */
+  private crumb(x: number, y: number, r: number): Corpse | undefined {
+    const { corpses } = this;
+    const good = (c: Corpse): boolean => !c.taken && (!c.full || c.meat > 0) && dist(c.x - x, c.y - y) < r;
+    let first = this.#laid + 1;
+    const x1 = Math.min(RW - 1, Math.floor((x + r) / RANGE));
+    const y1 = Math.min(RH - 1, Math.floor((y + r) / RANGE));
+    for (let j = Math.max(0, Math.floor((y - r) / RANGE)); j <= y1; j++) for (let i = Math.max(0, Math.floor((x - r) / RANGE)); i <= x1; i++) {
+      for (let n = this.#lying[j * RW + i]; n; n = this.#beside[n]) if (n < first && good(corpses[n - 1])) first = n;
+    }
+    if (first <= this.#laid) return corpses[first - 1];
+    // Chi è caduto durante questo stesso passo.
+    for (let i = this.#laid; i < corpses.length; i++) if (good(corpses[i])) return corpses[i];
+    return undefined;
   }
 
   /** Chi torna da un viaggio riprende il suo posto, con il suo nome e la sua famiglia. */
@@ -1636,7 +1774,7 @@ export class World extends Sheet {
     const f = FLOWERS[p.sp];
     const k = this.cell(p.x, p.y);
     const fit = clamp(1.25 - Math.abs(this.wet[k] - f.moist) * 2.1, 0, 1);
-    const temp = this.temp + this.terra.heat[k];
+    const temp = this.temp + this.#place[k * 8];
     const act = smooth(4, 12, temp);
     // Ognuna è abituata alla sua casa: alla genziana bastano le estati fresche.
     const warm = smooth(3, 13, temp - f.home);
@@ -1680,7 +1818,7 @@ export class World extends Sheet {
         const y = p.y + Math.sin(a) * d * 0.8;
         if (this.canRoot(x, y, p.sp) && Math.abs(this.wet[this.cell(x, y)] - f.moist) < 0.42) {
           if (d > 6) this.frutti.fly(this, p.x, p.y, x, y);
-          this.bucketOf(x, y).push(this.addPlant(p.sp, x, y, 0.08, kid));
+          this.root(x, y, this.addPlant(p.sp, x, y, 0.08, kid));
         }
       }
       p.pollinated = false;
@@ -1700,6 +1838,7 @@ export class World extends Sheet {
         this.plantById.delete(p.id);
         const b = this.bucketOf(p.x, p.y);
         b.splice(b.indexOf(p), 1);
+        this.#unhook(this.#bucket(p.x, p.y), p);
       }
       this.plants = this.plants.filter((p) => !p.dead);
     }
@@ -1726,9 +1865,9 @@ export class World extends Sheet {
       // Le operaie sono tutte figlie della regina: i suoi geni valgono per la colonia intera.
       const g = n.queen?.genes;
       const temp = this.tempAt(n.x, n.y);
-      this.here = smooth(4, 12, temp + (g ? relief(g, temp - this.temp) : 0));
+      this.here = smooth(4, 12, temp + (g ? relief(warmth(g), temp - this.temp) : 0));
       const bees = n.type === 'alveare';
-      n.food = Math.max(0, n.food - (n.workers + n.drones) * (g ? toll(bees ? 'ape' : 'formica', g, temp, dryness(this.wet[this.cell(n.x, n.y)]), false) : 1) * 0.0016 * (0.25 + 0.75 * this.here));
+      n.food = Math.max(0, n.food - (n.workers + n.drones) * (g ? spend(LAND, upkeep(bees ? 'ape' : 'formica', g), warmth(g), g.dry, temp, dryness(this.wet[this.cell(n.x, n.y)])) : 1) * 0.0016 * (0.25 + 0.75 * this.here));
       this.reign(n);
       this.raise(n);
       if (bees) this.varroa(n);
@@ -1898,29 +2037,32 @@ export class World extends Sheet {
     const dx = x - a.x;
     const dy = y - a.y;
     const d = dist(dx, dy);
-    if (ANIMALS[a.kind].fins) return swim(this, a, x, y, speed);
+    const info = ANIMALS[a.kind];
+    const beast = isBeast(a);
+    if (info.fins) return swim(this, a, x, y, speed);
     let v = speed * a.genes.speed * DT;
     if (a.ill) v *= this.salute.vigor(a);
     a.z += (z - a.z) * (d < 2 ? 0.3 : 0.08);
     if (d < 0.02) return d;
     let heading = Math.atan2(dy, dx);
-    const flies = ANIMALS[a.kind].flies;
-    const wades = !flies && !ANIMALS[a.kind].swims;
+    const flies = info.flies;
+    const wades = !flies && !info.swims;
     const wading = wades && this.inStream(a.x, a.y);
     if (wading) v *= 0.5;
     if (!flies) {
       // In salita e nella neve alta si fatica.
       const k = this.cell(a.x, a.y);
-      if (this.terra.height[k] > 0.08 && a.kind !== 'camoscio') {
-        const up = (this.terra.height[this.cell(a.x + (dx / d) * 5, a.y + (dy / d) * 5)] - this.terra.height[k]) * 12;
+      const high = this.#place[k * 8 + 6];
+      if (high > 0.08 && a.kind !== 'camoscio') {
+        const up = (this.#place[this.cell(a.x + (dx / d) * 5, a.y + (dy / d) * 5) * 8 + 6] - high) * 12;
         v *= (1 - clamp(up, 0, 0.5)) * (1 - 0.3 * this.snowAt(a.x, a.y));
       }
     }
     if (d > 1.5) {
-      const wob = isBeast(a) ? 0.1 : a.kind === 'farfalla' ? 0.95 : flies ? 0.35 : 0.3;
+      const wob = beast ? 0.1 : a.kind === 'farfalla' ? 0.95 : flies ? 0.35 : 0.3;
       heading += Math.sin(this.time * (flies ? 5 : 2.4) + a.id * 1.7) * wob;
     }
-    if (d > 9 && !flies && a.state !== 'fugge' && isBeast(a)) heading = this.paura.follow(a, heading);
+    if (d > 9 && !flies && a.state !== 'fugge' && beast) heading = this.paura.follow(a, heading);
     const m = Math.min(v, d);
     let nx = a.x + Math.cos(heading) * m;
     let ny = a.y + Math.sin(heading) * m;
@@ -1937,7 +2079,7 @@ export class World extends Sheet {
       heading = Math.atan2(a.y - pond.y, a.x - pond.x) + (a.id % 2 ? 1.45 : -1.45);
       nx = a.x + Math.cos(heading) * v;
       ny = a.y + Math.sin(heading) * v;
-    } else if (isBeast(a) && z < 1.2 && solid(a)) {
+    } else if (beast && z < 1.2 && solid(a)) {
       // Un passo che finirebbe in acqua per scansare un tronco non si fa.
       const [ox, oy, turned] = around(this, a, heading, m, x, y);
       if (!this.isWater(ox, oy)) {
@@ -1951,7 +2093,7 @@ export class World extends Sheet {
     const turn = ((heading - a.dir + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
     a.dir += turn * 0.35;
     a.moving = true;
-    if (isBeast(a)) this.paura.tread(a);
+    if (beast) this.paura.tread(a);
     return dist(x - a.x, y - a.y);
   }
 
@@ -2284,6 +2426,10 @@ export class World extends Sheet {
     return alive;
   }
 
+  /** Chi si trasforma ha un corpo nuovo. */
+  #forget(a: Animal): void {
+    this.#body[(a.id & 16383) * 8] = 0;
+  }
   private updateAnimal(a: Animal): void {
     if (a.dead) return;
     a.px = a.x;
@@ -2291,13 +2437,24 @@ export class World extends Sheet {
     a.pz = a.z;
     a.moving = false;
     this.actor = a;
-    this.hereTemp = this.tempAt(a.x, a.y);
-    const beast = isBeast(a);
-    const land = onLand(a.kind);
+    const k = this.cell(a.x, a.y);
+    this.hereTemp = this.temp + this.#place[k * 8] - 5 * this.#place[k * 8 + 1] * (1 - this.light);
+    const body = this.#body;
+    const o = (a.id & 16383) * 8;
+    if (body[o] !== a.id) {
+      body[o] = a.id;
+      body[o + 1] = upkeep(a.kind, a.genes);
+      body[o + 2] = warmth(a.genes);
+      body[o + 3] = a.genes.dry;
+      body[o + 4] = nature(a.kind);
+    }
+    const is = body[o + 4];
+    const beast = (is & BEAST) !== 0;
+    const land = (is & LAND) !== 0;
     // Chi regge il freddo si muove anche nelle mattine in cui gli altri sono ancora intorpiditi.
-    this.here = smooth(4, 12, this.hereTemp + (land && !beast ? relief(a.genes, this.hereTemp - this.temp) : 0));
-    const dry = land ? dryness(this.wet[this.cell(a.x, a.y)]) : 0;
-    if (a.kind !== 'uovo') this.toll = toll(a.kind, a.genes, this.hereTemp, dry, beast);
+    this.here = smooth(4, 12, this.hereTemp + (land && !beast ? relief(body[o + 2], this.hereTemp - this.temp) : 0));
+    const dry = land ? dryness(this.wet[k]) : 0;
+    if (a.kind !== 'uovo') this.toll = spend(is, body[o + 1], body[o + 2], body[o + 3], this.hereTemp, dry);
     if (a.ill && this.salute.suffer(this, a)) return;
     if (beast) {
       a.age += DT;
@@ -2308,7 +2465,7 @@ export class World extends Sheet {
         a.state = 'valuta un pretendente';
         return;
       }
-      return this.fauna.update(a);
+      return this.fauna.update(a as Animal & { kind: Beast });
     }
     const info = ANIMALS[a.kind];
     const flyer = info.flies;
@@ -2600,6 +2757,7 @@ export class World extends Sheet {
       a.load += DT / 55;
       if (a.load >= 1) {
         a.kind = 'crisalide';
+        this.#forget(a);
         a.state = 'si trasforma';
         a.load = 0;
         a.age = 0;
@@ -2616,6 +2774,7 @@ export class World extends Sheet {
     if (this.here > 0.5 && this.season < 3) a.load += DT / 26;
     if (a.load >= 1) {
       a.kind = 'farfalla';
+      this.#forget(a);
       a.state = 'spiega le ali';
       a.load = 0;
       a.age = 0;
@@ -2763,6 +2922,7 @@ export class World extends Sheet {
   /** Metamorfosi: stesso individuo, stessi geni, corpo nuovo. */
   turn(a: Animal, kind: Kind): void {
     a.kind = kind;
+    this.#forget(a);
     a.load = 0;
     a.age = 0;
     a.timer = 0;
@@ -2920,17 +3080,16 @@ export class World extends Sheet {
     if (a.ill && this.salute.zombie(this, a)) return;
     // Pulizia: gli insetti morti diventano cibo e, alla fine, terra.
     if (!a.target) {
-      for (const c of this.corpses) {
-        if (!c.taken && (!c.full || c.meat > 0) && dist(c.x - a.x, c.y - a.y) < ANIMALS.formica.sense) {
-          a.state = c.full ? 'raccoglie briciole di carne' : 'recupera un insetto morto';
-          if (this.go(a, c.x, c.y, 0, speed) < 0.5) {
-            if (c.full) c.meat -= 0.04;
-            else c.taken = true;
-            a.load = 1;
-            this.feedSoil(nest.x, nest.y, 0.06);
-          }
-          return;
+      const c = this.crumb(a.x, a.y, ANIMALS.formica.sense);
+      if (c) {
+        a.state = c.full ? 'raccoglie briciole di carne' : 'recupera un insetto morto';
+        if (this.go(a, c.x, c.y, 0, speed) < 0.5) {
+          if (c.full) c.meat -= 0.04;
+          else c.taken = true;
+          a.load = 1;
+          this.feedSoil(nest.x, nest.y, 0.06);
         }
+        return;
       }
     }
     // Uova e larve incustodite sono carne facile.
@@ -3275,7 +3434,7 @@ export class World extends Sheet {
         const x = this.rng.range(10, W - 10);
         const y = this.rng.range(10, H - 10);
         if (Math.abs(this.baseMoist[this.cell(x, y)] - f.moist) < 0.16 && this.canRoot(x, y, sp)) {
-          this.bucketOf(x, y).push(this.addPlant(sp, x, y, 0.3));
+          this.root(x, y, this.addPlant(sp, x, y, 0.3));
           n++;
         }
       }
@@ -3334,7 +3493,7 @@ export class World extends Sheet {
       const py = y + this.rng.gauss() * 3.4;
       const kind = this.rng.chance(0.6) ? sp : this.rng.pick(fit);
       if (this.canRoot(px, py, kind)) {
-        this.bucketOf(px, py).push(this.addPlant(kind, px, py, 0.12));
+        this.root(px, py, this.addPlant(kind, px, py, 0.12));
         n++;
       }
     }

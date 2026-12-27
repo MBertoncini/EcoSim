@@ -1,7 +1,7 @@
 import { isBeast } from './fauna.ts';
 import { girth as cresce, isFish } from './pesci.ts';
 import { ANIMALS, VERT, type Beast, type Kind } from './species.ts';
-import type { Animal, Tree, World } from './world.ts';
+import { H, W, type Animal, type Tree, type World } from './world.ts';
 
 /**
  * Corpi che occupano spazio: chi cammina gira attorno ai tronchi e non sale addosso agli altri.
@@ -175,26 +175,38 @@ export const bound = (a: Animal, b: Animal): boolean =>
 const BUSY = /^(mangia|allatta|si accoppia|gioca|saluta|veglia|dorme|riposa|in letargo|accucciat|beve|scava|sgranocchia|bruca)/;
 
 const SIDE = 18;
-const cells = new Map<number, Sagoma[]>();
+/** Chi c'è in ogni casella, come liste concatenate: il primo, e chi viene dopo ognuno. */
+let firsts = new Int32Array(0);
+let after = new Int32Array(256);
 /** Una volta per passo: chi si ritrova addosso a un altro si scosta, il più leggero di più. È una spinta lieve: non sbarra la strada a nessuno. */
 export function settle(w: World, hidden: (a: Animal) => boolean): void {
-  cells.clear();
   const all: Sagoma[] = [];
   for (const a of w.animals) {
     if (!isBeast(a) || a.dead || a.gone || !solid(a) || a.age < VERT[a.kind].wean || hidden(a)) continue;
     const s = outline(a, a.x, a.y, a.dir);
     all.push(s);
-    const k = Math.floor(a.y / SIDE) * 4096 + Math.floor(a.x / SIDE);
-    const c = cells.get(k);
-    if (c) c.push(s);
-    else cells.set(k, [s]);
+  }
+  const wide = Math.floor(W / SIDE) + 1;
+  const rows = Math.floor(H / SIDE) + 1;
+  if (firsts.length !== wide * rows) firsts = new Int32Array(wide * rows);
+  else firsts.fill(0);
+  if (after.length <= all.length) after = new Int32Array(all.length * 2);
+  // Al contrario, così ogni lista resta nell'ordine degli animali.
+  for (let i = all.length; i > 0; i--) {
+    const { a } = all[i - 1];
+    const k = Math.floor(a.y / SIDE) * wide + Math.floor(a.x / SIDE);
+    after[i] = firsts[k];
+    firsts[k] = i;
   }
   for (const p of all) {
     const { a } = p;
     const cx = Math.floor(a.x / SIDE);
     const cy = Math.floor(a.y / SIDE);
-    for (let j = cy - 1; j <= cy + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) {
-      for (const q of cells.get(j * 4096 + i) ?? []) {
+    const right = Math.min(wide - 1, cx + 1);
+    const low = Math.min(rows - 1, cy + 1);
+    for (let j = Math.max(0, cy - 1); j <= low; j++) for (let i = Math.max(0, cx - 1); i <= right; i++) {
+      for (let n = firsts[j * wide + i]; n; n = after[n]) {
+        const q = all[n - 1];
         if (q.a.id <= a.id || bound(a, q.a)) continue;
         if (Math.abs(p.x - q.x) + Math.abs(p.y - q.y) > (p.half + q.half + p.r + q.r) * 1.42) continue;
         const over = p.r + q.r - between(p, q);

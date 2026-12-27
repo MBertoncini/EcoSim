@@ -73,6 +73,8 @@ export class Stirpe {
   start = -1;
   private last = 0;
   private every = 100;
+  /** Chi è nato o morto da poco, per chi tiene una copia. Non si salva. */
+  #news: Kin[] | null = null;
 
   /** Va chiamato a ogni passo, prima di togliere i morti. */
   observe(w: World): void {
@@ -91,7 +93,20 @@ export class Stirpe {
       for (const a of g) homes[w.zone(a.x, a.y)].push(a);
       this.forme.check(kind, homes, w.time, (text) => w.note(text, 'nascita'));
     }
-    if (w.tick % 4800 === 0) for (const [id, k] of this.kin) if (k.died >= 0 && w.time - k.died > 8 * YEAR) this.kin.delete(id);
+    if (w.tick % 4800 === 0) this.forget(w.time);
+  }
+  /** Chi è morto da otto anni esce dalla memoria. */
+  forget(time: number): void {
+    for (const [id, k] of this.kin) if (k.died >= 0 && time - k.died > 8 * YEAR) this.kin.delete(id);
+  }
+  /** Da qui in poi tiene nota di nascite e morti, finché qualcuno non le chiede. */
+  watch(): void {
+    this.#news = [];
+  }
+  heard(): Kin[] {
+    const news = this.#news ?? [];
+    if (news.length) this.#news = [];
+    return news;
   }
 
   bury(a: Animal, time: number): void {
@@ -101,16 +116,22 @@ export class Stirpe {
     k.kind = a.kind;
     k.fate = a.state;
     k.killer = a.killer;
+    this.#news?.push(k);
   }
 
   private enroll(a: Animal, time: number): void {
-    this.kin.set(a.id, {
+    this.introduce({
       id: a.id, name: a.name, kind: a.kind, female: a.female, gen: a.gen, genes: a.genes,
       motherId: a.motherId, fatherId: a.fatherId, mother: a.mother, father: a.father,
       born: time, died: -1, fate: '', killer: null, kids: [],
     });
-    this.kin.get(a.motherId)?.kids.push(a.id);
-    this.kin.get(a.fatherId)?.kids.push(a.id);
+  }
+  /** Un nuovo nato entra in famiglia. */
+  introduce(k: Kin): void {
+    this.kin.set(k.id, k);
+    this.kin.get(k.motherId)?.kids.push(k.id);
+    this.kin.get(k.fatherId)?.kids.push(k.id);
+    this.#news?.push(k);
   }
 
   /** Di quanti errori standard le farfalle prese stonano più delle altre: sopra 2 è difficile che sia un caso. */
@@ -236,9 +257,13 @@ export class Stirpe {
   private sample(w: World): void {
     for (const [kind, g] of this.groups(w)) {
       const spread = (t: Trait): Spread => {
-        const v = g.map((a) => a.genes[t]).sort((p, q) => p - q);
+        const v = new Float64Array(g.length);
+        for (let i = 0; i < v.length; i++) v[i] = g[i].genes[t];
+        v.sort();
+        let sum = 0;
+        for (let i = 0; i < v.length; i++) sum += v[i];
         const at = (q: number): number => v[Math.round(q * (v.length - 1))];
-        return [v.reduce((s, x) => s + x, 0) / v.length, at(0.1), at(0.9)];
+        return [sum / v.length, at(0.1), at(0.9)];
       };
       let hues: number[] | null = null;
       let flowers: number[] | null = null;
