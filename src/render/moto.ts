@@ -1,5 +1,7 @@
 import { ANIMALS, VERT, type Beast } from '../sim/species.ts';
 import type { Animal } from '../sim/world.ts';
+import type { Corpo3D } from './moto3d.ts';
+import type { Vivente } from './vivi3d.ts';
 
 /**
  * Il movimento di ogni animale, ricordato da un fotogramma all'altro: a che punto è il passo,
@@ -20,6 +22,11 @@ export type Act =
   | 'canta' | 'tambura' | 'affonda' | 'batte' | 'zampa' | 'morta' | 'manca' | 'toglie' | 'sole' | 'attende' | 'pesca';
 
 const ACTS: [RegExp, Act][] = [
+  [/^(segue la madre|cede il passo|si ritira|torna in un posto|ricorda dove)/, 'niente'],
+  [/^(veglia|si ferma dove|aspetta ancora)/, 'attende'],
+  [/^(guarda il duello|ringhia)/, 'allerta'],
+  [/^(cerca ancora|saluta)/, 'fiuta'],
+  [/^dissotterra/, 'scava'],
   [/^(si scontra a testa|si batte)/, 'cozza'],
   [/^fa a pugni/, 'pugni'],
   [/^si accoppia/, 'accoppia'],
@@ -153,6 +160,10 @@ export class Moto {
   trail: [number, number][] = [];
   run = 0;
   fresh = true;
+  /** Il corpo in tre dimensioni. */
+  corpo: Corpo3D | Vivente | null = null;
+  /** Verso imposto da chi gli sta di fronte; altrimenti vale quello della simulazione. */
+  dir: number | null = null;
 
   constructor(readonly a: Animal) {
     this.phase = (a.id * 0.618) % 1;

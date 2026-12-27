@@ -1,7 +1,7 @@
 /** Quanto è "schiacciato" il terreno: vista obliqua, come un diorama. */
 export const PERSP = 0.62;
 
-const COMMON = `
+export const COMMON = `
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
@@ -9,12 +9,12 @@ float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*noise(p); p=p*2.0
 `;
 
 /** La neve dipende dalla quota: il limite sale e scende con le stagioni. */
-const SNOW = `
+export const SNOW = `
 uniform float uSnows[9];
 float snowOn(float h){ float b=clamp(h,0.,1.)*8.; int i=int(min(b,7.)); return mix(uSnows[i],uSnows[i+1],b-float(i)); }
 `;
 
-const LIGHT = `
+export const LIGHT = `
 uniform vec3 uLight; uniform float uTime; uniform float uClouds;
 vec3 lit(vec3 c, vec2 w){
   float cl=smoothstep(.42,.68,fbm(w*.022+vec2(uTime*.018,uTime*.007)));

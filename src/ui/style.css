@@ -33,6 +33,7 @@ body { font: 500 15px/1.35 var(--text); color: var(--ink); transition: --paper .
 #prato.trascina { cursor: grabbing; }
 #prato.arma { cursor: crosshair; }
 
+#ricordi { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #hud { position: fixed; inset: 0; pointer-events: none; transition: opacity .5s; }
 #hud.via { opacity: 0; }
 #hud.via * { pointer-events: none !important; }
@@ -223,7 +224,7 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 .cartellino .barra { display: inline-block; width: 100px; height: 7px; border: 1px solid var(--ink-2); vertical-align: middle; }
 .cartellino .barra i { display: block; height: 100%; background: var(--leaf); }
 .cartellino .tinta { display: inline-block; width: 22px; height: 12px; border: 1px solid var(--ink-2); vertical-align: -1px; }
-.cartellino .azioni { display: flex; gap: 18px; margin-top: 10px; }
+.cartellino .azioni { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 10px; }
 .cartellino .azioni button { text-decoration: underline; text-underline-offset: 3px; padding: 4px 0; }
 
 .avviso { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; font: 400 22px/1.4 var(--title); background: #f3ead6; color: #33271d; }
@@ -307,3 +308,19 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 .cartellino .vita li:first-child { border-top: 0; }
 .cartellino .vita time { color: var(--ink-2); font-variant-numeric: tabular-nums; }
 @media (max-width: 760px), (max-height: 760px) { .adesso { display: none; } }
+
+/* L'album dei ricordi */
+.cartellino .album { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; max-height: 268px; overflow-y: auto; padding: 2px; }
+.cartellino .album button { border-radius: 3px; aspect-ratio: 132 / 92; }
+.cartellino .album button:hover, .cartellino .album .ora { background: var(--paper-2); }
+.cartellino .album canvas { display: block; width: 100%; height: 100%; }
+.cartellino .album i { aspect-ratio: 132 / 92; border: 1px dashed var(--line); border-radius: 14px; }
+.cartellino .racconto { margin: 8px 0 0; min-height: 2.6em; font: italic 400 17px/1.25 var(--title); }
+@media (max-width: 760px) { .cartellino .album { grid-template-columns: repeat(5, 1fr); max-height: 120px; } }
+.quaderno .conviene { max-width: 620px; }
+.quaderno .bilancia { display: grid; grid-template-columns: 100px 1fr 92px; gap: 12px; align-items: center; padding: 4px 0; }
+.quaderno .bilancia > span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.quaderno .asta { position: relative; height: 16px; background: linear-gradient(var(--ink-2), var(--ink-2)) center / 1px 100% no-repeat; }
+.quaderno .asta i { position: absolute; top: 5px; height: 6px; border-radius: 3px; background: var(--ink-2); opacity: .4; }
+.quaderno .asta .forte { background: var(--leaf); }
+.quaderno .asta b { position: absolute; top: 3px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--ink); }

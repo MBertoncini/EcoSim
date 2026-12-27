@@ -1,6 +1,6 @@
 import { Forme, type Zone } from './forme.ts';
 import { onLand } from './geni.ts';
-import { VERT, type Kind } from './species.ts';
+import { VERT, type Beast, type Kind } from './species.ts';
 import { YEAR, hueDist, type Animal, type Genes, type Hunter, type World } from './world.ts';
 
 /** Gli stadi di vita di una specie condividono gli stessi geni: si contano insieme. */
@@ -9,7 +9,7 @@ export const speciesOf = (k: Kind): Kind => ADULT[k] ?? k;
 /** Nelle colonie si riproduce solo la regina: niente alberi genealogici per le operaie. */
 const COLONY = new Set<Kind>(['ape', 'fuco', 'regina', 'formica', 'vespa', 'uovo']);
 
-export const TRAITS = ['size', 'speed', 'sense', 'cold', 'dry', 'immune', 'bold'] as const;
+export const TRAITS = ['size', 'speed', 'sense', 'cold', 'dry', 'immune', 'bold', 'mind', 'idle'] as const;
 export type Trait = (typeof TRAITS)[number];
 export const HUES = 24;
 
@@ -29,6 +29,8 @@ export interface Sample {
   dry: Spread;
   immune: Spread;
   bold: Spread;
+  mind: Spread;
+  idle: Spread;
   /** Quante farfalle per ciascuna di 24 tonalità. */
   hues: number[] | null;
   /** Nello stesso momento, le tonalità dei fiori aperti. */
@@ -155,6 +157,34 @@ export class Stirpe {
     return 0.5 * ((young.motherId ? this.kinship(young.motherId, old, depth - 1) : 0) + (young.fatherId ? this.kinship(young.fatherId, old, depth - 1) : 0));
   }
 
+  /**
+   * Quanti figli in più lascia chi ha un gene più forte: la differenza per ogni 10% di gene, con il suo errore.
+   * Conta solo chi è uscito dalla tana e ha già finito la sua vita.
+   */
+  payoff(kind: Beast, t: Trait): { n: number; slope: number; error: number } {
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (const k of this.kin.values()) {
+      if (k.kind !== kind || k.died < 0 || !k.motherId || k.died - k.born <= VERT[kind].wean + 1) continue;
+      xs.push(k.genes[t] * 10);
+      ys.push(k.kids.length);
+    }
+    const n = xs.length;
+    if (n < 20) return { n, slope: 0, error: Infinity };
+    const mx = xs.reduce((a, b) => a + b) / n;
+    const my = ys.reduce((a, b) => a + b) / n;
+    let sxx = 0;
+    let sxy = 0;
+    for (let i = 0; i < n; i++) {
+      sxx += (xs[i] - mx) ** 2;
+      sxy += (xs[i] - mx) * (ys[i] - my);
+    }
+    const slope = sxy / sxx;
+    let rest = 0;
+    for (let i = 0; i < n; i++) rest += (ys[i] - my - slope * (xs[i] - mx)) ** 2;
+    return { n, slope, error: Math.sqrt(rest / (n - 2) / sxx) };
+  }
+
   /** Discendenti di tutte le generazioni ancora in memoria. */
   descendants(id: number): { total: number; alive: number } {
     const seen = new Set<number>();
@@ -219,7 +249,7 @@ export class Stirpe {
         for (const p of w.plants) if (p.bloom > 0.4) flowers[Math.floor(p.hue * HUES) % HUES]++;
       }
       const list = this.series.get(kind) ?? [];
-      list.push({ time: w.time, n: g.length, gen: g.reduce((m, a) => Math.max(m, a.gen), 0), size: spread('size'), speed: spread('speed'), sense: spread('sense'), cold: spread('cold'), dry: spread('dry'), immune: spread('immune'), bold: spread('bold'), hues, flowers });
+      list.push({ time: w.time, n: g.length, gen: g.reduce((m, a) => Math.max(m, a.gen), 0), size: spread('size'), speed: spread('speed'), sense: spread('sense'), cold: spread('cold'), dry: spread('dry'), immune: spread('immune'), bold: spread('bold'), mind: spread('mind'), idle: spread('idle'), hues, flowers });
       this.series.set(kind, list);
     }
     // Quando la storia si allunga si dirada, ma l'inizio resta sempre.

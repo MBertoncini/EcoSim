@@ -11,7 +11,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "pubblica": "npm run build && node scripts/pubblica.mjs",
-    "bilancio": "node --experimental-strip-types --no-warnings scripts/bilancio.ts"
+    "bilancio": "node --experimental-strip-types --no-warnings scripts/bilancio.ts",
+    "memoria": "node --experimental-strip-types --no-warnings scripts/memoria.ts"
   },
   "devDependencies": {
     "typescript": "^7.1.2",

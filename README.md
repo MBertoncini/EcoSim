@@ -117,7 +117,7 @@ I prati salvati prima dell’ampliamento restano grandi com’erano, 1200 per 80
 
 - **Nascondersi**: chiome, cespugli, canne ed erba alta coprono chi ci sta dentro; in pianura e sulla neve si è visti da lontano. Chi non è ancora stato scoperto a volte resta immobile.
 - **Fuggire**: si corre verso il folto, finché c’è fiato. Il lupo è lento ma instancabile, la volpe vince solo allo scatto. La maggior parte delle cacce fallisce.
-- **La paura**: un posto dove si è stati inseguiti viene evitato per mesi, e lì l’erba ricresce. Chi ha paura mangia meno e si guarda più intorno.
+- **La paura**: ognuno evita soprattutto i posti dove è stato inseguito lui, finché se ne ricorda, e lì l’erba ricresce. Chi ha paura mangia meno e si guarda più intorno.
 - **I sentieri**: chi cammina preferisce l’erba già calpestata, così nascono piste che nessuno ha progettato.
 
 ## Frutti, semi e funghi
@@ -139,6 +139,19 @@ La scheda «Salute» del censimento conta casi, morti e guariti; un clic porta d
 ## Vita sociale
 
 Lupi con una coppia che guida il branco, lepri che si prendono a pugni, maschi che si sfidano, piccoli che giocano. Pettirossi e cinciallegre imparano il canto dal padre, e le femmine preferiscono il dialetto che conoscono. Il cartellino di ogni vertebrato ha «La sua vita», con quello che gli è successo.
+
+- **Duelli**: chi perde riconosce il vincitore e la volta dopo gli cede il passo. Chi passa di lì si ferma a guardare, e impara chi è il più forte senza prendere un colpo.
+- **Branchi**: due branchi di lupi che si incontrano si affrontano. I meno numerosi si ritirano e ricordano dove passa il confine.
+- **Piccoli al seguito**: usciti dalla tana, i giovani di otto specie di mammiferi seguono la madre in fila e imparano da lei i posti buoni e quelli pericolosi.
+- **Lutto**: chi perde un compagno lo veglia, e se non lo trova più va a cercarlo dove l’ha visto l’ultima volta.
+
+## La memoria
+
+Ogni vertebrato ha i suoi ricordi: inseguimenti, pasti, scorte sepolte, duelli, compagni, perdite. Quanti ne tiene dipende dalla specie (due una biscia, sedici un corvo) e da un gene. Sbiadiscono col tempo, si rinforzano se vengono confermati e, quando non c’è più posto, il più debole cade.
+
+- **Riaffiorano** quando l’animale ripassa dal posto o rivede l’individuo o la specie. Sopra la sua testa compare una scenetta: il luogo, la stagione e l’ora di allora, con i protagonisti. I ricordi vecchi sono sbiaditi, quelli insegnati hanno il bordo tratteggiato.
+- **Servono a vivere**: chi conosce un predatore se ne accorge prima, chi ha fame torna dove ha mangiato bene, topi e scoiattoli d’inverno ritrovano le scorte sepolte in autunno. Quelle scordate a volte germogliano.
+- **Si vedono**: seguendo un animale, sul prato appaiono i posti che ricorda e un filo verso compagni e rivali. Nel cartellino, «Ricordi» apre l’album: un clic su una scenetta porta al posto o all’individuo.
 
 ## L’acqua
 
@@ -164,9 +177,9 @@ In un prato isolato, prima o poi sono tutti cugini. I vertebrati evitano di soli
 
 ## L'evoluzione
 
-Ogni animale ha otto geni: colore, taglia, velocità, sensi, resistenza al freddo, alla sete e alle malattie, audacia. Nessuno è gratis: corpi grandi, veloci, attenti o ben protetti consumano di più, l’audacia si paga quando il predatore è più svelto, e chi è fatto per il gelo soffre prima il caldo. Sui monti e nella terra arida vince chi in pianura sarebbe svantaggiato. Chi è adatto al freddo è più scuro, chi è adatto alla sete ha il colore della sabbia.
+Ogni animale ha nove geni: colore, taglia, velocità, sensi, resistenza al freddo, alla sete e alle malattie, audacia, memoria. Un decimo gene non fa nulla e serve da confronto: cambia solo per caso. Nessuno è gratis: corpi grandi, veloci, attenti o ben protetti consumano di più, l’audacia si paga quando il predatore è più svelto, e chi è fatto per il gelo soffre prima il caldo. Sui monti e nella terra arida vince chi in pianura sarebbe svantaggiato. Chi è adatto al freddo è più scuro, chi è adatto alla sete ha il colore della sabbia.
 
-Il quaderno (`E`) mostra come cambiano negli anni e, per le farfalle, mette i colori delle ali accanto a quelli dei fiori aperti. La pagina «Famiglia» disegna nonni, genitori e figli di un animale; ci si arriva anche dal suo cartellino.
+Il quaderno (`E`) mostra come cambiano negli anni, dice se in quella specie ricordare di più ha portato più figli di un gene che non fa nulla (spesso, dopo pochi anni, non si distingue ancora dal caso) e, per le farfalle, mette i colori delle ali accanto a quelli dei fiori aperti. La pagina «Famiglia» disegna nonni, genitori e figli di un animale; ci si arriva anche dal suo cartellino.
 
 ### Varietà e specie nuove
 
@@ -208,13 +221,18 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/sim/pesci.ts`: alghe, pesci e insetti acquatici
 - `src/sim/cavallette.ts`: la vita delle cavallette
 - `src/sim/paura.ts`: paura, nascondigli, erba e sentieri
+- `src/sim/mente.ts`: i ricordi di ogni animale, come nascono, sbiadiscono, riaffiorano e si insegnano
 - `src/sim/frutti.ts`: cespugli, bacche, ghiande, funghi e semi portati dagli animali
 - `src/sim/salute.ts`: malattie, parassiti e immunità
 - `src/sim/geni.ts`: cosa fanno i geni al corpo, quanto costano e chi si sceglie
 - `src/sim/forme.ts`: varietà e specie nuove, riconosciute osservando le popolazioni
+- `src/sim/ostacoli.ts`: quanto spazio occupano i corpi, come si gira attorno ai tronchi e agli altri
 - `src/render/`: WebGL 2, shader e figure disegnate a codice
+- `src/render/specie3d.ts`, `pelle3d.ts`, `moto3d.ts`, `pelliccia.ts`: i mammiferi in tre dimensioni, dalle misure dello scheletro al pelo; le pelli si costruiscono all’avvio in un thread a parte (`fucina.ts`)
+- `src/render/forme3d.ts`, `vivi3d.ts`, `gesti.ts`: uccelli, rettili, rane, pesci e insetti in tre dimensioni, con penne, squame e ali trasparenti, e le loro pose; le uova e chi è troppo lontano restano figure piatte
 - `src/sim/memoria.ts`: lo stato completo di un mondo, casualità compresa; se una modifica rende illeggibili i vecchi salvataggi va aumentato `SAVE`
-- `src/ui/`: interfaccia, suoni e archivio
-- `tests/`: dodici mondi simulati per quattro anni e tre con un clima vero, più territorio, acqua, pesci, specie dei monti e delle grotte, interventi, ereditarietà, cicli vitali, vertebrati, inverno, migrazioni, paesaggio, consanguineità, evoluzione, adattamento e salvataggio (`npm test`)
+- `src/ui/`: interfaccia, suoni e archivio; `ricordi.ts` disegna le scenette
+- `tests/`: dodici mondi simulati per quattro anni e tre con un clima vero, più territorio, acqua, pesci, specie dei monti e delle grotte, interventi, ereditarietà, cicli vitali, vertebrati, inverno, migrazioni, paesaggio, consanguineità, evoluzione, adattamento, memoria degli animali, ostacoli e corpi in tre dimensioni, salvataggio (`npm test`)
 - `scripts/bilancio.ts`: andamento delle popolazioni da terminale (`npm run bilancio -- 5 alfa beta`)
+- `scripts/memoria.ts`: quanto rende il gene della memoria rispetto a quello neutro (`npm run memoria -- 3 4`: anni e numero di prati)
 - `legacy/`: la prima versione in Python e pygame, del 2025

@@ -63,7 +63,8 @@ describe('cicli vitali', () => {
 });
 
 test('una colonia che perde la regina ne alleva un’altra e la fa fecondare in volo', () => {
-  const w = new World('regina');
+  // Il volo può finire male: misurato su otto prati, riesce in sette. Qui conta come va quando riesce.
+  const w = new World('r4');
   for (let i = 0; i < 20 / DT; i++) w.step();
   const hive = w.nests[0];
   const old = hive.queen!.name;

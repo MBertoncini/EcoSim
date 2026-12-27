@@ -1,5 +1,5 @@
 import { css, hsl } from '../render/renderer.ts';
-import { ANIMALS, SEASONS, type Kind } from '../sim/species.ts';
+import { ANIMALS, SEASONS, VERT, type Beast, type Kind } from '../sim/species.ts';
 import { latin, title as formName, type Form } from '../sim/forme.ts';
 import { onLand } from '../sim/geni.ts';
 import { HUES, speciesOf, traitsOf, type Kin, type Sample, type Trait } from '../sim/stirpe.ts';
@@ -7,7 +7,7 @@ import { DAY, GH, GW, H, SEASON, W, YEAR, type World } from '../sim/world.ts';
 import { KILLERS } from './parole.ts';
 
 const SPECIES: Kind[] = ['farfalla', 'coccinella', 'ragno', 'ape', 'formica', 'rana', 'cinciallegra', 'topo', 'lepre', 'riccio', 'volpe', 'allocco', 'capriolo', 'lupo', 'orso', 'corvo', 'picchio', 'rondine', 'cicogna', 'lucertola', 'biscia', 'scardola', 'trota', 'luccio', 'libellula', 'effimera', 'gerride', 'cavalletta', 'pipistrello', 'camoscio', 'marmotta', 'aquila', 'gruccione', 'vipera', 'scoiattolo', 'cinghiale', 'pettirosso', 'cuculo'];
-const NAMES: Record<Trait, string> = { size: 'Taglia', speed: 'Velocità', sense: 'Sensi', cold: 'Difesa dal freddo', dry: 'Difesa dalla sete', immune: 'Difesa dalle malattie', bold: 'Audacia' };
+const NAMES: Record<Trait, string> = { size: 'Taglia', speed: 'Velocità', sense: 'Sensi', cold: 'Difesa dal freddo', dry: 'Difesa dalla sete', immune: 'Difesa dalle malattie', bold: 'Audacia', mind: 'Memoria', idle: 'Gene neutro' };
 /** Una tinta per forma, sempre nello stesso ordine: si distinguono anche per chi confonde rosso e verde. */
 const FORM_INK = ['#3f7fb5', '#d0702c', '#8a5aa6', '#7d8c2c'];
 
@@ -190,8 +190,40 @@ export class Evoluzione {
       if (this.kind === 'farfalla') this.body.append(...this.wings(w, list));
       this.body.append(this.traits(list));
     }
-    this.body.append(el('p', 'nota', WHY[this.kind] ?? ''), el('p', 'nota lieve', 'Ogni nascita rimescola i geni dei genitori e aggiunge piccole mutazioni. Nessun gene è gratis: corpi grandi, veloci, attenti o ben protetti consumano di più, e chi è fatto per il freddo soffre prima il caldo. In un solo prato il caso pesa quanto la selezione: un tratto che sale o scende di poco non prova nulla.'));
+    if (this.kind in VERT) this.body.append(this.memory(w, this.kind as Beast));
+    this.body.append(el('p', 'nota', WHY[this.kind] ?? ''), el('p', 'nota lieve', 'Ogni nascita rimescola i geni dei genitori e aggiunge piccole mutazioni. Nessun gene è gratis: corpi grandi, veloci, attenti o ben protetti consumano di più, un buon cervello anche, e chi è fatto per il freddo soffre prima il caldo. In un solo prato il caso pesa quanto la selezione: un tratto che sale o scende di poco non prova nulla.'));
     this.box.scrollTop = scroll;
+  }
+
+  /** La memoria conviene? Il confronto è con un gene che non fa nulla. */
+  private memory(w: World, kind: Beast): HTMLElement {
+    const box = el('div', 'conviene');
+    const h = el('h3', '', 'Ricordare conviene?');
+    const [m, i] = [w.stirpe.payoff(kind, 'mind'), w.stirpe.payoff(kind, 'idle')];
+    box.append(h);
+    if (m.n < 40) {
+      box.append(el('p', 'nota', `Servono almeno 40 vite concluse per dirlo: finora sono ${m.n}.`));
+      return box;
+    }
+    const top = Math.max(0.2, ...[m, i].map((v) => Math.abs(v.slope) + 2 * v.error));
+    for (const [name, v] of [['Memoria', m], ['Gene neutro', i]] as const) {
+      const row = el('div', 'bilancia');
+      const track = el('span', 'asta');
+      const at = (x: number): string => `${50 + (x / top) * 50}%`;
+      const span = el('i', name === 'Memoria' ? 'forte' : '');
+      span.style.left = at(v.slope - 2 * v.error);
+      span.style.width = `${((4 * v.error) / top) * 50}%`;
+      const dot = el('b');
+      dot.style.left = at(v.slope);
+      track.append(span, dot);
+      row.append(el('span', '', name), track, el('span', '', `${v.slope >= 0 ? '+' : '−'}${Math.abs(v.slope).toFixed(2).replace('.', ',')} figli`));
+      box.append(row);
+    }
+    // Anche il gene neutro si scosta da zero per caso: conta quanto la memoria se ne distacca.
+    const gap = m.slope - i.slope;
+    const sure = Math.abs(gap) > 2 * Math.hypot(m.error, i.error);
+    box.append(el('p', 'nota', !sure ? `Su ${m.n} vite concluse la memoria non si distingue ancora dal gene neutro.` : gap > 0 ? `Su ${m.n} vite concluse, ricordare di più ha reso più del gene neutro.` : `Su ${m.n} vite concluse, ricordare di più ha reso meno del gene neutro: qui un cervello più grande costa più di quanto renda.`), el('p', 'nota lieve', 'Figli in più per ogni 10% di gene; la barra è il margine di errore, la linea al centro vale zero. Il gene neutro non ha effetti e cambia solo per caso.'));
+    return box;
   }
 
   private canvas(cls: string, height: number, label: string): [HTMLCanvasElement, CanvasRenderingContext2D, number] {

@@ -1,0 +1,266 @@
+import { isBeast } from './fauna.ts';
+import { girth as cresce, isFish } from './pesci.ts';
+import { ANIMALS, VERT, type Beast, type Kind } from './species.ts';
+import type { Animal, Tree, World } from './world.ts';
+
+/**
+ * Corpi che occupano spazio: chi cammina gira attorno ai tronchi e non sale addosso agli altri.
+ * Vale anche per chi disegna, che con queste misure tiene separate le sagome intere.
+ */
+
+/** Mezza larghezza del corpo di un adulto, in unità di mondo. */
+export const GIRTH: Partial<Record<Beast, number>> = {
+  topo: 0.45, scoiattolo: 0.6, riccio: 0.9, marmotta: 0.9, lepre: 0.9, volpe: 1.3, capriolo: 1.9, camoscio: 1.9, lupo: 1.8, cinghiale: 2.5, orso: 3.6,
+};
+/** Raggio del tronco a terra, per un albero adulto: quercia, betulla, abete, ginepro. */
+const TRUNK = [2.8, 1.7, 2, 1.2];
+export const trunk = (t: Tree): number => (t.state === 'tronco' ? 0 : TRUNK[t.sp] * t.s);
+/** Il tronco più grosso che si possa incontrare. */
+export const WIDEST = 3.2;
+
+export function girth(a: Animal): number {
+  const g = GIRTH[a.kind as Beast];
+  if (!g) return 0;
+  const v = VERT[a.kind as Beast];
+  return g * a.genes.size * (a.age < v.adult ? 0.4 + (0.6 * a.age) / v.adult : 1);
+}
+/** Chi sta a terra e ha un corpo: non chi vola, nuota, striscia o si arrampica. */
+export const solid = (a: Animal): boolean => a.z < 1.2 && GIRTH[a.kind as Beast] !== undefined && !ANIMALS[a.kind].flies;
+
+const near: [number, number, number][] = [];
+const arcs: [number, number][] = [];
+/** I tronchi intorno, con lo spazio che `a` deve lasciare. Se la meta è a ridosso di uno, lì ci si può accostare. */
+function trunks(w: World, a: Animal, reach: number, gx: number, gy: number): typeof near {
+  near.length = 0;
+  const g = girth(a);
+  w.treesNear(a.x, a.y, reach + g + WIDEST, (t) => {
+    const r = Math.min(trunk(t) + g, Math.hypot(gx - t.x, gy - t.y) - 0.3);
+    if (r > 0.1) near.push([t.x, t.y, r]);
+  });
+  return near;
+}
+
+/** Il prossimo passo di chi cammina verso (gx, gy): piega in anticipo e, se tocca un tronco, gli scivola attorno. */
+export function around(w: World, a: Animal, heading: number, step: number, gx: number, gy: number): [number, number, number] {
+  const look = 5 + 2.2 * girth(a);
+  const list = trunks(w, a, look, gx, gy);
+  const goal = Math.hypot(gx - a.x, gy - a.y);
+  // Ogni tronco nasconde un arco di direzioni; quelli troppo vicini per passarci in mezzo ne fanno uno solo.
+  arcs.length = 0;
+  let clear = true;
+  for (const [tx, ty, r] of list) {
+    const dx = tx - a.x;
+    const dy = ty - a.y;
+    const d = Math.hypot(dx, dy);
+    if (d - r > Math.min(look, goal)) continue;
+    let mid = Math.atan2(dy, dx) - heading;
+    mid -= 2 * Math.PI * Math.round(mid / (2 * Math.PI));
+    const wide = d <= r * 1.06 ? 1.5 : Math.asin((r * 1.06) / d);
+    arcs.push([mid - wide, mid + wide]);
+    if (Math.abs(mid) < wide) clear = false;
+  }
+  if (!clear) {
+    // La direzione libera più vicina a quella voluta; a parità, ognuno ha il suo lato.
+    let left = 0;
+    let right = 0;
+    for (let turn = 0; turn < arcs.length; turn++) for (const [lo, hi] of arcs) {
+      if (left > lo && left <= hi) left = lo;
+      if (right >= lo && right < hi) right = hi;
+    }
+    const side = Math.abs(right + left) < 0.05 ? (a.id % 2 ? 1 : -1) : right < -left ? 1 : -1;
+    const push = side > 0 ? right : left;
+    if (Math.abs(push) < 2.8) heading += push;
+  }
+  let x = a.x + Math.cos(heading) * step;
+  let y = a.y + Math.sin(heading) * step;
+  for (const [tx, ty, r] of list) {
+    const dx = x - tx;
+    const dy = y - ty;
+    const d = Math.hypot(dx, dy);
+    if (d >= r) continue;
+    // Rimasto dentro (l'albero è cresciuto lì): ne esce piano, non di scatto.
+    const out = d > 0.01 ? Math.min(r - d, step * 0.9 + 0.02) : step;
+    const [ux, uy] = d > 0.01 ? [dx / d, dy / d] : [Math.cos(heading + 1.57), Math.sin(heading + 1.57)];
+    const turn = -uy * Math.cos(heading) + ux * Math.sin(heading);
+    const way = Math.abs(turn) < 0.08 ? (a.id % 2 ? 1 : -1) : Math.sign(turn);
+    x = a.x + ux * out - uy * way * step * 0.75;
+    y = a.y + uy * out + ux * way * step * 0.75;
+    heading = Math.atan2(y - a.y, x - a.x);
+  }
+  return [x, y, heading];
+}
+
+/** Mezza lunghezza della schiena, oltre la quale c'è solo la rotondità del corpo. */
+const BACK: Partial<Record<Beast, number>> = {
+  topo: 1.2, scoiattolo: 1.8, riccio: 1.8, marmotta: 1.8, lepre: 3, volpe: 4.7, capriolo: 5.4, camoscio: 4.8, lupo: 5.6, cinghiale: 5.4, orso: 7,
+};
+
+/** Un corpo visto dall'alto: un segmento con uno spessore. */
+export interface Sagoma {
+  a: Animal;
+  x: number;
+  y: number;
+  ux: number;
+  uy: number;
+  half: number;
+  r: number;
+  /** Dove il contatto lo spinge. */
+  ox: number;
+  oy: number;
+}
+export function outline(a: Animal, x: number, y: number, dir: number): Sagoma {
+  const r = girth(a);
+  return { a, x, y, ux: Math.cos(dir), uy: Math.sin(dir), half: (r / GIRTH[a.kind as Beast]!) * BACK[a.kind as Beast]!, r, ox: 0, oy: 0 };
+}
+
+/** Chi non sposta nessuno nella simulazione, ma ha un corpo da disegnare: mezza larghezza e mezza lunghezza. */
+const LIEVI: Partial<Record<Kind, [number, number]>> = {
+  cinciallegra: [0.7, 1.2], pettirosso: [0.7, 1.1], rondine: [0.6, 1.4], picchio: [0.7, 1.2], gruccione: [0.7, 1.8], cuculo: [0.9, 2], corvo: [1.1, 2], allocco: [1.3, 0.8], aquila: [1.9, 2.6], cicogna: [1.7, 3],
+  pipistrello: [0.7, 0.6], lucertola: [0.35, 1.2], scardola: [0.4, 1.6], trota: [0.5, 2], luccio: [0.6, 3.6],
+};
+/** Come `outline`, per chi vola, striscia o nuota: serve solo a chi disegna. */
+export function lieve(a: Animal, x: number, y: number, dir: number): Sagoma | null {
+  const m = LIEVI[a.kind];
+  if (!m) return null;
+  const v = isFish(a.kind) ? null : VERT[a.kind as Beast];
+  const k = a.genes.size * (v ? (v.bird ? 1 : 0.4 + 0.6 * Math.min(1, a.age / v.adult)) : cresce(a));
+  return { a, x, y, ux: Math.cos(dir), uy: Math.sin(dir), half: m[1] * k, r: m[0] * k, ox: 0, oy: 0 };
+}
+
+/** Il vettore più corto da un corpo all'altro: si cerca lungo la prima schiena, che basta e avanza. */
+const gap: [number, number, number] = [0, 0, 0];
+function between(p: Sagoma, q: Sagoma): number {
+  let best = Infinity;
+  for (let i = -2; i <= 2; i++) {
+    const x = p.x + (p.ux * p.half * i) / 2;
+    const y = p.y + (p.uy * p.half * i) / 2;
+    const t = Math.max(-q.half, Math.min(q.half, (x - q.x) * q.ux + (y - q.y) * q.uy));
+    const dx = q.x + q.ux * t - x;
+    const dy = q.y + q.uy * t - y;
+    const d = Math.hypot(dx, dy);
+    if (d >= best) continue;
+    best = d;
+    gap[0] = dx;
+    gap[1] = dy;
+  }
+  if (best < 0.05) {
+    // Incrociati: ci si separa lungo la linea dei centri, o di lato se coincidono.
+    gap[0] = q.x - p.x;
+    gap[1] = q.y - p.y;
+    if (Math.hypot(gap[0], gap[1]) < 0.05) [gap[0], gap[1]] = [-p.uy, p.ux];
+  }
+  const l = Math.hypot(gap[0], gap[1]);
+  gap[0] /= l;
+  gap[1] /= l;
+  return best;
+}
+/** Spinta fuori da un tronco, se il corpo lo tocca. */
+function offTrunk(p: Sagoma, tx: number, ty: number, r: number): number {
+  const t = Math.max(-p.half, Math.min(p.half, (tx - p.x) * p.ux + (ty - p.y) * p.uy));
+  gap[0] = p.x + p.ux * t - tx;
+  gap[1] = p.y + p.uy * t - ty;
+  const d = Math.hypot(gap[0], gap[1]);
+  if (d < 0.05) [gap[0], gap[1]] = [-p.uy, p.ux];
+  else {
+    gap[0] /= d;
+    gap[1] /= d;
+  }
+  return r + p.r - d;
+}
+
+/** Chi si sta toccando apposta: predatore e preda, compagni, rivali. */
+export const bound = (a: Animal, b: Animal): boolean =>
+  a.target === b.id || b.target === a.id || a.partner === b.id || b.partner === a.id || a.rival === b.id || b.rival === a.id;
+/** Chi è fermo a fare qualcosa non si fa spostare: è l'altro a girargli attorno. */
+const BUSY = /^(mangia|allatta|si accoppia|gioca|saluta|veglia|dorme|riposa|in letargo|accucciat|beve|scava|sgranocchia|bruca)/;
+
+const SIDE = 18;
+const cells = new Map<number, Sagoma[]>();
+/** Una volta per passo: chi si ritrova addosso a un altro si scosta, il più leggero di più. È una spinta lieve: non sbarra la strada a nessuno. */
+export function settle(w: World, hidden: (a: Animal) => boolean): void {
+  cells.clear();
+  const all: Sagoma[] = [];
+  for (const a of w.animals) {
+    if (!isBeast(a) || a.dead || a.gone || !solid(a) || a.age < VERT[a.kind].wean || hidden(a)) continue;
+    const s = outline(a, a.x, a.y, a.dir);
+    all.push(s);
+    const k = Math.floor(a.y / SIDE) * 4096 + Math.floor(a.x / SIDE);
+    const c = cells.get(k);
+    if (c) c.push(s);
+    else cells.set(k, [s]);
+  }
+  for (const p of all) {
+    const { a } = p;
+    const cx = Math.floor(a.x / SIDE);
+    const cy = Math.floor(a.y / SIDE);
+    for (let j = cy - 1; j <= cy + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) {
+      for (const q of cells.get(j * 4096 + i) ?? []) {
+        if (q.a.id <= a.id || bound(a, q.a)) continue;
+        if (Math.abs(p.x - q.x) + Math.abs(p.y - q.y) > (p.half + q.half + p.r + q.r) * 1.42) continue;
+        const over = p.r + q.r - between(p, q);
+        if (over <= 0) continue;
+        const move = Math.min(over, 0.2);
+        const share = q.r ** 2 / (p.r ** 2 + q.r ** 2);
+        const [gx, gy] = gap;
+        nudge(w, a, -gx * move * share, -gy * move * share);
+        nudge(w, q.a, gx * move * (1 - share), gy * move * (1 - share));
+      }
+    }
+  }
+}
+function nudge(w: World, a: Animal, dx: number, dy: number): void {
+  if (BUSY.test(a.state)) return;
+  const [x, y] = [a.x + dx, a.y + dy];
+  if (!w.inside(x, y, 5) || w.isWater(x, y)) return;
+  const g = girth(a);
+  let free = true;
+  w.treesNear(x, y, g + WIDEST, (t, d) => {
+    if (d < trunk(t) + g && d < Math.hypot(a.x - t.x, a.y - t.y)) free = false;
+  });
+  if (!free) return;
+  a.x = x;
+  a.y = y;
+}
+
+/**
+ * Solo per chi disegna: di quanto spostare ogni figura perché nessuna entri in un tronco o in un'altra.
+ * La simulazione non ne sa nulla. `fusto` è quanto resta del tronco alla quota di chi vola.
+ */
+export function unclip(w: World, list: Sagoma[], fixed: Sagoma[] = [], fusto = 1): void {
+  const start = list.map((p) => [p.x, p.y]);
+  for (let turn = 0; turn < 4; turn++) {
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      for (let j = i + 1; j < list.length; j++) {
+        const q = list[j];
+        if (Math.abs(p.x - q.x) + Math.abs(p.y - q.y) > (p.half + q.half + p.r + q.r) * 1.42 || bound(p.a, q.a)) continue;
+        const over = (p.r + q.r) * 1.05 - between(p, q);
+        if (over <= 0) continue;
+        const share = q.r ** 2 / (p.r ** 2 + q.r ** 2);
+        p.x -= gap[0] * over * share;
+        p.y -= gap[1] * over * share;
+        q.x += gap[0] * over * (1 - share);
+        q.y += gap[1] * over * (1 - share);
+      }
+      for (const q of fixed) {
+        const over = (p.r + q.r) * 0.85 - between(p, q);
+        if (over <= 0) continue;
+        p.x -= gap[0] * over;
+        p.y -= gap[1] * over;
+      }
+      w.treesNear(p.x, p.y, p.half + p.r + WIDEST, (t) => {
+        const r = trunk(t) * fusto;
+        const over = r ? offTrunk(p, t.x, t.y, r) : 0;
+        if (over <= 0) return;
+        p.x += gap[0] * over;
+        p.y += gap[1] * over;
+      });
+    }
+  }
+  list.forEach((p, i) => {
+    const [dx, dy] = [p.x - start[i][0], p.y - start[i][1]];
+    const k = Math.min(1, (p.r * 2.2 + p.half * 0.4 + 1) / (Math.hypot(dx, dy) || 1));
+    p.ox = dx * k;
+    p.oy = dy * k;
+  });
+}

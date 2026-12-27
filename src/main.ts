@@ -15,6 +15,7 @@ import { season } from './ui/raccolta.ts';
 import { Ambience } from './ui/audio.ts';
 import { KILLERS, place } from './ui/parole.ts';
 import { Hud, stageOf, type Tool } from './ui/hud.ts';
+import { Nuvole } from './ui/ricordi.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#prato')!;
 const root = document.querySelector<HTMLElement>('#hud')!;
@@ -360,6 +361,8 @@ async function start(): Promise<void> {
       visit(p.x, p.y - world.plantTop(p), key === 'afidi' ? 44 : 30);
     },
   });
+  const clouds = new Nuvole((c, kind, hue) => kind !== 'uovo' && hud.figure(c, kind, hue));
+  root.before(clouds.canvas);
   setSpeed(1);
   setTool('osserva');
   await open(codeFromUrl() || (await store?.list().catch(() => []))?.[0]?.code || freshCode());
@@ -614,6 +617,7 @@ async function start(): Promise<void> {
     cam.x += (goal.x - cam.x) * e;
     cam.y += (goal.y - cam.y) * e;
     renderer.draw(world, k, clock);
+    clouds.draw(world, renderer, k, clock);
 
     uiTimer -= dt;
     if (uiTimer <= 0) {
@@ -633,7 +637,7 @@ async function start(): Promise<void> {
 
   if (import.meta.env.DEV) {
     Object.assign(window, {
-      eco: { world: () => world, renderer, goal, select, setSpeed, skip: (s: number) => { for (let i = 0; i < s / DT; i++) world.step(); }, frame: () => renderer.draw(world, 0, clock) },
+      eco: { world: () => world, renderer, goal, select, setSpeed, skip: (s: number) => { for (let i = 0; i < s / DT; i++) world.step(); }, frame: () => (renderer.draw(world, 0, clock), clouds.draw(world, renderer, 0, clock)), clouds },
     });
   }
 }

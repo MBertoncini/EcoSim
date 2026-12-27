@@ -1,0 +1,12 @@
+import { modella } from './pelle3d.ts';
+import type { Kind } from '../sim/species.ts';
+
+/** Il thread che costruisce le pelli: la pagina intanto resta fluida. */
+const ctx = self as unknown as { onmessage: (e: MessageEvent<Kind[]>) => void; postMessage: (m: unknown, t: Transferable[]) => void };
+ctx.onmessage = (e) => {
+  // Prima tutti i corpi radi, che costano poco: così nessuno resta piatto mentre si rifinisce il primo.
+  for (const fine of [false, true]) for (const kind of e.data) {
+    const m = modella(kind, fine);
+    ctx.postMessage(m, [m.pelle.vertici.buffer, m.pelle.indici.buffer]);
+  }
+};

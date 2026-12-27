@@ -1,4 +1,4 @@
-import type { Kind } from './species.ts';
+import { VERT, type Kind } from './species.ts';
 import type { Genes } from './world.ts';
 
 /** Cosa fanno i geni al corpo: quanto costano, quanto freddo e quanta sete lasciano sopportare. */
@@ -31,8 +31,8 @@ export const parched = (kind: Kind, g: Genes, dry: number): number => pos(dry - 
 /** Nessun gene è gratis: corpi grandi, veloci, attenti o ben protetti consumano di più. */
 export function upkeep(kind: Kind, g: Genes): number {
   const body = 1 + 0.35 * (g.size - 1) + 0.35 * (g.speed - 1) + 0.2 * (g.sense - 1);
-  // Le difese dalle malattie si pagano anche quando nessuno è malato.
-  return (onLand(kind) ? body + 0.25 * (g.cold - 1) + 0.25 * (g.dry - 1) : body) + 0.22 * (g.immune - 1);
+  // Le difese dalle malattie si pagano anche quando nessuno è malato, e un cervello più grande anche quando non serve.
+  return (onLand(kind) ? body + 0.25 * (g.cold - 1) + 0.25 * (g.dry - 1) : body) + 0.22 * (g.immune - 1) + (kind in VERT ? 0.12 * (g.mind - 1) : 0);
 }
 
 /** Quanto consuma un animale dove si trova, rispetto a uno tipico in un posto mite. */

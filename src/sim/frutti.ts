@@ -266,7 +266,7 @@ export class Frutti {
     if (!b || b.fruit < 0.04 || b.ripe < 0.8) {
       if (a.perch < 0) a.perch = 0;
       if (w.yearPhase < 0.33 || (w.tick + a.id) % 12) return false;
-      b = this.nearest(a.x, a.y, reach, (o) => o.fruit > 0.12 && o.ripe > 0.8 && w.paura.danger[w.paura.zone(o.x, o.y)] < 0.6 / a.genes.bold);
+      b = this.nearest(a.x, a.y, reach, (o) => o.fruit > 0.12 && o.ripe > 0.8 && w.mente.fear(w, a, o.x, o.y) < 0.6 / a.genes.bold);
       if (!b) return false;
       a.perch = b.id;
     }
@@ -279,6 +279,7 @@ export class Frutti {
     }
     a.moving = false;
     a.state = `mangia ${f.berry}`;
+    if ((w.tick + a.id) % 30 === 0) w.mente.remember(w, a, { of: 'cibo', what: 'bacche', x: b.x, y: b.y, force: 0.6 });
     const bite = Math.min(b.fruit, (a.kind === 'orso' ? 0.05 : a.kind === 'volpe' || a.kind === 'cinghiale' ? 0.03 : 0.012) * DT);
     b.fruit -= bite;
     a.energy = Math.min(1, a.energy + gain * DT);

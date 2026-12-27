@@ -22,14 +22,15 @@ export interface Saved {
   paura?: Fields;
   frutti?: Fields;
   salute?: Fields;
+  mente?: Fields;
 }
 
 /** Lo stato completo del mondo. Contiene riferimenti vivi: va clonato o impacchettato subito. */
 export function snapshot(w: World): Saved {
-  const { code, rng, fauna, stirpe, paura, frutti, salute, actor: _actor, clima: _clima, terra: _terra, acqua: _acqua, pondAt: _near, baseSoil: _soil, patch: _patch, ...world } = w as unknown as Fields & { code: string; rng: { state: number }; fauna: Fields; stirpe: Fields };
+  const { code, rng, fauna, stirpe, paura, frutti, salute, mente, actor: _actor, clima: _clima, terra: _terra, acqua: _acqua, pondAt: _near, baseSoil: _soil, patch: _patch, ...world } = w as unknown as Fields & { code: string; rng: { state: number }; fauna: Fields; stirpe: Fields };
   const { w: _, ...den } = fauna;
   const { brush: _brush, ...fruit } = frutti as Fields;
-  return { ecosim: SAVE, code, rng: rng.state, world, fauna: den, paura: { ...(paura as Fields) }, frutti: fruit, salute: { ...(salute as Fields) }, stirpe: { ...stirpe, forme: { ...(stirpe.forme as Fields) } } };
+  return { ecosim: SAVE, code, rng: rng.state, world, fauna: den, paura: { ...(paura as Fields) }, frutti: fruit, salute: { ...(salute as Fields) }, mente: { ...(mente as Fields) }, stirpe: { ...stirpe, forme: { ...(stirpe.forme as Fields) } } };
 }
 
 const tag = (v: unknown): string => Object.prototype.toString.call(v);
@@ -52,6 +53,8 @@ function climateGenes(w: World): void {
     // Le difese e l'audacia sono arrivate ancora dopo.
     if (!Number.isFinite(g.immune)) g.immune = w.rng.range(0.8, 1.2);
     if (!Number.isFinite(g.bold)) g.bold = w.rng.range(0.75, 1.25);
+    if (!Number.isFinite(g.mind)) g.mind = w.rng.range(0.75, 1.25);
+    if (!Number.isFinite(g.idle)) g.idle = w.rng.range(0.75, 1.25);
     if (Number.isFinite(g.cold)) return;
     const mix = mum && dad && Number.isFinite(mum.cold) && Number.isFinite(dad.cold) ? w.mixGenes(mum, dad) : w.freshGenes();
     g.cold = mix.cold;
@@ -89,7 +92,7 @@ export function restore(s: Saved): World {
   const { forme, ...kin } = s.stirpe;
   overlay(stirpe, kin, 'stirpe');
   if (forme) overlay(stirpe.forme, forme as Fields, 'forme');
-  for (const k of ['paura', 'frutti', 'salute'] as const) if (s[k]) overlay(w[k], s[k], k);
+  for (const k of ['paura', 'frutti', 'salute', 'mente'] as const) if (s[k]) overlay(w[k], s[k], k);
   rng.state = s.rng;
   climateGenes(w);
   for (const a of [...w.animals, ...fauna.away]) for (const [k, v] of Object.entries(unmarked())) if (!Object.hasOwn(a, k)) (a as unknown as Fields)[k] = v;

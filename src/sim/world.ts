@@ -6,10 +6,12 @@ import { Stirpe } from './stirpe.ts';
 import { Paura } from './paura.ts';
 import { Frutti } from './frutti.ts';
 import { Salute, type Ill } from './salute.ts';
+import { Mente, type Impegno, type Lampo, type Ricordo } from './mente.ts';
 import { OUTLET, SPRING, TORRENT, makeAcqua, type Acqua, type Pond, type Site } from './acqua.ts';
 import { aloof, attraction, clashing, dryness, frost, misplaced, native, onLand, parched, relief, toll, warmth } from './geni.ts';
 import { LAPSE, TREELINE, makeTerra, type Biome, type Terra } from './terra.ts';
 import { HOPPER_ADULT, hopper, stockHoppers } from './cavallette.ts';
+import { around, settle, solid } from './ostacoli.ts';
 import { Clima, LEAD, PLACES, parseCode } from './clima.ts';
 import { ANIMALS, EGGS, FLOWERS, SEASONS, VERT, makeName, type Beast, type Kind, type Layer } from './species.ts';
 
@@ -83,6 +85,10 @@ export interface Genes {
   immune: number;
   /** Audacia: chi ne ha tanta mangia in pace, e scappa tardi. */
   bold: number;
+  /** Memoria: quanti ricordi regge e quanto durano. Chi ne ha di più consuma di più. */
+  mind: number;
+  /** Non fa nulla e non costa nulla: cambia solo per caso, e serve da confronto. */
+  idle: number;
 }
 /** Una riga nella vita di un animale. */
 export interface Page {
@@ -241,9 +247,13 @@ export interface Animal {
   band: number;
   /** I fatti notevoli della sua vita. */
   story: Page[];
+  /** Ciò che ricorda, i ricordi che gli tornano in mente e ciò che lo spingono a fare. */
+  memory: Ricordo[];
+  recall: Lampo | null;
+  errand: Impegno | null;
 }
 /** Ciò che un animale appena nato non ha ancora. Serve anche ai prati salvati prima. */
-export const unmarked = (): Pick<Animal, 'fear' | 'breath' | 'ill' | 'scars' | 'ticks' | 'seeds' | 'song' | 'rival' | 'band' | 'story'> => ({ fear: 0, breath: 1, ill: null, scars: 0, ticks: 0, seeds: null, song: 0.5, rival: 0, band: 0, story: [] });
+export const unmarked = (): Pick<Animal, 'fear' | 'breath' | 'ill' | 'scars' | 'ticks' | 'seeds' | 'song' | 'rival' | 'band' | 'story' | 'memory' | 'recall' | 'errand'> => ({ fear: 0, breath: 1, ill: null, scars: 0, ticks: 0, seeds: null, song: 0.5, rival: 0, band: 0, story: [], memory: [], recall: null, errand: null });
 
 export interface Queen {
   name: string;
@@ -470,6 +480,7 @@ export class World extends Sheet {
   readonly paura = new Paura();
   readonly frutti = new Frutti();
   readonly salute = new Salute();
+  readonly mente = new Mente();
   /** Cosa sta succedendo proprio adesso. */
   scenes: Scene[] = [];
   /** Chi si sta aggiornando: è lui il protagonista di ciò che finisce nel diario. */
@@ -1005,7 +1016,7 @@ export class World extends Sheet {
   }
   /** Dove si è stati inseguiti non si torna volentieri. */
   dread(a: Animal, x: number, y: number): number {
-    return (0.55 * this.paura.danger[this.paura.zone(x, y)]) / a.genes.bold;
+    return (0.55 * this.mente.fear(this, a, x, y)) / a.genes.bold;
   }
   /** Quanto si sta male in un posto: gelo, neve alta, caldo torrido, sete, roccia nuda. Ognuno lo misura con i suoi geni. */
   hardship(a: Animal, x: number, y: number): number {
@@ -1037,7 +1048,7 @@ export class World extends Sheet {
     const r = this.rng;
     const k = x < 0 ? -1 : this.cell(x, y);
     const at = k < 0 ? { cold: 1, dry: 1 } : native(this.terra.heat[k], dryness(this.baseMoist[k]));
-    return { hue, size: r.range(0.85, 1.15), speed: r.range(0.85, 1.15), sense: r.range(0.85, 1.15), cold: clamp(at.cold + r.range(-0.18, 0.18), 0.6, 1.6), dry: clamp(at.dry + r.range(-0.18, 0.18), 0.6, 1.6), immune: r.range(0.8, 1.2), bold: r.range(0.75, 1.25) };
+    return { hue, size: r.range(0.85, 1.15), speed: r.range(0.85, 1.15), sense: r.range(0.85, 1.15), cold: clamp(at.cold + r.range(-0.18, 0.18), 0.6, 1.6), dry: clamp(at.dry + r.range(-0.18, 0.18), 0.6, 1.6), immune: r.range(0.8, 1.2), bold: r.range(0.75, 1.25), mind: r.range(0.75, 1.25), idle: r.range(0.75, 1.25) };
   }
 
   mixGenes(a: Genes, b: Genes): Genes {
@@ -1052,6 +1063,8 @@ export class World extends Sheet {
       dry: mix(a.dry, b.dry, 0.06),
       immune: mix(a.immune, b.immune, 0.06),
       bold: mix(a.bold, b.bold, 0.06),
+      mind: mix(a.mind, b.mind, 0.06),
+      idle: mix(a.idle, b.idle, 0.06),
     };
   }
 
@@ -1395,6 +1408,7 @@ export class World extends Sheet {
       this.paura.grow(this);
       this.frutti.grow(this);
       this.salute.tick(this);
+      this.mente.tick(this);
       if (this.scenes.length) this.scenes = this.scenes.filter((s) => this.time - s.t < 9);
     }
     if (this.tick % 100 === 50) {
@@ -1418,6 +1432,7 @@ export class World extends Sheet {
     const n = this.animals.length;
     for (let i = 0; i < n; i++) this.updateAnimal(this.animals[i]);
     this.actor = null;
+    settle(this, hidden);
     this.stirpe.observe(this);
     if (this.animals.some((a) => a.dead || a.gone)) {
       for (const a of this.animals) {
@@ -1868,6 +1883,7 @@ export class World extends Sheet {
     a.state = how;
     if (how !== 'predato' && !STILL.has(a.kind) && !this.isWater(a.x, a.y)) this.carcass(a, 1);
     if (a.kind === 'ragno') this.feedSoil(a.x, a.y, 0.05);
+    if (isBeast(a) && !dependent(a)) this.fauna.mourn(a);
   }
 
   /** Lascia un corpo; `share` è la parte non ancora mangiata. */
@@ -1921,6 +1937,14 @@ export class World extends Sheet {
       heading = Math.atan2(a.y - pond.y, a.x - pond.x) + (a.id % 2 ? 1.45 : -1.45);
       nx = a.x + Math.cos(heading) * v;
       ny = a.y + Math.sin(heading) * v;
+    } else if (isBeast(a) && z < 1.2 && solid(a)) {
+      // Un passo che finirebbe in acqua per scansare un tronco non si fa.
+      const [ox, oy, turned] = around(this, a, heading, m, x, y);
+      if (!this.isWater(ox, oy)) {
+        nx = ox;
+        ny = oy;
+        heading = turned;
+      }
     }
     a.x = clamp(nx, 5, W - 5);
     a.y = clamp(ny, 5, H - 5);
@@ -2015,7 +2039,8 @@ export class World extends Sheet {
     // Tra due femmine vicine sceglie quella che gli somiglia di più.
     const weigh = (b: Animal, d: number): void => {
       if (d >= bd || !this.eligible(a, b)) return;
-      const seems = d * aloof(a.kind, a.genes, b.genes);
+      // Chi ha già avuto piccoli con lei la cerca per prima.
+      const seems = d * aloof(a.kind, a.genes, b.genes) * (isBeast(a) && a.memory.length ? 1 - 0.5 * this.mente.bond(this, a, b) : 1);
       if (seems >= bd) return;
       bd = seems;
       best = b;
@@ -2063,7 +2088,7 @@ export class World extends Sheet {
     // Preferisce chi è in forze, grande e agile: è la selezione sessuale.
     // E preferisce chi le somiglia: chi viene da un altro ambiente porta geni sbagliati per i figli.
     // I ragni sono lenti e ne incontrano pochi: scelgono meno.
-    if (this.rng.chance(clamp(0.15 + 0.3 * a.energy + 0.4 * (a.genes.size * a.genes.speed - 0.5), 0.1, 0.95) * attraction(a.kind, a.genes, f.genes, this.count(a.kind) < (isBeast(a) ? 40 : a.kind === 'ragno' ? 250 : 100)))) {
+    if (this.rng.chance(clamp(0.15 + 0.3 * a.energy + 0.4 * (a.genes.size * a.genes.speed - 0.5), 0.1, 0.95) * attraction(a.kind, a.genes, f.genes, this.count(a.kind) < (isBeast(a) ? 40 : a.kind === 'ragno' ? 250 : 100)) * (big && this.mente.about(this, f, 'rivale', a.id) ? 1.25 : 1))) {
       a.partner = f.id;
       f.partner = a.id;
       a.timer = f.timer = info.secs;
@@ -2105,6 +2130,7 @@ export class World extends Sheet {
     this.matings++;
     this.tell(a, `si è unito a ${b.name}`);
     this.tell(b, `ha scelto ${a.name}`);
+    for (const [p, q] of [[a, b], [b, a]]) this.mente.remember(this, p, { of: 'compagno', what: 'amore', x: q.x, y: q.y, who: q.id, name: q.name, kind: q.kind, force: 0.6 });
     this.stirpe.forme.mated(a.kind, a.genes, b.genes);
     this.fauna.mated(b, a);
     if (a.kind === 'ragno') {

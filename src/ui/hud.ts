@@ -18,6 +18,8 @@ import { N } from '../render/nuovi.ts';
 import { LAYERS, type Layer } from '../render/renderer.ts';
 import { MALADIES, type Malady } from '../sim/salute.ts';
 import { BUSHES } from '../sim/frutti.ts';
+import { PERDUTO, posti, racconta, vivo, type Ricordo } from '../sim/mente.ts';
+import { ALTA, LARGA, scenetta } from './ricordi.ts';
 
 export type Tool = 'osserva' | 'semina' | 'coccinella' | 'farfalla' | 'vespa' | 'pesticida';
 
@@ -316,8 +318,9 @@ export class Hud {
   private lastScenes = '';
   private regia = el('button', '', 'Regia');
   private ills = new Map<Malady, { row: HTMLElement; n: HTMLElement; info: HTMLElement; curve: HTMLCanvasElement }>();
-  /** Il cartellino mostra la vita di chi si segue invece dei suoi numeri. */
-  private life = false;
+  /** Cosa mostra il cartellino di un vertebrato: i suoi numeri, la sua vita o ciò che ricorda. */
+  private view: 'dati' | 'vita' | 'ricordi' = 'dati';
+  private lastMind = '';
   private tool: Tool = 'osserva';
   readonly book: Evoluzione;
   readonly meadows: Raccolta;
@@ -1176,12 +1179,17 @@ export class Hud {
         acts.append(family);
       }
       if (a && isBeast(a)) {
-        const life = el('button', '', this.life ? 'Dati' : 'La sua vita');
-        life.onclick = () => {
-          this.life = !this.life;
-          life.textContent = this.life ? 'Dati' : 'La sua vita';
+        const life = el('button');
+        const mind = el('button');
+        const show = (v: 'dati' | 'vita' | 'ricordi'): void => {
+          this.view = v;
+          life.textContent = v === 'vita' ? 'Dati' : 'La sua vita';
+          mind.textContent = v === 'ricordi' ? 'Dati' : 'Ricordi';
         };
-        acts.append(life);
+        life.onclick = () => show(this.view === 'vita' ? 'dati' : 'vita');
+        mind.onclick = () => show(this.view === 'ricordi' ? 'dati' : 'ricordi');
+        show(this.view);
+        acts.append(mind, life);
       }
       if (a?.motherId) {
         const up = el('button', 'madre', 'Alla madre');
@@ -1198,13 +1206,18 @@ export class Hud {
         }
       }
       cycle.hidden = !cycle.childElementCount;
-      this.card.replaceChildren(head, el('p', 'fa'), cycle, el('dl'), el('ol', 'vita'), acts);
+      this.card.replaceChildren(head, el('p', 'fa'), cycle, el('dl'), el('ol', 'vita'), el('div', 'mente'), acts);
+      this.lastMind = '';
     }
     const dl = this.card.querySelector('dl')!;
     const past = this.card.querySelector<HTMLElement>('.vita')!;
-    const life = this.life && !!a && isBeast(a);
+    const life = this.view === 'vita' && !!a && isBeast(a);
+    const mind = this.view === 'ricordi' && !!a && isBeast(a);
+    const memories = this.card.querySelector<HTMLElement>('.mente')!;
     past.hidden = !life;
-    dl.hidden = life;
+    memories.hidden = !mind;
+    dl.hidden = life || mind;
+    if (mind) this.drawMind(w, a!, memories);
     if (life) {
       const pages = a!.story.length ? [...a!.story].reverse() : [{ t: w.time, text: 'Finora non le è successo nulla di memorabile'.replace('le', a!.female ? 'le' : 'gli') }];
       past.replaceChildren(
@@ -1255,6 +1268,12 @@ export class Hud {
         if (a.seeds) rows.push(['Porta semi di', BUSHES[a.seeds.sp].name.toLowerCase()]);
         const b = a.genes.bold;
         if (Math.abs(b - 1) > 0.1) rows.push(['Carattere', b > 1.25 ? 'temerario' : b > 1 ? 'audace' : b < 0.78 ? 'timidissimo' : 'prudente']);
+        const kept = a.memory.filter((m) => vivo(a, m, w.time) >= PERDUTO);
+        rows.push(['Ricordi', `${kept.length} su ${posti(a)}`]);
+        const friend = this.strongest(w, a, kept, 'compagno');
+        if (friend) rows.push(['Legat' + (a.female ? 'a' : 'o') + ' a', friend.name]);
+        const foe = this.strongest(w, a, kept.filter((m) => m.what !== 'vittoria'), 'rivale');
+        if (foe) rows.push(['Cede il passo a', foe.name]);
         const immune = (Object.keys(MALADIES) as Malady[]).filter((m, i) => a.scars & (1 << i) && m).map((m) => MALADIES[m].name.toLowerCase());
         if (immune.length) rows.push(['Immune a', immune.join(', ')]);
         if (a.kind === 'lupo' && mature(a)) rows.push(['Nel branco', w.fauna.leads(a) ? 'lo guida' : 'aiuta la coppia che lo guida']);
@@ -1302,6 +1321,47 @@ export class Hud {
         return [el('dt', '', k), dd];
       }),
     );
+  }
+
+  private strongest(w: World, a: Animal, list: Ricordo[], of: Ricordo['of']): Ricordo | undefined {
+    return list.filter((m) => m.of === of && w.animal(m.who)).sort((p, q) => vivo(a, q, w.time) - vivo(a, p, w.time))[0];
+  }
+
+  /** L'album dei ricordi: una scenetta per ognuno, e i posti ancora vuoti. */
+  private drawMind(w: World, a: Animal, box: HTMLElement): void {
+    const kept = a.memory.filter((m) => vivo(a, m, w.time) >= PERDUTO).sort((p, q) => vivo(a, q, w.time) - vivo(a, p, w.time));
+    const room = posti(a);
+    const now = a.recall?.m;
+    const key = `${a.id}|${room}|${kept.map((m) => `${m.what}${m.who}${m.born.toFixed(1)}${m.name}${Math.round(vivo(a, m, w.time) * 8)}${m === now}`).join()}`;
+    if (key === this.lastMind) return;
+    this.lastMind = key;
+    const says = el('p', 'racconto');
+    const ago = (m: Ricordo): string => {
+      const d = Math.floor((w.time - m.born) / DAY);
+      return d < 1 ? 'oggi' : d === 1 ? 'ieri' : `${d} giorni fa`;
+    };
+    const tell = (m?: Ricordo): void => {
+      says.textContent = m ? `${racconta(a, m)}, ${ago(m)}.` : 'Non ricorda ancora nulla.';
+    };
+    const grid = el('div', 'album');
+    for (const m of kept) {
+      const b = el('button', m === now ? 'ora' : '');
+      b.setAttribute('aria-label', `${racconta(a, m)}, ${ago(m)}`);
+      const c = el('canvas');
+      c.width = LARGA * 1.5;
+      c.height = ALTA * 1.5;
+      const g = c.getContext('2d')!;
+      g.scale(1.5, 1.5);
+      scenetta(g, w, a, m, vivo(a, m, w.time), 0.4, (t, kind, hue) => kind !== 'uovo' && this.figure(t, kind, hue));
+      b.append(c);
+      b.onpointerenter = b.onfocus = () => tell(m);
+      const tie = m.of === 'compagno' || m.of === 'rivale';
+      b.onclick = () => this.on.see({ x: m.x, y: m.y, id: tie ? m.who : 0 });
+      grid.append(b);
+    }
+    for (let i = kept.length; i < room; i++) grid.append(el('i'));
+    tell(now && kept.includes(now) ? now : kept[0]);
+    box.replaceChildren(grid, says);
   }
 
   toggle(): void {

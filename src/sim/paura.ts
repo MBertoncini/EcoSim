@@ -17,7 +17,7 @@ const TREAD: Partial<Record<Beast, number>> = { orso: 1.6, lupo: 1, capriolo: 1,
 
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 
-/** La memoria del territorio: dove si è stati inseguiti, quanta erba resta, dove passano tutti. */
+/** Ciò che resta nel territorio: dove si è stati inseguiti (ognuno poi ricorda il suo, vedi mente.ts), quanta erba resta, dove passano tutti. */
 export class Paura {
   readonly cols = Math.ceil(W / ZONE);
   readonly rows = Math.ceil(H / ZONE);
@@ -113,7 +113,7 @@ export class Paura {
       if (!w.inside(x, y, 9)) continue;
       const water = w.isWater(x, y) || w.isWater(a.x + c * 8, a.y + s * 8) ? 1 : 0;
       const far = w.inside(a.x + c * 34, a.y + s * 34, 9) ? this.cover(w, a.x + c * 34, a.y + s * 34) : -0.3;
-      const v = Math.cos(i * 0.42) * 1.1 + this.cover(w, x, y) * 1.3 + far * 0.8 - water * 1.4 - this.danger[this.zone(x, y)] * 0.3;
+      const v = Math.cos(i * 0.42) * 1.1 + this.cover(w, x, y) * 1.3 + far * 0.8 - water * 1.4 - w.mente.fear(w, a, x, y) * 0.3;
       if (v <= top) continue;
       top = v;
       best = [x, y];

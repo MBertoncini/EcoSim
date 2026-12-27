@@ -114,6 +114,8 @@ export interface Span {
   at: number;
   from: number;
   to: number;
+  /** Invece di una maglia, un corpo con la pelliccia: il suo posto nell'elenco. */
+  fur?: number;
 }
 
 /** Tutti i triangoli del fotogramma. */
