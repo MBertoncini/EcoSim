@@ -12,6 +12,8 @@ import { aloof, attraction, clashing, dryness, frost, misplaced, native, nature,
 import { LAPSE, TREELINE, makeTerra, type Biome, type Terra } from './terra.ts';
 import { HOPPER_ADULT, hopper, stockHoppers } from './cavallette.ts';
 import { around, settle, solid } from './ostacoli.ts';
+import { falcata, GAMBE, scivola } from './passo.ts';
+import { Rilievo } from './rilievo.ts';
 import { Clima, LEAD, PLACES, parseCode } from './clima.ts';
 import { ANIMALS, EGGS, FLOWERS, SEASONS, VERT, makeName, type Beast, type Kind, type Layer } from './species.ts';
 
@@ -232,6 +234,8 @@ export interface Animal {
   fear: number;
   /** Fiato, 0..1: finisce correndo. */
   breath: number;
+  /** Velocità di chi cammina, in unità al secondo: si prende e si perde poco per volta. */
+  vel: number;
   ill: Ill | null;
   /** Malattie da cui è guarito e che non può riprendere. */
   scars: number;
@@ -253,7 +257,7 @@ export interface Animal {
   errand: Impegno | null;
 }
 /** Ciò che un animale appena nato non ha ancora. Serve anche ai prati salvati prima. */
-export const unmarked = (): Pick<Animal, 'fear' | 'breath' | 'ill' | 'scars' | 'ticks' | 'seeds' | 'song' | 'rival' | 'band' | 'story' | 'memory' | 'recall' | 'errand'> => ({ fear: 0, breath: 1, ill: null, scars: 0, ticks: 0, seeds: null, song: 0.5, rival: 0, band: 0, story: [], memory: [], recall: null, errand: null });
+export const unmarked = (): Pick<Animal, 'fear' | 'breath' | 'vel' | 'ill' | 'scars' | 'ticks' | 'seeds' | 'song' | 'rival' | 'band' | 'story' | 'memory' | 'recall' | 'errand'> => ({ fear: 0, breath: 1, vel: 0, ill: null, scars: 0, ticks: 0, seeds: null, song: 0.5, rival: 0, band: 0, story: [], memory: [], recall: null, errand: null });
 
 export interface Queen {
   name: string;
@@ -514,6 +518,11 @@ export class World extends Sheet {
   // Le scorciatoie per la memoria del processore: dati che si leggono insieme, uno accanto all'altro. Non si salvano, si rifanno con `gather`.
   /** Per ogni cella: caldo, aridità, stagno, torrente, quale stagno, quale corso, quota, umidità abituale. */
   #place = new Float32Array(0);
+  #rilievo: Rilievo | null = null;
+  /** Il terreno vero, con creste e conche: ci cammina chi vive e lo dipinge chi disegna. Si ricava dal codice del prato. */
+  get rilievo(): Rilievo {
+    return (this.#rilievo ??= new Rilievo(this));
+  }
   /** Le piante di ogni casella come liste concatenate, con la posizione a portata di mano. */
   #first = new Int32Array(0);
   #next = new Int32Array(0);
@@ -2049,7 +2058,10 @@ export class World extends Sheet {
     const wades = !flies && !info.swims;
     const wading = wades && this.inStream(a.x, a.y);
     if (wading) v *= 0.5;
-    if (!flies) {
+    // Chi ha zampe e corpo segue la fisica del passo; gli altri, una regola più semplice.
+    const corre = beast && z < 1.2 && GAMBE[a.kind] !== undefined && solid(a);
+    if (corre) v *= 1 - 0.3 * this.snowAt(a.x, a.y);
+    else if (!flies) {
       // In salita e nella neve alta si fatica.
       const k = this.cell(a.x, a.y);
       const high = this.#place[k * 8 + 6];
@@ -2063,7 +2075,8 @@ export class World extends Sheet {
       heading += Math.sin(this.time * (flies ? 5 : 2.4) + a.id * 1.7) * wob;
     }
     if (d > 9 && !flies && a.state !== 'fugge' && beast) heading = this.paura.follow(a, heading);
-    const m = Math.min(v, d);
+    let m = Math.min(v, d);
+    if (corre) [heading, m] = falcata(this, a, heading, v / DT, d, DT);
     let nx = a.x + Math.cos(heading) * m;
     let ny = a.y + Math.sin(heading) * m;
     if (wades && this.isWater(nx, ny) && (wading || this.inStream(nx, ny))) {
@@ -2088,10 +2101,16 @@ export class World extends Sheet {
         heading = turned;
       }
     }
+    const giu = corre ? scivola(this, a, DT) : null;
+    if (giu && !this.isWater(nx + giu[0], ny + giu[1])) {
+      nx += giu[0];
+      ny += giu[1];
+    }
     a.x = clamp(nx, 5, W - 5);
     a.y = clamp(ny, 5, H - 5);
     const turn = ((heading - a.dir + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-    a.dir += turn * 0.35;
+    // Chi corre guarda dove va: le svolte le ha già smussate la falcata.
+    a.dir += turn * (corre ? 1 : 0.35);
     a.moving = true;
     if (beast) this.paura.tread(a);
     return dist(x - a.x, y - a.y);
@@ -2435,6 +2454,7 @@ export class World extends Sheet {
     a.px = a.x;
     a.py = a.y;
     a.pz = a.z;
+    if (!a.moving) a.vel = 0;
     a.moving = false;
     this.actor = a;
     const k = this.cell(a.x, a.y);

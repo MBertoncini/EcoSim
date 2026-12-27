@@ -3,7 +3,7 @@ import { Rng, hashCode } from '../sim/rng.ts';
 import { H, W, YEAR, type World } from '../sim/world.ts';
 import { BUSHES } from '../sim/frutti.ts';
 import { LUCE, NEVE, RUMORE, type Luce } from './luce.ts';
-import { ALTO, type Rilievo } from './rilievo.ts';
+import { ALTO, type Rilievo } from '../sim/rilievo.ts';
 
 /** Alberi, cespugli e rocce. Le chiome sono fatte di colpi di pennello disposti nello spazio. */
 

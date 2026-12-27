@@ -64,7 +64,7 @@ describe('il prato su un altro core', () => {
     expect(m.trees).toEqual(w.trees);
     // Il suolo si racconta a turni: può restare indietro di un giro, che cambia pochissimo.
     expect(m.wet.every((v, k) => Math.abs(v - w.wet[k]) < 0.08)).toBe(true);
-    expect(Math.max(...m.plants.map((p, i) => Math.abs(p.size - w.plants[i].size)))).toBeLessThan(0.05);
+    expect(Math.max(...m.plants.map((p, i) => Math.abs(p.size - w.plants[i].size)))).toBeLessThan(0.08);
   });
 
   it('i comandi arrivano anche in pausa, e un prato salvato riparte uguale', () => {

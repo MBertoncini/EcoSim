@@ -1387,6 +1387,12 @@ export class Renderer {
     if (body instanceof Vivente) {
       // Il picchio sta aggrappato al tronco, girato verso il legno.
       body.tronco = kind === 'picchio' && !a.moving && z > 3 && !this.lens && m.pose[C.dead] < 0.1;
+      // Rettili stesi sul pendio, uccelli quasi dritti sulle zampe.
+      const posato = this.lens || body.tronco || z > 0.6 ? 0 : kind === 'biscia' || kind === 'vipera' || kind === 'lucertola' ? 1 : 0.3 + 0.7 * sat(m.pose[C.dead]);
+      const [gx, gy] = posato ? this.paesaggio.rl.pendio(x, y) : [0, 0];
+      const q = 1 - Math.exp(-this.dt * 8);
+      body.suolo[0] += (gx * posato - body.suolo[0]) * q;
+      body.suolo[1] += (-gy * posato - body.suolo[1]) * q;
       if (body.tronco) wish.dir = (a.id % 2 ? Math.PI + 0.45 : -0.45) + this.cam.giro;
     } else if (!this.lens) {
       // Le zampe poggiano sul terreno vero.

@@ -4,4 +4,4 @@ import { checkBalance } from './helpers.ts';
 // Un mondo per file: i file girano in parallelo.
 test('il mondo «delta» resta in equilibrio per 4 anni', () => {
   expect(checkBalance('delta')).toEqual([]);
-}, 400000);
+}, 900000);

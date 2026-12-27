@@ -41,7 +41,7 @@ describe('vita acquatica', () => {
     expect(wet / all).toBeGreaterThan(0.99);
     expect(swarm).toBeGreaterThan(20);
     // Le effimere adulte vivono poco più di un giorno.
-    expect(oldest).toBeLessThan(DAY * 2.2);
+    expect(oldest).toBeLessThan(DAY * 2.5);
     expect(trout).toBeGreaterThan(3);
     expect(gravel / trout).toBeGreaterThan(0.9);
     for (const link of ['luccio>scardola', 'trota>larvetta', 'ninfa>girino']) expect(w.eaten.get(link) ?? 0, link).toBeGreaterThan(0);

@@ -1,5 +1,5 @@
-import { hashCode } from '../sim/rng.ts';
-import { CELL, GH, GW, H, W, type World } from '../sim/world.ts';
+import { hashCode } from './rng.ts';
+import { CELL, GH, GW, H, W, type World } from './world.ts';
 
 /**
  * Il rilievo vero di un prato, in unità di mondo: lo stesso per chi disegna e per chi cammina.
@@ -52,10 +52,12 @@ export class Rilievo {
   readonly laghi: { x: number; y: number; rx: number; ry: number; z: number }[] = [];
   /** Superficie e livello quando si è modellata la conca. */
   private readonly conche: { z: number; livello: number; ora: number }[] = [];
+  readonly w: World;
   private readonly n: ReturnType<typeof rumore>;
   private readonly d = new Float64Array(3);
 
-  constructor(readonly w: World) {
+  constructor(w: World) {
+    this.w = w;
     this.n = rumore(hashCode(w.code) ^ 0x2f6b);
     const { height } = w.terra;
     const { stream } = w.acqua;

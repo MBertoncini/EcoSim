@@ -736,7 +736,8 @@ export class Fauna {
     a.energy -= DT / (v.drain * 25);
     if (a.energy <= 0) return w.kill(a, 'fame');
     a.cargo = 0;
-    if (!this.goHome(a, 'in letargo')) return;
+    // In salita e nella neve la strada è lunga: l'orso allunga il passo per arrivare prima del gelo.
+    if (!this.goHome(a, 'in letargo', a.kind === 'orso' ? VERT.orso.walk * 1.9 : undefined)) return;
     if (w.tick % 100 === a.id % 100) a.ticks = 0;
     if (a.kind === 'orso') {
       // Partorisce nel sonno e allatta senza svegliarsi.

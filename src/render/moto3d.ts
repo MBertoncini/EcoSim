@@ -42,6 +42,8 @@ interface Piede {
   roll: number;
   rt: number;
   ciclo: number;
+  /** Di quanto si è corretta la piega del garretto nell'ultima posa. */
+  garretto: number;
   hx: number;
   hy: number;
   vx: number;
@@ -87,6 +89,9 @@ export class Corpo3D {
   private bobH = 0;
   private arco = 0;
   private curva = 0;
+  /** Quanto in fretta sta girando, e la velocità di poco fa: il corpo ha un peso e risponde in ritardo. */
+  private om = 0;
+  private prima = 0;
   private lato: number;
   /** Sul pendio il corpo visto in pianta è più corto. */
   private scorcio = 1;
@@ -143,7 +148,7 @@ export class Corpo3D {
     const A = this.versi();
     this.piedi = [0, 1, 2, 3].map((i) => {
       const [hx, hy] = this.casa(i, A);
-      return { x: hx, y: hy, z: 0, s: -1, da: [hx, hy], roll: 0, rt: 0, ciclo: -1, hx, hy, vx: 0, vy: 0 };
+      return { x: hx, y: hy, z: 0, s: -1, da: [hx, hy], roll: 0, rt: 0, ciclo: -1, garretto: 0, hx, hy, vx: 0, vy: 0 };
     });
     for (const k of this.coda) k.y.x = this.th + Math.PI;
     for (let i = 0; i < 40; i++) this.passo(X, Y, 1 / 60, w);
@@ -161,7 +166,11 @@ export class Corpo3D {
     // Il petto guida la svolta, il bacino la segue.
     const err = wrap(-w.dir - this.th);
     const most = 5.5 / Math.pow(H / 0.4, 0.3);
-    const om = Math.max(-most, Math.min(most, err * 6.5));
+    this.om += (Math.max(-most, Math.min(most, err * 6.5)) - this.om) * (1 - Math.exp(-dt * 14));
+    const { om } = this;
+    // Chi parte si siede sulle zampe di dietro, chi frena affonda davanti.
+    this.prima += (ve - this.prima) * (1 - Math.exp(-dt * 5));
+    const spinta = Math.max(-0.35, Math.min(0.35, (ve - this.prima) / Math.sqrt(9.8 * H)));
     this.th += om * dt;
     let b = wrap(this.th - this.psi);
     this.psi += b * (1 - Math.exp(-dt * (2.2 + (ve / L) * 0.9)));
@@ -178,7 +187,8 @@ export class Corpo3D {
     const u = corre / Math.sqrt(9.8 * H);
     const bl = (k: 'duty' | 'lift' | 'curl'): number => ANDATURE.reduce((t, a, i) => t + a[k] * g[i], 0);
     const duty = bl('duty');
-    const passo = H * (0.72 + 1.5 * Math.pow(Math.min(u, 2.6), 0.9));
+    // Al galoppo la falcata è lunga e raccolta, non un trotto veloce.
+    const passo = H * (0.72 + 1.5 * Math.pow(Math.min(u, 2.6), 0.9)) * (1 + 0.25 * g[2]);
     const vivo = corre > 0.05 * H;
     // Quando il tempo corre le zampe non diventano un ventilatore: il piede in appoggio scivola un poco.
     const vuole = vivo ? corre / passo : 0;
@@ -222,7 +232,7 @@ export class Corpo3D {
         f.x = lerp(f.da[0], hx + f.vx * avanti, k2);
         f.y = lerp(f.da[1], hy + f.vy * avanti, k2);
         f.z = (vivo ? alza : H * 0.05) * Math.pow(Math.sin(Math.PI * Math.pow(e, 0.82)), 1.15);
-        f.rt = (vivo ? bl('curl') : 0.45) * Math.sin(Math.PI * Math.pow(e, 0.7));
+        f.rt = (vivo ? bl('curl') * (i < 2 ? 0.85 : 0.5) : 0.35) * Math.sin(Math.PI * Math.pow(e, 0.7));
         if (f.s >= 1) {
           f.s = -1;
           f.z = 0;
@@ -230,7 +240,7 @@ export class Corpo3D {
           m.zs.v -= (i < 2 ? 1 : 0.2) * H * 0.2 * mo.go * (0.4 + g[2]);
           m.zh.v -= (i < 2 ? 0.2 : 1) * H * 0.18 * mo.go * (0.4 + g[2]);
         }
-      } else f.rt = vivo ? 0.38 * sat((fr / duty - 0.7) / 0.3) : 0;
+      } else f.rt = vivo ? (i < 2 ? 0.15 : 0.15 + 0.55 * g[3]) * sat((fr / duty - 0.45) / 0.55) : 0;
       f.roll += (f.rt - f.roll) * (1 - Math.exp(-dt * 30));
     });
     // Il corpo ondeggia con l'andatura e affonda quando i piedi toccano.
@@ -240,8 +250,8 @@ export class Corpo3D {
     const sal = g[2] + g[3] * 1.3;
     this.bobS = go * H * (g[0] * 0.012 * co(2, 0.12) - g[1] * 0.028 * co(2, -0.23) + sal * 0.055 * co(1, -0.78));
     this.bobH = go * H * (g[0] * 0.012 * co(2, 0.37) - g[1] * 0.028 * co(2, -0.23) + sal * 0.055 * co(1, -0.3));
-    m.zs.to(-H * go * (0.015 * g[1] + 0.03 * sal), 2.4, 0.5, dt);
-    m.zh.to(-H * go * (0.015 * g[1] + 0.035 * sal), 2.4, 0.5, dt);
+    m.zs.to(H * (0.16 * spinta - go * (0.015 * g[1] + 0.03 * sal)), 2.4, 0.5, dt);
+    m.zh.to(H * (-0.2 * spinta + 0.025 * go * g[0] - go * (0.015 * g[1] + 0.035 * sal)), 2.4, 0.5, dt);
     this.arco = go * H * (sal * 0.075 * co(1, -0.02) + g[1] * 0.006 * co(2, 0)) + Math.abs(b) * 0.02 * H;
     m.ro.to(Math.max(-0.3, Math.min(0.3, -(ve * om) / 9.8 / Math.max(H, 0.3))) + go * g[0] * 0.03 * Math.sin(TAU * P), 2, 0.7, dt);
 
@@ -342,7 +352,9 @@ export class Corpo3D {
     let calo = 0;
     const gr = sat(m.gr.x) * vivo;
     const cerbiatto = s.zoccoli && this.kind !== 'cinghiale';
-    const collo = Math.max(-0.75, Math.min(0.8, get(C.neck))) * (1 - gr) - dead * 0.35;
+    // Al passo la testa accompagna ogni spalla, al galoppo si allunga e si raccoglie con la falcata.
+    const annuisce = mo.go * vivo * (1 - lie) * (mo.gait[0] * 0.045 * Math.cos(TAU * (2 * this.p + 0.1)) + (mo.gait[2] + mo.gait[3] * 0.6) * 0.11 * Math.cos(TAU * (this.p - 0.6)));
+    const collo = Math.max(-0.75, Math.min(0.8, get(C.neck))) * (1 - gr) - dead * 0.35 + annuisce * (1 - gr);
     const capo = Math.max(-0.8, Math.min(0.9, get(C.head))) + gr * mo.quick[C.neck] * 0.8;
     const calcola = (np: number): number => {
       const S0: V3 = [S0b[0], S0b[1], S0b[2] - calo * 0.12];
@@ -462,13 +474,38 @@ export class Corpo3D {
         P = mix(mix(P, raspa, i === 0 || kind2(this.kind) ? kick * (1 - rear) : 0), alta, rear);
         roll = lerp(roll, 0.7, rear);
       }
+      // L'osso del piede segue la gamba: quando resta indietro il tallone si alza in avanti, quando si allunga il tallone sta dietro.
+      const libero = (1 - Math.max(lie, av ? rear : sit)) * vivo;
+      const verso = Math.atan2(dot(sub(P, an), fw), Math.max(0.2 * (l1 + l2), an[2] - P[2])) - Math.atan2(R[3][0] - R[0][0], R[0][2] - R[3][2]);
+      // Dietro, nella spinta, il garretto si apre: la gamba si distende verso il piede.
+      roll -= Math.max(-0.75, Math.min(0.75, verso)) * (av || verso > 0 ? 0.9 : 1.75) * libero;
       const vv = sub(R[2], R[3]);
-      const cr = Math.cos(roll);
-      const sr = Math.sin(roll);
-      const vx = vv[0] * cr + vv[2] * sr;
-      const vz = -vv[0] * sr + vv[2] * cr;
       const T: V3 = [P[0], P[1], P[2] + R[3][2] + Math.sin(sat(roll)) * s.piede * 0.55];
-      let K = add(T, [fw[0] * vx, fw[1] * vx, vz]);
+      const tallone = (r: number): V3 => {
+        const x = vv[0] * Math.cos(r) + vv[2] * Math.sin(r);
+        return add(T, [fw[0] * x, fw[1] * x, -vv[0] * Math.sin(r) + vv[2] * Math.cos(r)]);
+      };
+      let K = tallone(roll);
+      if (libero > 0.5) {
+        // Né ginocchio chiuso a forbice né garretto più alto dell'anca: si cerca la posa vicina che un corpo sa fare.
+        const chiuso = Math.sqrt(l1 * l1 + l2 * l2 - 1.35 * l1 * l2);
+        const male = (k: V3): number => {
+          const d = len(sub(k, an));
+          return Math.max(0, chiuso - d) + Math.max(0, d - (l1 + l2) * 0.985) + Math.max(0, k[2] - an[2] + 0.45 * l1);
+        };
+        let peggio = male(K);
+        let giusta = 0;
+        for (let q = 1; q < 16 && peggio > 1e-4; q++) for (const r of [roll + q * 0.12, roll - q * 0.12]) {
+          const k = tallone(r);
+          const c = male(k) + q * 0.002 * l1;
+          if (c >= peggio) continue;
+          peggio = c;
+          giusta = r - roll;
+        }
+        // Ci arriva in fretta ma senza scatti.
+        f.garretto += Math.max(-0.22, Math.min(0.22, giusta - f.garretto));
+        if (f.garretto) K = tallone(roll + f.garretto);
+      }
       let D = sub(K, an);
       let d = len(D);
       let off: V3 = [0, 0, 0];

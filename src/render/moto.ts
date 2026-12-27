@@ -225,7 +225,11 @@ export class Moto {
     const v = VERT[kind];
     const k = 1 - Math.exp(-dt * 5);
     const quick = this.speed / Math.max(0.6, this.a.genes.speed);
-    const g = hops ? 3 : quick < v.walk * 1.3 ? 0 : quick < v.walk + (v.run - v.walk) * 0.55 ? 1 : 2;
+    // Si cambia andatura con un po' di margine, altrimenti sul confine si balbetta.
+    const ora = this.gait.indexOf(Math.max(...this.gait));
+    const s1 = v.walk * (ora === 0 ? 1.4 : 1.2);
+    const s2 = v.walk + (v.run - v.walk) * (ora === 2 ? 0.4 : 0.52);
+    const g = hops ? 3 : quick < s1 ? 0 : quick < s2 ? 1 : 2;
     for (let i = 0; i < 4; i++) this.gait[i] += ((i === g ? 1 : 0) - this.gait[i]) * k;
     // In appoggio il piede arretra di quanto avanza il corpo: passo × quota d'appoggio = ampiezza in GAITS.
     const stride = size * (PASSO[kind] ?? 1) * (0.375 * this.gait[0] + 0.54 * this.gait[1] + 0.84 * this.gait[2] + 0.84 * this.gait[3]);

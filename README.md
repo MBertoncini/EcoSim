@@ -123,7 +123,8 @@ La mappa misura 2080 per 1386 e nasce dal codice del prato: le proporzioni si so
 - **Foresta**: copre circa un quarto della mappa, con querce e betulle in basso e abeti in alto.
 - **Terra arida**: poca acqua, suolo magro, giorni caldi e notti fredde. Ci crescono lavanda, papaveri e ginepri, attorno a una sola pozza.
 - **Altopiano carsico**: erba magra tra lastre di calcare, doline fresche e umide, grotte dove si rifugiano orsi, lupi, volpi e colonie di pipistrelli.
-- **Fatica**: chi cammina rallenta in salita e nella neve; con il gelo i vertebrati consumano di più. Chi vaga evita i posti ostili e cerca il clima a cui è adatto.
+- **Il passo**: chi ha zampe segue il pendio vero. In salita rallenta e perde fiato, una discesa dolce lo aiuta, una ripida lo fa frenare; dove è troppo ripido taglia di traverso, e sulle pareti scivola. Camosci e marmotte salgono agili dove lupi e cinghiali arrancano. Nessuno parte o si ferma di colpo, e in corsa si gira largo, chi è pesante più degli altri: la lepre svolta molto più stretta del lupo.
+- **Fatica**: la neve rallenta tutti; con il gelo i vertebrati consumano di più. Chi vaga evita i posti ostili e cerca il clima a cui è adatto.
 
 I prati salvati prima dell’ampliamento restano grandi com’erano, 1200 per 800.
 
@@ -230,6 +231,8 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 
 - `src/sim/`: l'ecosistema, senza grafica e deterministico
 - `src/sim/terra.ts`: rilievo, clima e ambienti, ricavati dal codice del prato
+- `src/sim/rilievo.ts`: le quote esatte del terreno, le stesse per chi ci cammina e per chi lo dipinge
+- `src/sim/passo.ts`: la fisica di chi cammina: slancio, curve, salite, scivolate
 - `src/sim/clima.ts`: il clima dei luoghi veri; i dati sono in `clima-dati.ts`, generato da `scripts/clima.mjs`
 - `src/sim/acqua.ts`: torrenti, lago, falda, doline e grotte
 - `src/sim/pesci.ts`: alghe, pesci e insetti acquatici
@@ -242,7 +245,7 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/sim/forme.ts`: varietà e specie nuove, riconosciute osservando le popolazioni
 - `src/sim/ostacoli.ts`: quanto spazio occupano i corpi, come si gira attorno ai tronchi e agli altri
 - `src/sim/operaio.ts`, `ponte.ts`, `specchio.ts`: il prato vive in un thread a parte, su un altro core; a chi disegna arriva una copia aggiornata a ogni tratto, così un passo lento non ferma l'immagine
-- `src/paesaggio/`: il paesaggio dipinto in tre dimensioni, con Three.js: rilievo e acqua (`rilievo.ts`, `terreno.ts`), alberi, erba, luce, ore e meteo (`luce.ts`), le pennellate su tutta la scena (`pittura.ts`); `misura.ts` è la prova di `npm run misura`
+- `src/paesaggio/`: il paesaggio dipinto in tre dimensioni, con Three.js: terreno e acqua (`terreno.ts`), alberi, erba, luce, ore e meteo (`luce.ts`), le pennellate su tutta la scena (`pittura.ts`); `misura.ts` è la prova di `npm run misura`
 - `src/render/`: WebGL 2, shader e figure disegnate a codice, posate sul paesaggio
 - `src/render/specie3d.ts`, `pelle3d.ts`, `moto3d.ts`, `pelliccia.ts`: i mammiferi in tre dimensioni, dalle misure dello scheletro al pelo; le pelli si costruiscono all’avvio in un thread a parte (`fucina.ts`)
 - `src/render/forme3d.ts`, `vivi3d.ts`, `gesti.ts`: uccelli, rettili, rane, pesci e insetti in tre dimensioni, con penne, squame e ali trasparenti, e le loro pose; le uova e chi è troppo lontano restano figure piatte

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ZONE, TRACK } from '../sim/paura.ts';
 import { CELL, GH, GW, H, W, type World } from '../sim/world.ts';
-import type { Rilievo } from './rilievo.ts';
+import type { Rilievo } from '../sim/rilievo.ts';
 
 /** La luce del quadro: sole, cielo, foschia e ombre, uguali per tutto ciò che si disegna. */
 

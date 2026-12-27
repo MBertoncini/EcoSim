@@ -128,7 +128,24 @@ export class Vivente {
     if (dt > 0) this.piega += (Math.max(-0.9, Math.min(0.9, (giro / dt) * 0.4)) - this.piega) * (1 - Math.exp(-dt * 5));
     this.sonno += ((this.moto.act === 'dorme' ? 1 : 0) - this.sonno) * (1 - Math.exp(-dt * 3));
   }
+  /** Pendenza del terreno sotto di lui, verso est e verso nord. */
+  suolo: [number, number] = [0, 0];
   posa(w: Voglia): Float32Array {
+    const M = this.figura(w);
+    const [a, b] = this.suolo;
+    const p = a * a + b * b;
+    if (p < 1e-4) return M;
+    // Ruota tutto attorno al punto d'appoggio, dalla verticale alla perpendicolare del terreno.
+    const c = 1 / Math.sqrt(1 + p);
+    const k = (1 - c) / p;
+    const R = [1 - k * a * a, -k * a * b, -a * c, -k * a * b, 1 - k * b * b, -b * c, a * c, b * c, c];
+    for (let o = 0; o < M.length; o += 12) for (let j = 0; j < 4; j++) {
+      const [x, y, z] = [M[o + j], M[o + 4 + j], M[o + 8 + j]];
+      for (let r = 0; r < 3; r++) M[o + r * 4 + j] = R[r * 3] * x + R[r * 3 + 1] * y + R[r * 3 + 2] * z;
+    }
+    return M;
+  }
+  private figura(w: Voglia): Float32Array {
     this.o.zero();
     switch (this.kind) {
       case 'pipistrello': return this.pipistrello();

@@ -5,7 +5,7 @@ import { Cronometro } from './cronometro.ts';
 import { Erba } from './erba.ts';
 import { Carte, Luce } from './luce.ts';
 import { Pittura } from './pittura.ts';
-import { Rilievo } from './rilievo.ts';
+import { Rilievo } from '../sim/rilievo.ts';
 import { Terreno } from './terreno.ts';
 
 /** Il paesaggio dipinto attorno agli animali: rilievo, acqua, bosco, erba, cielo e pennello. */
@@ -81,7 +81,7 @@ export class Paesaggio implements Sguardo {
   mondo(w: World): void {
     const vecchi = this.rl ? [this.terreno, this.alberi, this.erba] : [];
     const carte = this.rl ? this.luce.carte : null;
-    this.rl = new Rilievo(w);
+    this.rl = w.rilievo;
     this.luce.terra(new Carte(w, this.rl));
     this.terreno = new Terreno(this.luce, this.rl);
     this.alberi = new Alberi(w, this.rl, this.luce, this.terreno.comuni.uTaglio);

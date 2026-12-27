@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CELL, GH, GW, H, W, type World } from '../sim/world.ts';
 import { LUCE, NEVE, RUMORE, type Luce } from './luce.ts';
-import { ALTO, type Rilievo } from './rilievo.ts';
+import { ALTO, type Rilievo } from '../sim/rilievo.ts';
 
 /** Terreno, monti lontani, cielo e acqua. */
 
