@@ -6,6 +6,7 @@ import { Erba } from './erba.ts';
 import { Carte, Luce } from './luce.ts';
 import { Pittura } from './pittura.ts';
 import { Rilievo } from './rilievo.ts';
+import { Tane } from './tane.ts';
 import { Terreno } from './terreno.ts';
 
 /** Il paesaggio dipinto attorno agli animali: rilievo, acqua, bosco, erba, cielo e pennello. */
@@ -40,6 +41,7 @@ export class Paesaggio implements Sguardo {
   terreno!: Terreno;
   alberi!: Alberi;
   erba!: Erba;
+  tane!: Tane;
   /** Proiezione per vista, in una sola matrice. */
   readonly pv = new THREE.Matrix4();
   readonly meta = new THREE.Vector3();
@@ -55,6 +57,8 @@ export class Paesaggio implements Sguardo {
   private piani = new THREE.Frustum();
   private palla = new THREE.Sphere();
   private via = 100;
+  /** Quanti pixel occupa un'unità di mondo a distanza 1. */
+  private punto = 1000;
   private orologio: Cronometro;
   private conto = 0;
   private misure = '';
@@ -79,16 +83,17 @@ export class Paesaggio implements Sguardo {
 
   /** Costruisce il paesaggio di un prato. */
   mondo(w: World): void {
-    const vecchi = this.rl ? [this.terreno, this.alberi, this.erba] : [];
+    const vecchi = this.rl ? [this.terreno, this.alberi, this.erba, this.tane] : [];
     const carte = this.rl ? this.luce.carte : null;
     this.rl = new Rilievo(w);
     this.luce.terra(new Carte(w, this.rl));
     this.terreno = new Terreno(this.luce, this.rl);
     this.alberi = new Alberi(w, this.rl, this.luce, this.terreno.comuni.uTaglio);
     this.erba = new Erba(this.luce);
-    this.scena.add(this.terreno.gruppo, this.alberi.gruppo, this.erba.gruppo);
+    this.tane = new Tane(w, this.rl, this.luce, this.alberi, this.terreno.comuni.uTaglio);
+    this.scena.add(this.terreno.gruppo, this.alberi.gruppo, this.erba.gruppo, this.tane.gruppo);
     this.buio.clear();
-    for (const m of this.alberi.gruppo.children as THREE.Mesh[]) {
+    for (const m of [...this.alberi.gruppo.children, ...this.tane.gruppo.children] as THREE.Mesh[]) {
       const o = new THREE.Mesh(m.geometry, m.userData.ombra as THREE.Material);
       o.frustumCulled = false;
       o.onBeforeRender = () => {};
@@ -126,6 +131,7 @@ export class Paesaggio implements Sguardo {
     const { rl, cam, meta } = this;
     const [x, y] = [limita(c.x, 0, W), limita(c.y, 0, H)];
     meta.set(c.x, rl.sopra(x, y) + 1.5 + c.z, c.y);
+    this.punto = h / (2 * TAN);
     const via = (this.via = h / (2 * TAN * c.zoom));
     const [s, k] = [Math.sin(c.giro), Math.cos(c.giro)];
     let alto = limita(Paesaggio.alzo(c.zoom) + c.alza, -0.05, 1.5);
@@ -195,6 +201,7 @@ export class Paesaggio implements Sguardo {
     // Dall'alto si guarda attraverso molta più aria: la foschia si dirada, o tutto sbiadirebbe.
     luce.u.uDens.value = luce.ora.densita * Math.min(1, 300 / this.via);
     alberi.aggiorna(w, this, veli, mappa ? 0.8 : 0, this.via);
+    this.tane.aggiorna(this, this.punto);
     erba.gruppo.visible = !mappa;
     erba.aggiorna(cam, meta);
     for (const o of buio.children) o.visible = (o.userData.di as THREE.Mesh).visible;

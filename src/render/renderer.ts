@@ -422,7 +422,7 @@ export class Renderer {
     this.paesaggio.mondo(world);
     // Quante cose sparse servono, rispetto al prato della prima edizione.
     const vast = world.scale ** 2;
-    const { stream, sites } = world.acqua;
+    const { stream } = world.acqua;
     const items = new Batch();
     const put = (x: number, y: number, cell: number, w: number, h: number, sway: number, c: RGB): void => items.add(x, y, 0, cell, w, h, 0.5, 0.05, 0, sway, 1, 0, c, 1);
     for (let i = 0; i < 21000 * vast; i++) {
@@ -442,13 +442,6 @@ export class Renderer {
       const s = r.range(3.4, 5.6);
       if (r.chance(0.6)) put(x, y, S.fern, s, s, 0.4, [0.85, 1, 0.8]);
       else put(x, y, S.mushroom, 1.9, 1.9, 0, WHITE);
-    }
-    for (const s of sites) {
-      if (s.kind === 'inghiottitoio') put(s.x, s.y + 3, S.sink, 15, 13, 0, WHITE);
-      else if (s.kind !== 'sorgente') {
-        const size = s.kind === 'grotta' ? 25 : 17;
-        put(s.x, s.y, S.cave, size * (r.chance(0.5) ? -1 : 1), size * 0.62, 0, WHITE);
-      }
     }
     const gl = this.gl;
     if (this.arredi) {
@@ -506,16 +499,7 @@ export class Renderer {
       }
     }
 
-    for (const n of w.nests) {
-      if (!visible(n.x, n.y, 12)) continue;
-      const hive = n.type === 'alveare';
-      const s = hive ? 7 : 5;
-      this.flat.add(n.x + 0.6, n.y, 0, S.shadow, s * 1.25, s * 0.5, 0.5, 0.5, 0, 0, 0, 0, BLACK, 0.45);
-      this.mid.add(n.x, n.y, 0, hive ? S.skep : S.anthill, s, s, 0.5, 0.03, 0, 0, 0, 0, WHITE, 1);
-    }
-
     this.crowd(w, k, visible);
-    this.wood(w);
     const lontano = zoom < 2.6;
     if (lontano) this.rinfresca(w, k, now);
     else this.plants(w, visible, now);
@@ -1265,59 +1249,6 @@ export class Renderer {
       case 'ragno':
         legs(S.spider, 1.7 * size, WHITE, moving || curl ? rot : Math.PI);
         break;
-    }
-  }
-
-  // --------------------------------------------------------------- il bosco
-
-  /** Nidi, tane e fori nei tronchi: gli alberi li disegna il paesaggio. */
-  private wood(w: World): void {
-    for (const d of w.fauna.dens) {
-      if (w.site(d.x, d.y, 3)) continue;
-      if (!this.visible(d.x, d.y, 10 + d.z)) continue;
-      switch (d.kind) {
-        case 'cicogna':
-        case 'aquila':
-        case 'scoiattolo':
-        case 'corvo': {
-          const s = { cicogna: 9, aquila: 9, corvo: 6, scoiattolo: 4.4 }[d.kind];
-          // L'aquila nidifica su uno spuntone di roccia.
-          if (d.kind === 'aquila') this.mid.add(d.x, d.y, 0, B.crag, 17, 15, 0.5, 0.04, 0, 0, 0, 0, WHITE, 1);
-          this.mid.add(d.x, d.y, d.z, B.nest, s, s, 0.5, 0.33, 0, 0, 0, 0.02, WHITE, 1);
-          break;
-        }
-        case 'rondine':
-        case 'gruccione':
-          this.mid.add(d.x, d.y, 0.6, B.hole, 1.3, 1.1, 0.5, 0.5, 0, 0, 0, 0.02, WHITE, 1);
-          break;
-        case 'cinciallegra':
-        case 'picchio':
-        case 'allocco': {
-          const big = d.kind === 'allocco';
-          const [fx, fy] = this.davanti(d.x, d.y, 1.3);
-          this.mid.add(fx, fy, d.z, B.hole, big ? 3 : 1.7, big ? 3.4 : 2, 0.5, 0.5, 0, 0.02, 0, 0.02, WHITE, 1);
-          break;
-        }
-        case 'lucertola':
-          this.mid.add(d.x, d.y, 0, S.rock + (d.id % 2), 3, 2.5, 0.5, 0.04, 0, 0, 0, 0, WHITE, 1);
-          break;
-        case 'vipera':
-          this.mid.add(d.x, d.y, 0, S.rock + (d.id % 2), 4, 3.2, 0.5, 0.04, 0, 0, 0, 0, WHITE, 1);
-          break;
-        case 'lepre':
-        case 'capriolo':
-        case 'camoscio':
-        case 'pipistrello':
-        case 'cuculo':
-          break;
-        case 'pettirosso':
-          this.mid.add(d.x, d.y, d.z - 0.8, B.nest, 2.6, 2.6, 0.5, 0.33, 0, 0, 0, 0.02, WHITE, 1);
-          break;
-        default: {
-          const s = { volpe: 11, lupo: 14, orso: 19, riccio: 8, biscia: 3, topo: 3.6, marmotta: 5.6, cinghiale: 13 }[d.kind];
-          this.mid.add(d.x, d.y, 0, d.kind === 'riccio' || d.kind === 'cinghiale' ? B.leaves : B.burrow, s, s, 0.5, 0.04, 0, 0, 0, 0, WHITE, 1);
-        }
-      }
     }
   }
 

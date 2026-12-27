@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Rng, hashCode } from '../sim/rng.ts';
-import { H, W, YEAR, type World } from '../sim/world.ts';
+import { H, W, YEAR, type Tree, type World } from '../sim/world.ts';
 import { BUSHES } from '../sim/frutti.ts';
 import { LUCE, NEVE, RUMORE, type Luce } from './luce.ts';
 import { ALTO, type Rilievo } from './rilievo.ts';
@@ -222,6 +222,15 @@ void main(){if(vP.y<uTaglio)discard;
  c=mix(c,vec3(.19,.24,.075),smoothstep(.45,.85,n.y+(r-.5)*.9)*.65*(1.-vB.x));c=mix(c,vec3(.84,.87,.92),smoothstep(.15,.7,vNeve)*smoothstep(.2,.7,n.y+(r-.5)*.8));
  vec3 o=illumina(c,n,suoloA(vP).z*ombraVicina(vP+n*.5,.0015),.55+.45*n.y);gl_FragColor=vec4(aria(o,vP),.15);}`;
 
+/** Quote, raggi e piega dei tronchi, come li disegnano `latifoglia` e `conifera`: quercia, betulla, abete, ginepro. */
+const FUSTI = [
+  ...[[5, 0.037, 0.98], [8, 0.018, 1.06]].map(([seme, f, alto]) => {
+    const piega = new Rng(seme).range(-0.03, 0.03);
+    return { quote: [-0.05, 0.05, 0.28, 0.5, alto], raggi: [f * 1.7, f, f * 0.75, f * 0.55, 0.005], storto: [0, 0.004, piega, piega * 1.5, piega] };
+  }),
+  ...[1.18, 0.62].map((alto) => ({ quote: [-0.05, 0.1, alto * 0.98], raggi: [0.026, 0.02, 0.003], storto: [0, 0, 0] })),
+];
+
 interface Pianta {
   x: number;
   y: number;
@@ -408,15 +417,31 @@ export class Alberi {
     }
     return b;
   }
+  /** Il tronco di un albero a una certa altezza da terra: dove passa e quanto è grosso. */
+  fusto(t: Tree, alto: number): { x: number; y: number; r: number } {
+    const s = ALBERO * t.s;
+    const { quote, raggi, storto } = FUSTI[t.sp];
+    const h = Math.min(quote[quote.length - 1], (alto + 0.3) / s);
+    let i = 1;
+    while (i < quote.length - 1 && quote[i] < h) i++;
+    const k = Math.max(0, (h - quote[i - 1]) / (quote[i] - quote[i - 1]));
+    const [giro, , , largo] = this.aspetto(t.id, t.sp);
+    const via = (storto[i - 1] + (storto[i] - storto[i - 1]) * k) * s * largo;
+    return { x: t.x + Math.cos(giro) * via, y: t.y - Math.sin(giro) * via, r: (raggi[i - 1] + (raggi[i] - raggi[i - 1]) * k) * s * largo };
+  }
   private quota(id: number, x: number, y: number): number {
     let z = this.quote.get(id);
     if (z === undefined) this.quote.set(id, (z = this.rl.z(x, y)));
     return z;
   }
 
+  /** Gli alberi che in questo fotogramma si fanno trasparenti. */
+  readonly velati = new Set<number>();
+
   /** Il bosco di adesso: cresce, perde le foglie, cade. `veli` dice chi si fa trasparente per lasciar vedere. */
   aggiorna(w: World, g: Sguardo, veli: Map<number, [number]>, velo: number, via: number): void {
     const { boschi } = this;
+    this.velati.clear();
     const [quanti, fuori] = [w.trees.length, this.lontani.length];
     boschi.forEach((b, i) => b.svuota(i === 6 ? this.sassi.length : i === 5 ? 60 : i === 4 ? w.frutti.bushes.length : quanti + fuori));
     const fase = w.yearPhase * 4;
@@ -437,6 +462,7 @@ export class Alberi {
       // Le chiome addosso all'obiettivo coprirebbero tutta la scena.
       const d = Math.hypot(t.x - ox, t.y - oy, z + s * 0.6 - oz);
       const v = Math.max(velo, veli.get(t.id)?.[0] ?? 0, via < 420 ? 1 - liscia(via * 0.26 + s * 0.3, via * 0.42 + s * 0.45, d) : 0);
+      if (v > 0.35) this.velati.add(t.id);
       const b = this.aspetto(t.id, t.sp);
       if (t.state === 'tronco') {
         const eta = Math.min(1, t.t / (YEAR * 1.8));

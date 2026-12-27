@@ -175,6 +175,8 @@ export class Carte {
   readonly corrente: THREE.DataTexture;
   /** Sentieri, paura, erba e zecche. */
   readonly mappe: THREE.DataTexture;
+  /** Terra battuta davanti alle tane, nella stessa griglia dei sentieri. */
+  readonly soglie: Float32Array;
   private striscia = 0;
   private avvelenato = false;
 
@@ -210,6 +212,7 @@ export class Carte {
     this.b = fai(b, THREE.RGBAFormat, THREE.UnsignedByteType);
     this.corrente = fai(f, THREE.RGBAFormat, THREE.UnsignedByteType);
     this.mappe = fai(new Uint8Array(trail.length * 4), THREE.RGBAFormat, THREE.UnsignedByteType, wide, trail.length / wide);
+    this.soglie = new Float32Array(trail.length);
     this.stendi(0, 1);
   }
 
@@ -225,7 +228,9 @@ export class Carte {
     const { wet, shade, sprays } = w;
     const tutto = a - da >= 1;
     const manda = (t: THREE.DataTexture, inizio: number, quanti: number): void => {
-      if (!tutto) t.addUpdateRange(inizio, quanti);
+      // Three carica ogni tratto come una riga sola: di righe intere se ne manda una per volta.
+      const riga = t.image.width * 4;
+      if (!tutto) for (let i = inizio; i < inizio + quanti; i += riga) t.addUpdateRange(i, riga);
       t.needsUpdate = true;
     };
     const [j0, j1] = [Math.floor(GH * da), Math.floor(GH * a)];
@@ -258,7 +263,7 @@ export class Carte {
     const [v0, v1] = [Math.floor(alto * da), Math.floor(alto * a)];
     for (let j = v0, k = v0 * wide; j < v1; j++) for (let i = 0; i < wide; i++, k++) {
       const z = Math.floor(j / passo) * cols + Math.floor(i / passo);
-      m[k * 4] = trail[k] * 255;
+      m[k * 4] = Math.max(trail[k], this.soglie[k]) * 255;
       m[k * 4 + 1] = danger[z] * 255;
       m[k * 4 + 2] = grass[z] * 255;
       m[k * 4 + 3] = ticks[z] * 255;
