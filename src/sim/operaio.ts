@@ -1,7 +1,8 @@
+// Il mondo per primo: gli altri file si richiamano a vicenda, e partendo da un altro punto qualche costante non esisterebbe ancora.
+import { World } from './world.ts';
 import { Archivio, toFile, type Meta } from '../ui/archivio.ts';
 import { restore, snapshot, type Saved } from './memoria.ts';
 import { Cronista, type Notizie } from './specchio.ts';
-import { World } from './world.ts';
 
 /** Ciò che chi disegna può chiedere a chi fa vivere il prato. `turno` cambia a ogni prato aperto. */
 export type Richiesta =
