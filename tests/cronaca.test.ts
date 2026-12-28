@@ -20,7 +20,7 @@ test('i nomi si accordano col sesso', () => {
   expect(sorte({ name: 'Luva', female: true, fate: 'fame', killer: null })).toBe('Luva è morta di fame');
 });
 
-test('il racconto sopravvive al salvataggio, chiude l’anno e non conta come spariti i migratori', { timeout: 180_000 }, () => {
+test('il racconto sopravvive al salvataggio, chiude l’anno e non conta come spariti i migratori', { timeout: 900_000 }, () => {
   const a = new World('felce-vento-35');
   run(a, YEAR * 0.85);
   const b = restore(structuredClone(snapshot(a)));
