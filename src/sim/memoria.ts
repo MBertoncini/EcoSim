@@ -5,7 +5,7 @@ import { TRACK } from './paura.ts';
 import { BUSHES } from './frutti.ts';
 import { MALADIES } from './salute.ts';
 import { TRAITS, type Sample } from './stirpe.ts';
-import { BANDS, H, SCALE, W, World, unmarked, type Counts, type Genes } from './world.ts';
+import { BANDS, EDIZIONI, H, W, World, unmarked, type Counts, type Genes } from './world.ts';
 
 /** Da aumentare quando un vecchio salvataggio non si può più leggere. */
 export const SAVE = 4;
@@ -29,6 +29,8 @@ export interface Saved {
 /** Lo stato completo del mondo. Contiene riferimenti vivi: va clonato o impacchettato subito. */
 export function snapshot(w: World): Saved {
   const { code, rng, fauna, stirpe, paura, frutti, salute, mente, cronaca, actor: _actor, clima: _clima, terra: _terra, acqua: _acqua, pondAt: _near, baseSoil: _soil, patch: _patch, ...world } = w as unknown as Fields & { code: string; rng: { state: number }; fauna: Fields; stirpe: Fields };
+  // Nella mappa più grande anche queste due griglie, che rinascono uguali dal codice, peserebbero milioni di byte a ogni salvataggio.
+  if (w.scale > 2) for (const k of ['pond', 'baseMoist']) delete (world as Fields)[k];
   const { w: _, posts: _posts, ...den } = fauna;
   const { brush: _brush, ...fruit } = frutti as Fields;
   return { ecosim: SAVE, code, rng: rng.state, world, fauna: den, paura: { ...(paura as Fields) }, frutti: fruit, salute: { ...(salute as Fields) }, mente: { ...(mente as Fields) }, cronaca: { ...(cronaca as Fields) }, stirpe: { ...stirpe, forme: { ...(stirpe.forme as Fields) } } };
@@ -137,8 +139,8 @@ function recast(s: Saved, w: World): void {
 export function restore(s: Saved): World {
   if (!s || s.ecosim !== SAVE || typeof s.code !== 'string' || !s.code || s.code.length > 40 || !Number.isInteger(s.rng)) throw new Error('Questo non è un salvataggio leggibile');
   // I prati della prima edizione non dicono la loro misura: è 1.
-  const scale = s.world?.scale ?? 1;
-  if (scale !== 1 && scale !== SCALE) throw new Error('Salvataggio non valido: misure');
+  const scale = Number(s.world?.scale ?? 1);
+  if (!EDIZIONI.includes(scale)) throw new Error('Salvataggio non valido: misure');
   const w = new World(s.code, scale);
   const cells = w.pond.length;
   const empty = Object.fromEntries(Object.keys(w.history[0]).map((k) => [k, 0])) as Counts;

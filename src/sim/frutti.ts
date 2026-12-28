@@ -1,5 +1,5 @@
 import type { Beast } from './species.ts';
-import { CELL, DT, GH, GW, H, W, YEAR, dist, type Animal, type Tree, type World } from './world.ts';
+import { CELL, DT, GH, GW, H, W, YEAR, LUCE, dist, perScala, type Animal, type Tree, type World } from './world.ts';
 
 /** Un cespuglio da frutto: fiorisce, gli insetti lo impollinano, matura, e chi mangia le bacche ne porta in giro i semi. */
 export interface Bush {
@@ -84,11 +84,10 @@ export class Frutti {
 
   found(w: World): void {
     const r = w.rng;
-    const big = w.scale > 1;
-    const want = big ? [190, 130, 110, 60] : [80, 55, 45, 26];
+    const want = perScala(w.scale, [80, 55, 45, 26], [190, 130, 110, 60], [310, 210, 175, 95]);
     want.forEach((n, sp) => {
       let made = 0;
-      for (let i = 0; i < 12000 && made < n; i++) {
+      for (let i = 0; i < 24000 && made < n; i++) {
         const x = r.range(12, W - 12);
         const y = r.range(16, H - 12);
         if (!this.fits(w, sp, x, y)) continue;
@@ -118,7 +117,7 @@ export class Frutti {
   }
 
   add(w: World, sp: number, x: number, y: number, by = ''): Bush | null {
-    if (this.bushes.length >= (w.scale > 1 ? 760 : 330) || !this.fits(w, sp, x, y)) return null;
+    if (this.bushes.length >= perScala(w.scale, 330, 760, 1150) || !this.fits(w, sp, x, y)) return null;
     const r = BUSHES[sp].size * 0.55;
     if (this.bushes.some((b) => dist(b.x - x, (b.y - y) * 1.3) < r + BUSHES[b.sp].size * 0.2)) return null;
     if (w.nests.some((n) => dist(n.x - x, n.y - y) < 8) || w.nearestTree(x, y, 4)) return null;
@@ -166,9 +165,9 @@ export class Frutti {
       const q = w.plantPhase(b.x, b.y, b.sp === 1 ? -6 : 0);
       const open = b.s > 0.35 ? clamp(1.4 - Math.abs(q - f.bloom[0]) / f.bloom[1], 0, 1) : 0;
       b.bloom += (open - b.bloom) * 0.12;
-      b.nectar = b.bloom > 0.3 ? Math.min(1, b.nectar + 0.05 * w.light) : 0;
+      b.nectar = b.bloom > 0.3 ? Math.min(1, b.nectar + 0.05 * LUCE * w.light) : 0;
       // Oltre alle api, qualche moscerino ci passa sempre.
-      if (b.bloom > 0.4 && w.light > 0.5) b.set = Math.min(1, b.set + 0.011 * act);
+      if (b.bloom > 0.4 && w.light > 0.5) b.set = Math.min(1, b.set + 0.011 * LUCE * act);
       if (inside(q, f.bloom[0] + f.bloom[1], f.ripe[1])) {
         // Prima verdi, poi colorate, infine nere.
         if (q < f.ripe[0]) b.fruit = Math.max(b.fruit, b.set * Math.min(1, (q - f.bloom[0] - f.bloom[1]) / (f.ripe[0] - f.bloom[0] - f.bloom[1]) + 0.1));
@@ -198,7 +197,7 @@ export class Frutti {
     const r = w.rng;
     for (const f of this.funghi) f.t++;
     if (this.funghi.length && this.funghi.some((f) => f.t > 75)) this.funghi = this.funghi.filter((f) => f.t <= 75);
-    if (!(w.yearPhase > 0.4 && w.yearPhase < 0.76) || w.temp < 5 || w.rain <= 0 || this.funghi.length > (w.scale > 1 ? 330 : 160)) return;
+    if (!(w.yearPhase > 0.4 && w.yearPhase < 0.76) || w.temp < 5 || w.rain <= 0 || this.funghi.length > perScala(w.scale, 160, 330, 480)) return;
     for (let i = 0; i < 9; i++) {
       const t = r.pick(w.trees);
       if (t.state === 'vivo' && t.s < 0.6) continue;

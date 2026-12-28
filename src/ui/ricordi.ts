@@ -2,7 +2,7 @@ import { SIZE, type Renderer } from '../render/renderer.ts';
 import { isBeast } from '../sim/fauna.ts';
 import { PERDUTO, vivo, type Ricordo, type Tema } from '../sim/mente.ts';
 import { VERT, type Beast, type Kind } from '../sim/species.ts';
-import { DAY, YEAR, hidden, type Animal, type World } from '../sim/world.ts';
+import { YEAR, hidden, oraDi, type Animal, type World } from '../sim/world.ts';
 
 type Ctx = CanvasRenderingContext2D;
 export type Ritratto = (c: HTMLCanvasElement, kind: Kind, hue?: number) => void;
@@ -61,7 +61,7 @@ const GROUND = { prato: '#a9b878', bosco: '#7f9562', arido: '#d3b483', pascolo: 
 /** Il posto com'era quel giorno: ambiente, stagione, ora. */
 function backdrop(g: Ctx, w: World, m: Ricordo): void {
   const biome = w.biome(m.x, m.y);
-  const hour = ((m.born % DAY) / DAY) * 24;
+  const hour = oraDi(m.born);
   const dark = hour < 5.5 || hour > 19;
   const dusk = !dark && (hour < 8 || hour > 16.5);
   const winter = Math.floor(((m.born % YEAR) / YEAR) * 4) === 3;

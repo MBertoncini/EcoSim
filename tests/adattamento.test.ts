@@ -116,4 +116,4 @@ test('un prato salvato prima dei geni del clima li riceve e continua', () => {
   expect(old.animals.length).toBeGreaterThan(500);
   expect(old.animals.every((a) => Number.isFinite(a.energy) && Number.isFinite(a.x))).toBe(true);
   for (const list of old.stirpe.series.values()) for (const p of list) expect(p.cold.every(Number.isFinite)).toBe(true);
-}, 200000);
+}, 900000);

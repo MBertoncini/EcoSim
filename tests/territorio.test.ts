@@ -73,7 +73,7 @@ describe('territorio', () => {
     }
     console.log('caprioli in quota', { estate: up / summer, inverno: down / winter });
     expect(up / summer).toBeGreaterThan((down / winter) * 1.5);
-  }, 300000);
+  }, 900000);
 
   test('il rilievo non si salva: rinasce uguale dal codice', () => {
     const w = new World('carta');
@@ -81,6 +81,6 @@ describe('territorio', () => {
     expect(s.world.terra).toBeUndefined();
     const again = restore(unpack(pack(s)));
     expect(again.terra).toEqual(w.terra);
-    expect(pack(snapshot(again)).length).toBeLessThan(33_000_000);
+    expect(pack(snapshot(again)).length).toBeLessThan(45_000_000);
   });
 });

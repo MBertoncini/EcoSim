@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { Clima, FIRST, LAST, parseCode } from '../src/sim/clima.ts';
 import { DATI } from '../src/sim/clima-dati.ts';
 import { pack, restore, snapshot, unpack } from '../src/sim/memoria.ts';
-import { DAY, DT, World, YEAR } from '../src/sim/world.ts';
+import { DT, MONTH, World, YEAR } from '../src/sim/world.ts';
 
 describe('clima vero', () => {
   test('il codice dice luogo e anno, tutto il resto è un prato inventato', () => {
@@ -45,14 +45,14 @@ describe('clima vero', () => {
     let wet = 0;
     let due = 0;
     let n = 0;
-    while (w.time < DAY * 2) w.step();
+    while (w.time < MONTH * 2) w.step();
     const from = w.time;
     while (w.time < from + YEAR) {
       w.step();
       copy?.step();
-      heat += w.temp - c.temp(w.time / DAY);
+      heat += w.temp - c.temp(w.time / MONTH);
       if (w.rain > 0) wet += DT;
-      due += c.wet(Math.floor(w.time / DAY), DAY) * DT;
+      due += c.wet(Math.floor(w.time / MONTH), MONTH) * DT;
       if (++n === 3600) copy = restore(unpack(pack(snapshot(w))));
     }
     expect(Math.abs(heat / n)).toBeLessThan(0.3);

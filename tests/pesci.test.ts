@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { pack, restore, snapshot, unpack } from '../src/sim/memoria.ts';
 import { isAquatic, isFish } from '../src/sim/pesci.ts';
 import { ANIMALS } from '../src/sim/species.ts';
-import { DAY, DT, World, YEAR } from '../src/sim/world.ts';
+import { DT, MONTH, World, YEAR } from '../src/sim/world.ts';
 import { run } from './helpers.ts';
 
 describe('vita acquatica', () => {
@@ -41,7 +41,7 @@ describe('vita acquatica', () => {
     expect(wet / all).toBeGreaterThan(0.99);
     expect(swarm).toBeGreaterThan(20);
     // Le effimere adulte vivono poco più di un giorno.
-    expect(oldest).toBeLessThan(DAY * 2.5);
+    expect(oldest).toBeLessThan(MONTH * 2.5);
     expect(trout).toBeGreaterThan(3);
     expect(gravel / trout).toBeGreaterThan(0.9);
     for (const link of ['luccio>scardola', 'trota>larvetta', 'ninfa>girino']) expect(w.eaten.get(link) ?? 0, link).toBeGreaterThan(0);

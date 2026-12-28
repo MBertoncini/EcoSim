@@ -60,6 +60,8 @@ export class Paesaggio implements Sguardo {
   private piani = new THREE.Frustum();
   private palla = new THREE.Sphere();
   private via = 100;
+  /** Mezzo lato del quadrato dove le ombre sono precise. */
+  private largo = 90;
   /** Quanti pixel occupa un'unità di mondo a distanza 1. */
   private punto = 1000;
   private orologio: Cronometro;
@@ -138,6 +140,7 @@ export class Paesaggio implements Sguardo {
     meta.set(c.x, rl.sopra(x, y) + 1.5 + c.z, c.y);
     this.punto = h / (2 * TAN);
     const via = (this.via = h / (2 * TAN * c.zoom));
+    this.largo = limita(via * 1.15, 90, 900);
     const [s, k] = [Math.sin(c.giro), Math.cos(c.giro)];
     let alto = limita(Paesaggio.alzo(c.zoom) + c.alza, -0.05, 1.5);
     // Una costa davanti all'obiettivo coprirebbe tutto: ci si alza quanto basta.
@@ -160,10 +163,16 @@ export class Paesaggio implements Sguardo {
     this.piani.setFromProjectionMatrix(this.pv);
   }
 
-  vede(x: number, y: number, z: number, r: number): boolean {
+  vede(x: number, y: number, z: number, r: number, alto = 0): boolean {
     this.palla.center.set(x, z, y);
-    // Chi sta appena fuori può ancora gettare la sua ombra nell'inquadratura.
     this.palla.radius = r + Math.min(60, this.via * 0.3);
+    if (this.piani.intersectsSphere(this.palla)) return true;
+    // Chi sta fuori, ma è alto e ha il sole basso alle spalle, getta ancora la sua ombra nell'inquadratura.
+    if (!alto || Math.hypot(x - this.meta.x, y - this.meta.z) > this.largo * 1.5) return false;
+    const sole = this.luce.u.uSole.value as THREE.Vector3;
+    const lunga = alto / Math.max(0.2, sole.y);
+    this.palla.center.addScaledVector(sole, -lunga / 2);
+    this.palla.radius = r + lunga / 2;
     return this.piani.intersectsSphere(this.palla);
   }
 
@@ -179,7 +188,7 @@ export class Paesaggio implements Sguardo {
     const { rl, cam } = this;
     const v = new THREE.Vector3(sx, sy, 0.5).unproject(cam).sub(cam.position).normalize();
     const p = cam.position.clone();
-    const orlo = Math.min(fin, 2600);
+    const orlo = Math.min(fin, 2 * W);
     for (let t = 0; t < orlo; ) {
       const dentro = p.x > 0 && p.z > 0 && p.x < W && p.z < H;
       const su = p.y - (dentro ? rl.sopra(p.x, p.z) : 0);
@@ -212,7 +221,7 @@ export class Paesaggio implements Sguardo {
     this.calpestio.vai(meta, cam.getWorldDirection(new THREE.Vector3()), this.via, !mappa);
     for (const o of buio.children) o.visible = (o.userData.di as THREE.Mesh).visible;
     // Le ombre precise coprono ciò che si guarda: poco e fini da vicino, tanto e larghe da lontano.
-    const largo = limita(this.via * 1.15, 90, 900);
+    const { largo } = this;
     const c = meta.clone();
     const avanti = cam.getWorldDirection(new THREE.Vector3());
     c.addScaledVector(avanti.setY(0), limita(largo * 0.35, 0, 220));

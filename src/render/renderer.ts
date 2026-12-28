@@ -6,7 +6,7 @@ import { isBeast } from '../sim/fauna.ts';
 import { ANIMALS, FLOWERS, SIZE, TAGLIA, VERT, type Beast } from '../sim/species.ts';
 import { onLand } from '../sim/geni.ts';
 import { girth, isAquatic, isFish } from '../sim/pesci.ts';
-import { hidden, mature, H, W, World, type Animal, type Corpse } from '../sim/world.ts';
+import { hidden, mature, oraDi, H, W, World, type Animal, type Corpse } from '../sim/world.ts';
 import { carry, crawl, crawls, drawFigure, swim, think } from './figure.ts';
 import { Mesh, VERT_N, type Placing, type Span } from './maglia.ts';
 import { NUDI, drawAnatomy } from './membra.ts';
@@ -1336,6 +1336,16 @@ export class Renderer {
     this.knit(b, () => drawFigure(this.mesh, m, { x, y, z, size, tint: t, alpha, fine: px * size > 55, antlers }, k, up));
   }
 
+  /** Quanta acqua c'è in un punto, dal pelo al fondo. Sul ghiaccio si cammina. */
+  private profondo(x: number, y: number): number {
+    const { rl } = this.paesaggio;
+    const { w } = rl;
+    const k = w.cell(x, y);
+    const lago = rl.sopra(x, y) - rl.z(x, y);
+    // Il torrente è dipinto sul suo letto: la profondità si ricava dalla distanza dalla sponda.
+    const d = lago > 0.02 ? lago : w.pond[k] > 1 ? 2.3 * sat((w.brims[w.acqua.run[k]] - w.acqua.stream[k] + 0.1) / 2.2) : 0;
+    return d > 0 ? d * (1 - smooth(0.4, 0.7, w.snowAt(x, y))) : 0;
+  }
   /** Lo stesso animale in tre dimensioni, con la pelliccia. */
   private fur(b: Batch, m: Moto, x: number, y: number, z: number, k: number, alpha: number): void {
     const { a } = m;
@@ -1347,6 +1357,9 @@ export class Renderer {
     const young = VERT[kind].adult ? sat(1 - a.age / VERT[kind].adult) : 0;
     const upright = kind === 'marmotta' && m.go < 0.2 && (m.act === 'sentinella' || m.act === 'allerta' || (m.act === 'niente' && a.state === 'esplora')) && m.pose[C.dead] < 0.01;
     const wish = { dir: m.dir ?? a.dir, ritta: upright, unita: altro ? (kind === 'vipera' || kind === 'biscia' ? (kind === 'vipera' ? 7.6 : 9.8) * TAGLIA[kind] * k : size * forma(kind).lungo) : unita(kind, size), testa: 1 + 0.28 * young };
+    // Nell'acqua bassa si cammina sul fondo; dove non si tocca si nuota, con la schiena e la testa fuori.
+    const alta = this.lens || z > 0.6 || kind === 'biscia' ? 0 : body instanceof Vivente ? size * (kind === 'cicogna' ? 0.24 : 0.045) : body.H * wish.unita * 0.84;
+    const giu = alta ? Math.min(alta, this.profondo(x, y)) : 0;
     if (body instanceof Vivente) {
       // Il picchio sta aggrappato al tronco, girato verso il legno.
       body.tronco = kind === 'picchio' && !a.moving && z > 3 && !this.lens && m.pose[C.dead] < 0.1;
@@ -1361,7 +1374,7 @@ export class Renderer {
       // Le zampe poggiano sul terreno vero.
       const u = wish.unita;
       const { rl } = this.paesaggio;
-      body.terreno = z < 0.6 ? (px, py) => rl.sopra(px * u, -py * u) / u : null;
+      body.terreno = z < 0.6 ? (px, py) => (rl.sopra(px * u, -py * u) - (giu ? Math.min(alta, this.profondo(px * u, -py * u)) : 0)) / u : null;
     }
     // Di chi è piccolo sullo schermo basta una posa ogni quattro fotogrammi: nessuno vede la differenza.
     const nuova = !m.ossa || px * size > (this.aTurno ? 60 : 34) || (this.frame + a.id) % (this.aTurno && px * size < 24 ? 8 : 4) === 0;
@@ -1377,7 +1390,7 @@ export class Renderer {
     const antlers = kind === 'capriolo' ? !a.female && mature(a) && this.season < 3 : kind === 'cinghiale' ? !a.female && mature(a) : true;
     this.coats.push({
       px, sole: 1, gira: this.lens ? this.cam.giro : 0,
-      kind, x, y, z: z + this.paesaggio.rl.sopra(x, y), unit: wish.unita, bones: nuova || !m.ossa ? (m.ossa = body.posa(wish)) : m.ossa, tint: this.tone ?? WHITE, alpha, lid: altro ? (m.act === 'dorme' || m.pose[C.dead] > 0.5 || (m.t * 0.27 + a.id * 0.37) % 1 < 0.04 ? 1 : 0) : sat(m.get(C.lid)), horns: antlers,
+      kind, x, y, z: z + this.paesaggio.rl.sopra(x, y) - giu, pelo: giu > 0.08 ? this.paesaggio.rl.sopra(x, y) : undefined, unit: wish.unita, bones: nuova || !m.ossa ? (m.ossa = body.posa(wish)) : m.ossa, tint: this.tone ?? WHITE, alpha, lid: altro ? (m.act === 'dorme' || m.pose[C.dead] > 0.5 || (m.t * 0.27 + a.id * 0.37) % 1 < 0.04 ? 1 : 0) : sat(m.get(C.lid)), horns: antlers,
       stripe: kind === 'cinghiale' ? smooth(0.55, 0.35, a.age / VERT.cinghiale.adult) : 0, above: b === this.top, glow: this.lens ? 0.5 : 0.28 * this.notte,
     });
     b.spans.push({ at: b.n, from: -1, to: -1, fur: this.coats.length - 1 });
@@ -1568,7 +1581,14 @@ export class Renderer {
     // Dall'alto un capriolo sarebbe un punto: come sulle carte dipinte, chi è lontano si disegna un po' più grande.
     const k2 = (1 + 0.75 * (1 - smooth(1.6, 5.5, this.px))) * a.genes.size * grown * (0.8 + 0.2 * alpha);
     const leap = Math.max(0, m.get(C.dz)) * size;
-    this.flat.add(x + z * 0.25, y, 0, S.shadow, size * 0.85, size * 0.3, 0.5, 0.5, 0, 0, 0, 0, BLACK, (0.5 * alpha) / (1 + z * 0.05 + leap * 0.12));
+    const bagnato = z < 0.6 && !v.bird ? this.profondo(x, y) : 0;
+    if (bagnato > 0.3) for (let i = 0; i < 2; i++) {
+      // Chi entra in acqua la muove: cerchi che si allargano, più fitti se avanza.
+      const t = (this.tempo * (a.moving ? 0.9 : 0.35) + a.id * 0.37 + i * 0.5) % 1;
+      const s = size * (0.5 + 0.9 * t);
+      this.flat.add(x - Math.cos(a.dir) * size * 0.25 * t, y - Math.sin(a.dir) * size * 0.25 * t, 0, S.ring, s, s * PERSP, 0.5, 0.5, 0, 0, 0, 0, WHITE, 0.4 * (1 - t) * alpha);
+    }
+    else this.flat.add(x + z * 0.25, y, 0, S.shadow, size * 0.85, size * 0.3, 0.5, 0.5, 0, 0, 0, 0, BLACK, (0.5 * alpha) / (1 + z * 0.05 + leap * 0.12));
     if (a.id === this.selected) {
       const s = size * 1.25 + Math.sin(this.tempo * 3) * 0.2;
       this.top.add(x, y, z + size * (a.kind === 'cinciallegra' ? 0.2 : 0.35), S.ring, s, s, 0.5, 0.5, 0, 0, 0, 1, [0.68, 0.14, 0.08], this.cerchio(10, 0));
@@ -2092,7 +2112,7 @@ export class Renderer {
     this.resize();
     const { paesaggio: q } = this;
     const time = w.time - (1 - k) * this.span;
-    const hour = ((time % 40) / 40) * 24;
+    const hour = oraDi(time);
     const sun = Math.sin(((hour - 6) / 12) * Math.PI);
     const night = 1 - smooth(-0.3, 0.12, sun);
     this.notte = night;

@@ -1,5 +1,5 @@
 import { ANIMALS, type Kind } from './species.ts';
-import { DT, YEAR, dist, type Animal, type World } from './world.ts';
+import { DT, EDIZIONI, LUCE, YEAR, dist, type Animal, type World } from './world.ts';
 
 /** Chi vive nell'acqua o le vola sopra. Le larve acquatiche sono tipi distinti, come i bruchi. */
 export type Aquatic = 'scardola' | 'trota' | 'luccio' | 'ninfa' | 'libellula' | 'larvetta' | 'effimera' | 'gerride';
@@ -39,7 +39,11 @@ const body = (w: World, x: number, y: number): number => {
 };
 export const sameWater = (w: World, a: Animal, b: Animal): boolean => body(w, a.x, a.y) === body(w, b.x, b.y);
 const larder = (b: number): number => (b < 8 ? b : STREAMS);
-const area = (w: World, i: number): number => (i === STREAMS ? STREAM_AREA * w.scale : Math.PI * w.ponds[i].rx * w.ponds[i].ry);
+/** Sulla mappa più grande le acque crescono e i pesci restano gli stessi: ognuno vale per un branco, o le alghe non se ne accorgerebbero. */
+const area = (w: World, i: number): number => {
+  const branco = Math.min(1, EDIZIONI[1] / w.scale);
+  return i === STREAMS ? STREAM_AREA * w.scale * branco : Math.PI * w.ponds[i].rx * w.ponds[i].ry * branco ** 2;
+};
 
 /** Una volta al secondo: luce e tepore fanno crescere le alghe, il gelo le ferma. */
 export function growAlgae(w: World): void {
@@ -49,7 +53,7 @@ export function growAlgae(w: World): void {
     const g = w.algae[i];
     const full = p ? w.levels[i] : clamp(w.flows[0], 0.3, 1);
     // Le spore arrivano sempre: un'acqua ripulita torna verde.
-    w.algae[i] = clamp(g + 0.03 * w.light * w.actAt(x, y) * (g * (1 - g / (0.25 + 0.75 * full)) + 0.02) - 0.0006 * g, 0.01, 1);
+    w.algae[i] = clamp(g + 0.03 * LUCE * w.light * w.actAt(x, y) * (g * (1 - g / (0.25 + 0.75 * full)) + 0.02) - 0.0006 * g, 0.01, 1);
   }
 }
 /** Bruca alghe: restituisce quanto è andata bene, 0..1. */
@@ -542,7 +546,7 @@ function mayflyLarva(w: World, a: Animal, cold: boolean): void {
   // Più sono, meno ne resta: le ultime arrivate muoiono di fame.
   if (w.rng.chance(0.0012 * (pop(w, 'larvetta') / 450) ** 2 * DT)) return w.kill(a, 'fame');
   // Escono tutte insieme, nelle mattine tiepide: così i predatori non riescono a prenderle tutte.
-  if (a.load >= 1 && within(w, [0.08, 0.46]) && w.hour > 8 && w.hour < 11 && w.rain <= 0 && w.here > 0.6 && w.day % 2 === 0) {
+  if (a.load >= 1 && within(w, [0.08, 0.46]) && w.hour > 8 && w.hour < 11 && w.rain <= 0 && w.here > 0.6) {
     w.turn(a, 'effimera');
     a.cooldown = 0;
     a.energy = 0.9;

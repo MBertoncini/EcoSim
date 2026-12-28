@@ -32,7 +32,7 @@ describe('acqua e carsismo', () => {
   test('nella siccità il torrente cala, la risorgiva resiste e il lago temporaneo si svuota', () => {
     const w = new World('falda');
     expect(w.levels[POLJE]).toBeGreaterThan(0.5);
-    parch(w, 130);
+    parch(w, 120);
     expect(w.flows[TORRENT]).toBeLessThan(0.2);
     expect(w.flows[SPRING]).toBeGreaterThan(w.flows[TORRENT] * 2);
     expect(w.levels[POLJE]).toBeLessThan(0.1);

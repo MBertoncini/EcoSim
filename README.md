@@ -73,7 +73,7 @@ In «Prati» (`P`) un prato nuovo può avere il clima misurato in un luogo reale
 - **Carso**: l’altopiano sopra Trieste.
 - **Maremma**: la costa toscana.
 
-Un giorno del prato vale un mese, e l’anno comincia a marzo. Di ogni mese contano la temperatura media, la pioggia caduta e l’acqua che l’aria poteva far evaporare: quando per due mesi piove meno del 35% di quella, è siccità. A fine stagione il diario dice se quella vera è stata fuori dal comune, rispetto alla media 1961-1990. Finiti i dati, si ripetono gli ultimi dieci anni.
+Una stagione dura tre mesi di calendario e due giorni del prato, e l’anno comincia a marzo. Di ogni mese contano la temperatura media, la pioggia caduta e l’acqua che l’aria poteva far evaporare: quando per due mesi piove meno del 35% di quella, è siccità. A fine stagione il diario dice se quella vera è stata fuori dal comune, rispetto alla media 1961-1990. Finiti i dati, si ripetono gli ultimi dieci anni.
 
 Il luogo sta nel codice: `#salvia-miele@carso-2003` è la stessa terra di `#salvia-miele`, con gli stessi abitanti, sotto il clima del Carso dal marzo 2003. Così si può confrontare lo stesso prato in luoghi o decenni diversi.
 
@@ -92,7 +92,7 @@ Il prato si salva da solo, ogni mezzo minuto e quando chiudi il gioco, e al rito
 - **Fiori**: otto specie, dalla lavanda della terra arida alla genziana dei pascoli alti, ognuna con il suo suolo e il suo periodo di fioritura. Senza impollinatori fanno pochissimi semi. Il trifoglio arricchisce il terreno.
 - **Api**: portano nettare all'alveare, si segnalano i fiori migliori. La regina depone, la covata passa da uovo a larva a pupa. Quando la colonia è forte la vecchia regina sciama e l'erede esce per il volo nuziale, dove i fuchi la aspettano. In autunno i fuchi vengono scacciati.
 - **Farfalle**: uovo, bruco in cinque età, crisalide, adulto. Maschi più accesi, femmine più grandi. Il colore delle ali si eredita, e le cinciallegre vedono meglio chi stona con i fiori vicini.
-- **Afidi, coccinelle, formiche**: le coccinelle mangiano gli afidi, e le loro larve ancora di più: se restano a digiuno divorano le sorelle. L'odore delle piante attaccate le richiama da lontano; quando gli afidi scarseggiano ripiegano sul polline. Le formiche proteggono gli afidi in cambio di melata e razziano uova e larve incustodite.
+- **Afidi, coccinelle, formiche**: le coccinelle mangiano gli afidi, e le loro larve ancora di più: se restano a digiuno divorano le sorelle. L'odore delle piante attaccate le richiama da lontano; quando gli afidi scarseggiano ripiegano sul polline. I maschi appena adulti volano lontano da dove sono nati, così non si accoppiano con le sorelle. Le femmine spargono poche uova per volta su tante piante, evitano quelle dove ci sono già larve e smettono di deporre quando le giornate si accorciano. Le formiche proteggono gli afidi in cambio di melata e razziano uova e larve incustodite.
 - **Ragni**: tessono tra i fiori più frequentati e crescono muta dopo muta. Il maschio attraversa il prato per una femmina, e a volte ne diventa il pasto. Le uova svernano in un bozzolo di seta.
 - **Rane**: uova nello stagno, girini, ranocchi. Cacciano con la lingua lungo la riva e imparano a evitare le coccinelle, che sono amare.
 - **Cinciallegre**: vivono in coppia nei cavi degli alberi. La femmina cova, poi entrambi portano bruchi e farfalle ai pulcini.
@@ -100,7 +100,7 @@ Il prato si salva da solo, ogni mezzo minuto e quando chiudi il gioco, e al rito
 - **Lepri**: brucano, soprattutto trifoglio, e fuggono a zigzag.
 - **Ricci**: setacciano l'erba di notte.
 - **Volpi e allocchi**: la volpe si avvicina di soppiatto e scatta, l'allocco piomba dai rami senza rumore.
-- **Caprioli**: brucano foglie e germogli, e dove si fermano il bosco giovane non avanza. Metà di quelli che vivono vicino ai monti passa l’estate in quota e scende prima della neve. Fuggono dai lupi.
+- **Caprioli**: brucano foglie e germogli, e dove si fermano il bosco giovane non avanza. Metà di quelli che vivono vicino ai monti passa l’estate in quota e scende prima della neve. Di lupi e orsi hanno paura dalla nascita: se ne vedono uno smettono di brucare e si portano al largo, e se si avvicina fuggono.
 - **Lupi**: uno o due branchi, ognuno con la sua tana, che cacciano insieme e ululano al crepuscolo.
 - **Orsi**: mangiano quasi tutto, saccheggiano gli alveari e scacciano chiunque da una carcassa. In inverno dormono, ed è allora che nascono i piccoli.
 - **Corvi**: trovano le carcasse dall'alto prima degli altri.
@@ -132,7 +132,7 @@ I mammiferi portano avanti la gravidanza e allattano, gli uccelli covano e imbec
 
 ## Il territorio
 
-La mappa misura 2080 per 1386 e nasce dal codice del prato: le proporzioni si somigliano, i dettagli e il lato delle montagne cambiano.
+La mappa misura 3120 per 2080 e nasce dal codice del prato: le proporzioni si somigliano, i dettagli e il lato delle montagne cambiano.
 
 - **Quota**: le vette arrivano intorno ai 2400 metri. Salendo la temperatura scende fino a 15 gradi sotto quella di pianura, e ognuno risponde al clima del punto in cui si trova.
 - **Montagne**: rocce e ghiaioni in cima, poi pascoli alpini, poi abeti. Sopra il limite degli alberi il bosco non sale. D’estate la neve resta solo in alto, d’inverno scende verso valle: mentre in basso piove, in quota nevica.
@@ -142,13 +142,13 @@ La mappa misura 2080 per 1386 e nasce dal codice del prato: le proporzioni si so
 - **Il passo**: chi ha zampe segue il pendio vero. In salita rallenta e perde fiato, una discesa dolce lo aiuta, una ripida lo fa frenare; dove è troppo ripido taglia di traverso, e sulle pareti scivola. Camosci e marmotte salgono agili dove lupi e cinghiali arrancano. Nessuno parte o si ferma di colpo, e in corsa si gira largo, chi è pesante più degli altri: la lepre svolta molto più stretta del lupo.
 - **Fatica**: la neve rallenta tutti; con il gelo i vertebrati consumano di più. Chi vaga evita i posti ostili e cerca il clima a cui è adatto.
 
-I prati salvati prima dell’ampliamento restano grandi com’erano, 1200 per 800.
+I prati salvati prima degli ampliamenti restano grandi com’erano, 1200 per 800 o 2080 per 1386: la mappa grande è dei prati nuovi.
 
 ## Prede e predatori
 
 - **Nascondersi**: chiome, cespugli, canne ed erba alta coprono chi ci sta dentro; in pianura e sulla neve si è visti da lontano. Chi non è ancora stato scoperto a volte resta immobile.
 - **Fuggire**: si corre verso il folto, finché c’è fiato. Il lupo è lento ma instancabile, la volpe vince solo allo scatto. La maggior parte delle cacce fallisce.
-- **La paura**: ognuno evita soprattutto i posti dove è stato inseguito lui, finché se ne ricorda, e lì l’erba ricresce. Chi ha paura mangia meno e si guarda più intorno.
+- **La paura**: caprioli, camosci, cinghiali, lepri e volpi si tengono alla larga dai loro predatori anche quando quelli non cacciano. Ognuno poi evita soprattutto i posti dove è stato inseguito lui, finché se ne ricorda, e lì l’erba ricresce. Chi ha paura mangia meno e si guarda più intorno.
 - **I sentieri**: chi cammina preferisce l’erba già calpestata, così nascono piste che nessuno ha progettato.
 
 ## Frutti, semi e funghi
@@ -187,7 +187,8 @@ Ogni vertebrato ha i suoi ricordi: inseguimenti, pasti, scorte sepolte, duelli, 
 ## L’acqua
 
 - **Il torrente** nasce tra le nevi, passa dal laghetto alpino e si getta nel lago. La portata segue pioggia e disgelo: in piena copre le sponde e lascia limo fertile, nella siccità si riduce a un filo.
-- **Il guado**: chi cammina attraversa i corsi d’acqua più lentamente. In piena passano solo caprioli, camosci, lupi e orsi, gli altri aspettano sulla sponda.
+- **La giornata**: dura un minuto a velocità normale, e il sole sta su per due terzi del tempo. Lupi, volpi, lepri e cinghiali escono al crepuscolo.
+- **Il guado**: chi cammina attraversa i corsi d’acqua più lentamente. In piena passano solo caprioli, camosci, lupi e orsi, gli altri aspettano sulla sponda. Dove l’acqua è bassa si vedono le zampe sul fondo; chi finisce in un lago nuota, con la schiena fuori, verso la riva più vicina.
 - **Il fiume sotterraneo**: un ramo del torrente sparisce in un inghiottitoio. L’acqua riempie la falda e riemerge più a valle, alla risorgiva, che scorre anche quando non piove.
 - **Il lago temporaneo**: quando la falda è piena l’acqua risale sull’altopiano e il prato torna lago; quando cala si svuota e sul fondo rispuntano i fiori.
 - **La sete**: mammiferi e uccelli vanno a bere, ognuno in un punto suo della riva, e lì prede e predatori si incontrano. Il caldo e la corsa la fanno crescere, erba e bacche la calmano. Le rondini bevono in volo; a topi e rettili basta l’acqua che c’è nel cibo. Con la neve non serve. La scheda di ogni animale dice quanta sete ha.
@@ -230,7 +231,7 @@ Nessuno sparisce: ognuno ha il suo rifugio, e con `R` lo vedi.
 
 - Le api si stringono in glomere attorno alla regina e tremano per scaldarla.
 - Le formiche si fermano nelle camere profonde.
-- Le coccinelle si raccolgono a grappoli sulla corteccia di pochi alberi.
+- Le coccinelle si ingrassano di afidi e polline, poi volano da tutto il prato verso pochi alberi, gli stessi ogni anno, e svernano a grappoli sulla corteccia.
 - Le farfalle adulte restano immobili sui tronchi, tra l'edera; le crisalidi aspettano sugli steli, i bruchi sotto le foglie secche.
 - I ragni stanno sotto la corteccia, le loro uova nel bozzolo.
 - Le rane riposano sul fondo dello stagno, i ricci e gli orsi vanno in letargo, lucertole e bisce scendono sotto terra.

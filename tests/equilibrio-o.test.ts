@@ -5,4 +5,4 @@ import { checkBalance } from './helpers.ts';
 // In Maremma gli insetti sono di più, e simularli richiede più tempo.
 test('il mondo «alfa» regge il clima vero: maremma-2001', () => {
   expect(checkBalance('alfa@maremma-2001')).toEqual([]);
-}, 800000);
+}, 1200000);

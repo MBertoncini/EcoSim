@@ -61,7 +61,7 @@ float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*noise(p);p=mat2(1.62
 /** Cielo, foschia e luce: `p` è il punto nel mondo (y in alto, z a sud). */
 export const LUCE = `
 uniform vec3 uSole,uSoleC,uVolta,uTerraC,uZenit,uMezzo,uOrizz,uBagl,uNubi,uNubiO,uFosch;
-uniform float uDens,uStelle,uTempo;uniform vec3 uOcchio;
+uniform float uDens,uStelle,uTempo,uDisco,uForza;uniform vec3 uOcchio;
 uniform sampler2D uOmbre;uniform mat4 uSoleM;uniform sampler2D uSuolo,uMonti;uniform vec2 uMondo;uniform float uNuvole,uStacco;
 vec3 cieloBase(vec3 d){
  float h=max(d.y,0.),s=max(dot(d,uSole),0.);
@@ -75,7 +75,7 @@ vec3 cielo(vec3 d,float nuvole){
  if(uStelle>.01){vec2 q=d.xz/(.3+d.y)*95.;vec2 i=floor(q);float r=hash(i);vec2 o=vec2(hash(i+3.),hash(i+7.));
   c+=step(.95,r)*smoothstep(.17,.02,length(fract(q)-.2-.6*o))*(.4+.6*sin(uTempo*1.5+r*400.)*.5+.3)*uStelle*smoothstep(.02,.3,d.y)*vec3(.85,.9,1.);}
  // Il disco del sole, o della luna.
- c+=mix(uSoleC*2.2,vec3(1.5,1.5,1.35),uStelle)*smoothstep(mix(.99925,.99945,uStelle),mix(.9996,.9997,uStelle),s);
+ c+=uDisco*mix(uSoleC*2.2,vec3(1.5,1.5,1.35),uStelle)*smoothstep(mix(.99925,.99945,uStelle),mix(.9996,.9997,uStelle),s);
  if(nuvole>0.&&d.y>.005){
   // Nubi a velature: strati lunghi verso l'orizzonte, masse più alte verso lo zenit.
   vec2 q=d.xz/(d.y+.14)*vec2(.72,1.15)+uTempo*vec2(.004,.0015);
@@ -102,7 +102,7 @@ float ombraVicina(vec3 p,float bias){
  float s=0.;float px=1./2048.;float a=hash(gl_FragCoord.xy)*6.28;mat2 r=mat2(cos(a),sin(a),-sin(a),cos(a));
  for(int i=0;i<8;i++){float t=float(i)*2.4;vec2 o=r*vec2(cos(t),sin(t))*sqrt(float(i)+.5)*.9;
   s+=step(u.z-bias*uStacco,texture2D(uOmbre,u.xy+o*px).r);}
- return mix(s/8.,1.,smoothstep(.42,.495,max(e.x,e.y)));}
+ return mix(1.,s/8.,uForza*smoothstep(.495,.42,max(e.x,e.y)));}
 /** Pendenza, ombra dei monti e luce del cielo in un punto del prato. */
 float nube(vec2 w){return 1.-uNuvole*smoothstep(.45,.7,noise(w*.0085+uTempo*vec2(.05,.02))*.7+noise(w*.026+uTempo*vec2(.07,.03))*.3);}
 vec4 suoloA(vec3 p){vec2 u=p.xz/uMondo;vec2 e=max(-u,u-1.);vec4 s=texture2D(uSuolo,u);s.z=texture2D(uMonti,u).r*nube(p.xz);float f=smoothstep(0.,.03,max(e.x,e.y));return mix(s,vec4(0.,0.,1.,1.),f);}
@@ -297,6 +297,9 @@ const PIOVE: Pick<Ora, 'sole' | 'volta' | 'terra' | 'zenit' | 'mezzo' | 'orizzon
 };
 const TINTE = ['sole', 'volta', 'terra', 'zenit', 'mezzo', 'orizzonte', 'bagliore', 'nubi', 'nubiOmbra', 'foschia'] as const;
 
+/** Quando il sole sorge e quando tramonta: in mezzo c'è lui, nel resto la luna. */
+const ALBA = 4.9;
+const SERA = 19.3;
 /** Quanti punti ha, per lato, la mappa delle ombre precise. */
 const LATO_OMBRE = 2048;
 
@@ -319,7 +322,7 @@ export class Luce {
     this.u = {
       uRumore: { value: rumore() },
       uSole: { value: new THREE.Vector3(0, 1, 0) }, uSoleC: v(), uVolta: v(), uTerraC: v(), uZenit: v(), uMezzo: v(), uOrizz: v(), uBagl: v(), uNubi: v(), uNubiO: v(), uFosch: v(),
-      uDens: { value: 1 }, uStelle: { value: 0 }, uTempo: { value: 0 }, uNuvole: { value: 0 }, uStacco: { value: 1 }, uOcchio: { value: new THREE.Vector3() },
+      uDens: { value: 1 }, uStelle: { value: 0 }, uDisco: { value: 1 }, uForza: { value: 1 }, uTempo: { value: 0 }, uNuvole: { value: 0 }, uStacco: { value: 1 }, uOcchio: { value: new THREE.Vector3() },
       uOmbre: { value: this.ombre.texture }, uSoleM: { value: new THREE.Matrix4() }, uSuolo: { value: this.cotta.texture }, uMonti: { value: this.monti.texture }, uMondo: { value: new THREE.Vector2(W, H) },
       uStagione: { value: new THREE.Vector4() }, uNevi: { value: new Float32Array(9) },
     };
@@ -369,15 +372,23 @@ void main(){vec2 p=vUv*uM;float z=q(p),s=1.,t=6.;for(int i=0;i<44;i++){vec2 c=p+
     ora.densita = a.densita + (b.densita - a.densita) * k + pioggia * 1.1;
     ora.bloom = a.bloom + (b.bloom - a.bloom) * k;
     ora.stelle = buio;
-    const giorno = ore > 5 && ore < 19;
-    const corsa = giorno ? (ore - 5) / 14 : ((ore + 5) % 24) / 10;
+    const giorno = ore > ALBA && ore < SERA;
+    const corsa = giorno ? (ore - ALBA) / (SERA - ALBA) : ((ore + 24 - SERA) % 24) / (24 - SERA + ALBA);
+    // Sole e luna si danno il cambio a luci spente: altrimenti tutte le ombre salterebbero da una parte all'altra.
+    const lume = liscia(0, 0.055, Math.min(corsa, 1 - corsa));
+    ora.sole.multiplyScalar(lume);
+    ora.bagliore.multiplyScalar(lume);
     // Il sole gira da est a ovest passando da sud; la luna fa lo stesso, più bassa.
+    // La luce non scende mai sotto i 22 gradi: più radente, ogni albero getterebbe un'ombra di mezzo prato.
     const az = ((giorno ? 74 + 212 * corsa : 118 + 130 * corsa) * Math.PI) / 180;
-    const el = ((giorno ? 5 + 53 * Math.sin(Math.PI * corsa) ** 1.15 : 20 + 24 * Math.sin(Math.PI * corsa)) * Math.PI) / 180;
+    const el = ((giorno ? 22 + 36 * Math.sin(Math.PI * corsa) ** 1.15 : 30 + 16 * Math.sin(Math.PI * corsa)) * Math.PI) / 180;
     const sole = (u.uSole.value as THREE.Vector3).set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
     for (const [n, t] of [['uSoleC', 'sole'], ['uVolta', 'volta'], ['uTerraC', 'terra'], ['uZenit', 'zenit'], ['uMezzo', 'mezzo'], ['uOrizz', 'orizzonte'], ['uBagl', 'bagliore'], ['uNubi', 'nubi'], ['uNubiO', 'nubiOmbra'], ['uFosch', 'foschia']] as const) (u[n].value as THREE.Color).copy(ora[t]);
     u.uDens.value = ora.densita;
     u.uStelle.value = buio * (1 - pioggia);
+    u.uDisco.value = lume;
+    // Un sole basso, o la luna, fanno ombre velate: a piena forza sembrerebbero buchi neri nel prato.
+    u.uForza.value = lume * (giorno ? 0.62 + 0.38 * liscia(0.06, 0.26, Math.min(corsa, 1 - corsa)) : 0.6);
     u.uNuvole.value = 0.42 * (1 - buio) * (1 - pioggia);
     if (this.ultimo.dot(sole) < 0.99995) {
       this.ultimo.copy(sole);

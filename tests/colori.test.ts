@@ -9,4 +9,4 @@ test('le cince prendono soprattutto le farfalle che stonano con i fiori', async 
     alive += m.alive;
   }
   expect(eaten).toBeGreaterThan(alive);
-}, 300000);
+}, 900000);

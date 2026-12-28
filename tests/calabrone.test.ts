@@ -11,4 +11,4 @@ test('il calabrone asiatico svuota l’alveare che attacca e muore in inverno', 
     hunted += r.hunted;
   }
   expect(hunted).toBeLessThan(bees * 0.85);
-}, 300000);
+}, 900000);

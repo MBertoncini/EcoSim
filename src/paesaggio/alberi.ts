@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Rng, hashCode } from '../sim/rng.ts';
-import { H, W, YEAR, type Tree, type World } from '../sim/world.ts';
+import { H, W, YEAR, perScala, type Tree, type World } from '../sim/world.ts';
 import { BUSHES } from '../sim/frutti.ts';
 import { LUCE, NEVE, RUMORE, type Luce } from './luce.ts';
 import { ALTO, type Rilievo } from '../sim/rilievo.ts';
@@ -317,8 +317,8 @@ class Bosco {
 /** Chi guarda: serve a scartare ciò che non si vede. */
 export interface Sguardo {
   occhio: THREE.Vector3;
-  /** Vero se una palla di raggio `r` può entrare nell'inquadratura. */
-  vede(x: number, y: number, z: number, r: number): boolean;
+  /** Vero se una palla di raggio `r`, o l’ombra di ciò che è alto `alto`, può entrare nell’inquadratura. */
+  vede(x: number, y: number, z: number, r: number, alto?: number): boolean;
 }
 
 export class Alberi {
@@ -396,7 +396,7 @@ export class Alberi {
     g.setAttribute('position', p);
     g.setAttribute('normal', base.getAttribute('normal'));
     const e: Pianta[] = [];
-    for (let i = 0; i < 60000 && e.length < 2100; i++) {
+    for (let i = 0; i < 90000 && e.length < perScala(w.scale, 2100, 2100, 3400); i++) {
       const x = r.range(10, W - 10);
       const y = r.range(10, H - 10);
       const k = w.cell(x, y);
@@ -476,7 +476,7 @@ export class Alberi {
     for (const t of w.trees) {
       const s = ALBERO * t.s;
       const z = this.quota(t.id, t.x, t.y);
-      if (!g.vede(t.x, t.y, z + s * 0.5, s * 0.75 + 4)) continue;
+      if (!g.vede(t.x, t.y, z + s * 0.5, s * 0.75 + 4, s)) continue;
       const lag = ((t.id * 0.618) % 1) * 0.25;
       // Le chiome addosso all'obiettivo coprirebbero tutta la scena.
       const d = Math.hypot(t.x - ox, t.y - oy, z + s * 0.6 - oz);

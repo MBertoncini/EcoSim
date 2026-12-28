@@ -52,7 +52,7 @@ export function parseCode(code: string): { land: string; place: Place | null; st
   return { land: m[1], place: m[2] as Place, start };
 }
 
-/** Il clima misurato in un luogo. Un giorno del prato vale un mese, e l'anno comincia a marzo. */
+/** Il clima misurato in un luogo, mese per mese: l'anno comincia a marzo. */
 export class Clima {
   readonly place: Place;
   readonly start: number;

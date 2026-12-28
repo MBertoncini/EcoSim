@@ -40,11 +40,14 @@ void main(){vec4 r0=vec4(0),r1=vec4(0),r2=vec4(0);
 
 const FS = `${TESTA_300}
 in vec3 vR,vN,vC,vT,vP;in vec2 vF;in float vSnow,vZ;out vec4 o;
-uniform vec3 uL,uTint,E;uniform vec3 uVela;uniform float uShell,uDet,uPx,uAlpha,uEmis,uStripe,uLustro,uSquame,uAcqua,uInSole,uApre,uLunga;uniform vec4 uBuco;${LUCE_VIVI}${NOISE}
+uniform vec3 uL,uTint,E;uniform vec3 uVela;uniform float uShell,uDet,uPx,uAlpha,uEmis,uStripe,uLustro,uSquame,uAcqua,uInSole,uApre,uLunga,uPelo;uniform vec4 uBuco;${LUCE_VIVI}${NOISE}
 vec3 day(vec3 c,vec3 n){
  c=mix(c,vec3(.95,.97,1.),vSnow*.3*smoothstep(.35,.95,n.z)*step(uEmis,.3));
  // Sott'acqua i colori si spengono nel verde.
- c=mix(c,vec3(.19,.30,.25)*(.6+.4*dot(c,vec3(.4))),uAcqua);
+ float giu=uPelo-vP.y;
+ c=mix(c,vec3(.19,.30,.25)*(.6+.4*dot(c,vec3(.4))),max(uAcqua,smoothstep(-.05,.45,giu)*.85));
+ // Dove il corpo esce dall'acqua il pelo è bagnato, e intorno c'è un filo di schiuma.
+ c*=1.-.3*smoothstep(-.9,-.1,giu);c=mix(c,vec3(.86,.92,.94),smoothstep(.13,.03,abs(giu+.03))*.6);
  // I disegni hanno già il loro chiaroscuro: qui prendono il colore della luce, dal sole e dal cielo.
  c=pigmento(c);float d=dot(n,uL);
  vec3 l=c*(uSoleC*(.30+.62*smoothstep(-.35,.8,d))*uInSole+mix(uTerraC,uVolta,n.z*.4+.6)*1.12);
@@ -53,6 +56,8 @@ vec3 day(vec3 c,vec3 n){
  // Di notte l'occhio si abitua: chi è vivo si stacca dal buio, con un filo di luna sul bordo.
  return aria(l+(c*vec3(.72,.88,1.12)+vec3(.05,.07,.11)*pow(1.-max(dot(n,E),0.),2.5))*uEmis,vP);}
 void main(){
+ // Sotto il pelo dell'acqua il corpo svanisce in poco spazio.
+ if(uPelo-vP.y>hash(gl_FragCoord.xy*.917)*.9)discard;
  if(uAlpha<.99&&hash(gl_FragCoord.xy*.731)>uAlpha)discard;
  vec3 n=normalize(vN);float orlo=0.,dentro=0.;
  if(uApre>0.){
@@ -129,6 +134,8 @@ export interface Manto {
   vela?: [number, number, number];
   /** Quanto è immerso, 0..1. */
   acqua?: number;
+  /** Quota del pelo dell'acqua, per chi guada o nuota con la schiena fuori. */
+  pelo?: number;
   /** Pixel per unità di mondo, lì dove sta. */
   px: number;
   /** Quanto prende il sole, 0..1. */
@@ -285,6 +292,7 @@ export class Pelliccia {
     gl.uniform1f(u.uLustro, altro?.lustro ?? 0);
     gl.uniform1f(u.uSquame, altro?.squame ?? 0);
     gl.uniform1f(u.uAcqua, m.acqua ?? 0);
+    gl.uniform1f(u.uPelo, m.pelo ?? -1e4);
     gl.uniform1f(u.uAlpha, m.alpha);
     gl.uniform1f(u.uEmis, m.glow);
     gl.uniform1f(u.uStripe, m.stripe);
