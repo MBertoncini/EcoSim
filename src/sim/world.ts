@@ -1,3 +1,4 @@
+import { volaAquila } from './volo.ts';
 import { Rng, hashCode, makeNoise } from './rng.ts';
 import { Fauna, dependent, isBeast } from './fauna.ts';
 import { STOCK, growAlgae, isAquatic, liveInWater, sameWater, stock, swim } from './pesci.ts';
@@ -5,6 +6,7 @@ import type { Zone } from './forme.ts';
 import { Stirpe } from './stirpe.ts';
 import { Paura } from './paura.ts';
 import { Frutti } from './frutti.ts';
+import { Cronaca } from './cronaca.ts';
 import { Salute, type Ill } from './salute.ts';
 import { Mente, type Impegno, type Lampo, type Ricordo } from './mente.ts';
 import { OUTLET, SPRING, TORRENT, makeAcqua, type Acqua, type Pond, type Site } from './acqua.ts';
@@ -236,6 +238,13 @@ export interface Animal {
   breath: number;
   /** Velocità di chi cammina, in unità al secondo: si prende e si perde poco per volta. */
   vel: number;
+  /** Chi cammina e non avanza: dov'era all'ultimo controllo, da quanti controlli è fermo, e fino a quando gira al largo verso `giroX`, `giroY`. */
+  sostaX: number;
+  sostaY: number;
+  fermo: number;
+  giro: number;
+  giroX: number;
+  giroY: number;
   ill: Ill | null;
   /** Malattie da cui è guarito e che non può riprendere. */
   scars: number;
@@ -257,7 +266,7 @@ export interface Animal {
   errand: Impegno | null;
 }
 /** Ciò che un animale appena nato non ha ancora. Serve anche ai prati salvati prima. */
-export const unmarked = (): Pick<Animal, 'fear' | 'breath' | 'vel' | 'ill' | 'scars' | 'ticks' | 'seeds' | 'song' | 'rival' | 'band' | 'story' | 'memory' | 'recall' | 'errand'> => ({ fear: 0, breath: 1, vel: 0, ill: null, scars: 0, ticks: 0, seeds: null, song: 0.5, rival: 0, band: 0, story: [], memory: [], recall: null, errand: null });
+export const unmarked = (): Pick<Animal, 'fear' | 'breath' | 'vel' | 'sostaX' | 'sostaY' | 'fermo' | 'giro' | 'giroX' | 'giroY' | 'ill' | 'scars' | 'ticks' | 'seeds' | 'song' | 'rival' | 'band' | 'story' | 'memory' | 'recall' | 'errand'> => ({ fear: 0, breath: 1, vel: 0, sostaX: 0, sostaY: 0, fermo: 0, giro: 0, giroX: 0, giroY: 0, ill: null, scars: 0, ticks: 0, seeds: null, song: 0.5, rival: 0, band: 0, story: [], memory: [], recall: null, errand: null });
 
 export interface Queen {
   name: string;
@@ -391,13 +400,18 @@ const HIDDEN = new Set([
   'dorme nel cavo di un albero', 'dorme nella tana', 'dorme sotto le foglie', 'trattiene il fiato nella tana',
   'sverna tra le foglie secche', 'sverna sotto la corteccia', 'accucciato nel folto', 'dorme in fondo al cunicolo',
   'sotto un sasso', 'dorme sotto un sasso', 'in un buco tra le radici', 'dorme tra le radici',
-  'accucciato tra le rocce', 'appeso nella grotta', 'dorme a testa in giù nella grotta', 'dorme nel nido di rametti', 'in una crepa tra i sassi', 'dorme tra i sassi', 'nella lestra', 'dorme in un cespuglio',
+  'accucciato tra le rocce', 'appeso nella grotta', 'dorme a testa in giù nella grotta', 'dorme nel nido di rametti', 'in una crepa tra i sassi', 'dorme tra i sassi', 'nella lestra', 'dorme in un cespuglio', 'sta sott’acqua',
 ]);
 /** Al riparo in un nido, una tana o un rifugio: non si vede e non si può catturare. */
 export const hidden = (a: Animal): boolean => (a.kind === 'cicogna' || a.kind === 'aquila' ? false : HIDDEN.has(a.state) || (a.kind === 'uovo' && a.home > 0));
 /** Un animale può riprodursi solo da adulto. */
 export const mature = (a: Animal): boolean => a.age >= (MATING[a.kind]?.adult ?? Infinity);
 
+/** Chi una rana non vuole avere vicino. Gli animali grossi la spaventano anche se non la cercano. */
+const FROG_FOES = new Set<Kind>(['cicogna', 'biscia', 'volpe', 'corvo', 'riccio']);
+const PLUNGE = 'si tuffa in acqua';
+const BOLT = 'balza via nell’erba';
+const UNDER = 'sta sott’acqua';
 const FROG_FOOD = new Set<Kind>(['ape', 'fuco', 'regina', 'farfalla', 'formica', 'coccinella', 'larva', 'bruco', 'vespa', 'effimera', 'libellula', 'gerride', 'cavalletta']);
 /** Anni per arrivare alla piena altezza. */
 const GROW = 5;
@@ -485,6 +499,7 @@ export class World extends Sheet {
   readonly frutti = new Frutti();
   readonly salute = new Salute();
   readonly mente = new Mente();
+  readonly cronaca = new Cronaca();
   /** Cosa sta succedendo proprio adesso. */
   scenes: Scene[] = [];
   /** Chi si sta aggiornando: è lui il protagonista di ciò che finisce nel diario. */
@@ -561,6 +576,8 @@ export class World extends Sheet {
   private genSeen = 0;
   private tadpoles = 0;
   private frogs = 0;
+  /** Le rane di questo passo: ognuna tiene d'occhio dove si siedono le altre. */
+  #toads: Animal[] = [];
   private hornets: Animal[] = [];
   private queens: Animal[] = [];
   private hueStart = -1;
@@ -1083,8 +1100,36 @@ export class World extends Sheet {
     return Math.max(0, 2 - t) * 0.08 + Math.max(0, t - 30) * 0.08 + 0.6 * parched(a.kind, a.genes, dryness(this.wet[this.cell(x, y)])) + this.snowAt(x, y) * 0.35 + this.terra.rock[this.cell(x, y)] * 0.5;
   }
 
-  /** Quanto un posto sta stretto a chi ha un ambiente suo; per tutti gli altri conta il clima. */
+  /** Pendenza della cella: 1 vuol dire 45 gradi. */
+  steep(x: number, y: number): number {
+    return this.rilievo.ripido[this.cell(x, y)];
+  }
+  /** Oltre quale pendenza a chi cammina non piace stare. */
+  ledge(kind: Kind): number {
+    return kind === 'camoscio' ? 1.3 : kind === 'marmotta' ? 1.1 : 1;
+  }
+  /** Il punto meno ripido intorno a un posto: qui ci si ferma, si dorme, si alza la testa. */
+  flat(x: number, y: number, r: number): [number, number] {
+    let best: [number, number] = [x, y];
+    let least = this.steep(x, y);
+    for (let i = 0; i < 8 && least > 0.5; i++) {
+      const h = i * 2.4;
+      const [px, py] = [x + Math.cos(h) * r * (0.4 + 0.08 * i), y + Math.sin(h) * r * (0.4 + 0.08 * i)];
+      if (!this.inside(px, py, 10) || this.isWater(px, py)) continue;
+      const s = this.steep(px, py);
+      if (s >= least) continue;
+      least = s;
+      best = [px, py];
+    }
+    return best;
+  }
+
+  /** Quanto un posto sta stretto a chi ha un ambiente suo; per tutti gli altri conta il clima. E a nessuno che cammini piace una parete. */
   unease(a: Animal, x: number, y: number): number {
+    const wall = GAMBE[a.kind as Beast] ? Math.max(0, this.steep(x, y) - this.ledge(a.kind)) : 0;
+    return this.climate(a, x, y) + Math.min(2, wall * 0.9);
+  }
+  private climate(a: Animal, x: number, y: number): number {
     const k = this.cell(x, y);
     const { height, arid, forest, heat } = this.terra;
     switch (a.kind) {
@@ -1308,7 +1353,7 @@ export class World extends Sheet {
     this.settle('farfalla', 260);
     this.settle('coccinella', big ? 420 : 250);
     this.settle('ragno', 180);
-    this.settle('rana', 70);
+    this.settle('rana', big ? 60 : 70);
     for (const a of this.animals) a.age = r.range(0, a.maxAge * 0.5);
     stockHoppers(this, 260);
     this.fillWaters();
@@ -1329,6 +1374,11 @@ export class World extends Sheet {
       a.age = MATING[kind]?.adult ?? 0;
       a.female = i % 2 === 0;
       a.name = makeName(a.id, a.female);
+      if (kind !== 'rana') continue;
+      [a.x, a.y] = this.nook(a, true);
+      a.px = a.tx = a.x;
+      a.py = a.ty = a.y;
+      this.#toads.push(a);
     }
   }
 
@@ -1352,7 +1402,73 @@ export class World extends Sheet {
       const { d, level } = this.basin(sx, sy);
       if (d > level && d < level + 0.3) return [sx, sy];
     }
+    const ang = x === undefined || y === undefined ? this.rng.range(0, Math.PI * 2) : Math.atan2((y - p.y) / p.ry, (x - p.x) / p.rx) + this.rng.gauss() * 0.2;
+    return this.bank(this.ponds.indexOf(p), ang) ?? [p.x, p.y];
+  }
+  /** Dove la riva di uno stagno incontra una direzione: dal centro verso fuori finché finisce l'acqua, e poi `m` passi. */
+  bank(i: number, ang: number, m = 1.2): [number, number] | null {
+    const p = this.ponds[i];
+    const [c, s] = [Math.cos(ang) * p.rx, Math.sin(ang) * p.ry];
+    const long = dist(c, s);
+    for (let q = 0.2; q < 1.9; q += 1.2 / long) {
+      const [x, y] = [p.x + c * q, p.y + s * q];
+      if (!this.inside(x, y, 9)) return null;
+      const k = this.cell(x, y);
+      if (this.pondAt[k] !== i) return null;
+      if (this.pond[k] > this.levels[i]) return [x + (c / long) * m, y + (s / long) * m];
+    }
+    return null;
+  }
+  #landings: Acqua['fords'] | null = null;
+  /** I guadi che si raggiungono davvero: in fondo a una forra l'acqua si vede e non si beve. */
+  private get landings(): Acqua['fords'] {
+    return (this.#landings ??= this.acqua.fords.filter((f) => {
+      let sum = 0;
+      for (let i = 0; i < 8; i++) sum += this.steep(f.x + Math.cos(i * 0.785) * 8, f.y + Math.sin(i * 0.785) * 8);
+      return sum < 7;
+    }));
+  }
+  /** Un posto dove bere tutto per sé: la riva più vicina, ma ognuno la raggiunge in un punto diverso. */
+  beach(x: number, y: number, m = 1.2): [number, number] {
+    let pond = -1;
+    let bd = Infinity;
+    this.ponds.forEach((p, i) => {
+      if (this.levels[i] < 0.35) return;
+      const d = dist(p.x - x, p.y - y);
+      const far = d - (d * this.levels[i]) / Math.max(0.01, dist((x - p.x) / p.rx, (y - p.y) / p.ry));
+      if (far >= bd) return;
+      bd = far;
+      pond = i;
+    });
+    const brooks: [number, number][] = [];
+    let near = Infinity;
+    for (const f of this.landings) {
+      if (Math.abs(f.x - x) > bd || this.flows[f.run] < 0.2) continue;
+      const d = dist(f.x - x, f.y - y);
+      if (d > bd || d > near + 26) continue;
+      near = Math.min(near, d);
+      brooks.push([f.x, f.y]);
+    }
+    if (brooks.length) {
+      const close = brooks.filter(([fx, fy]) => dist(fx - x, fy - y) < near + 26);
+      const [fx, fy] = this.rng.pick(close);
+      return [fx + this.rng.gauss() * 2.5, fy + this.rng.gauss() * 2.5];
+    }
+    if (pond < 0) return this.drink(x, y);
+    const p = this.ponds[pond];
+    const ang = Math.atan2((y - p.y) / p.ry, (x - p.x) / p.rx);
+    for (let i = 0; i < 6; i++) {
+      const spot = this.bank(pond, ang + this.rng.gauss() * Math.min(0.5, 26 / p.rx) * (1 + i * 0.4), m);
+      if (spot) return spot;
+    }
     return [p.x, p.y];
+  }
+  /** Da che parte è l'acqua, se è a portata di muso. */
+  edge(x: number, y: number, dir: number): number | null {
+    for (const r of [2, 3.6]) for (const turn of [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, Math.PI]) {
+      if (this.isWater(x + Math.cos(dir + turn) * r, y + Math.sin(dir + turn) * r)) return dir + turn;
+    }
+    return null;
   }
   water(x: number, y: number): [number, number] {
     const p = this.nearestPond(x, y);
@@ -1522,11 +1638,13 @@ export class World extends Sheet {
       this.mente.tick(this);
       if (this.scenes.length) this.scenes = this.scenes.filter((s) => this.time - s.t < 9);
     }
+    if (this.tick % 10 === 5) this.cronaca.tick(this);
     if (this.tick % 100 === 50) {
       this.updateWood();
       this.frutti.stamp(this);
     }
     this.hornets.length = 0;
+    this.#toads.length = 0;
     this.queens.length = 0;
     const crowd = (this.ranged = this.animals);
     if (this.nexts.length <= crowd.length) this.nexts = new Int32Array(crowd.length * 2);
@@ -1535,6 +1653,7 @@ export class World extends Sheet {
       const a = crowd[i - 1];
       if (a.kind === 'vespa') this.hornets.push(a);
       else if (a.kind === 'regina') this.queens.push(a);
+      else if (a.kind === 'rana') this.#toads.push(a);
       const c = Math.floor(a.y / RANGE) * RW + Math.floor(a.x / RANGE);
       this.nexts[i] = this.heads[c];
       this.heads[c] = i;
@@ -2043,12 +2162,25 @@ export class World extends Sheet {
 
   /** Muove verso un punto; restituisce la distanza rimasta. */
   go(a: Animal, x: number, y: number, z: number, speed: number): number {
-    const dx = x - a.x;
-    const dy = y - a.y;
-    const d = dist(dx, dy);
+    // Una meta oltre il bordo non si raggiunge mai: chi la inseguiva restava appeso lì per ore.
+    x = clamp(x, 5.5, W - 5.5);
+    y = clamp(y, 5.5, H - 5.5);
+    let dx = x - a.x;
+    let dy = y - a.y;
+    let d = dist(dx, dy);
     const info = ANIMALS[a.kind];
     const beast = isBeast(a);
+    const [goalX, goalY] = [x, y];
+    if (beast && GAMBE[a.kind] && z < 1.2 && this.blocked(a, d)) {
+      // La strada diritta è chiusa: prima si gira al largo, poi si riprova da lì.
+      [x, y] = [a.giroX, a.giroY];
+      dx = x - a.x;
+      dy = y - a.y;
+      d = dist(dx, dy);
+      if (d < 1.5) a.giro = 0;
+    }
     if (info.fins) return swim(this, a, x, y, speed);
+    if (a.kind === 'aquila') return volaAquila(this, a, x, y, z, speed, DT, W, H);
     let v = speed * a.genes.speed * DT;
     if (a.ill) v *= this.salute.vigor(a);
     a.z += (z - a.z) * (d < 2 ? 0.3 : 0.08);
@@ -2113,7 +2245,41 @@ export class World extends Sheet {
     a.dir += turn * (corre ? 1 : 0.35);
     a.moving = true;
     if (beast) this.paura.tread(a);
-    return dist(x - a.x, y - a.y);
+    return dist(goalX - a.x, goalY - a.y);
+  }
+
+  /**
+   * Vero se chi cammina sta aggirando un ostacolo. Ogni cinque secondi si guarda se è avanzato: dopo due volte
+   * nello stesso posto, davanti a una parete o a un burrone, sceglie un punto praticabile lì attorno e ci passa.
+   */
+  private blocked(a: Animal & { kind: Beast }, d: number): boolean {
+    if ((this.tick + a.id) % 50 === 0) {
+      const still = d > 4 && dist(a.x - a.sostaX, a.y - a.sostaY) < 4;
+      a.fermo = still ? a.fermo + 1 : 0;
+      a.sostaX = a.x;
+      a.sostaY = a.y;
+      if (a.fermo >= 2 && a.state !== 'fugge') {
+        a.fermo = 0;
+        const foot = GAMBE[a.kind]!.piede;
+        let least = Infinity;
+        for (let i = 0; i < 12; i++) {
+          const h = this.rng.range(0, Math.PI * 2);
+          const r = this.rng.range(14, 34);
+          const [x, y] = [a.x + Math.cos(h) * r, a.y + Math.sin(h) * r];
+          if (!this.inside(x, y, 10) || !this.firm(x, y)) continue;
+          // Conta tutta la strada, non solo l'arrivo.
+          let worst = 0;
+          for (let s = 0.2; s < 1.1; s += 0.2) worst = Math.max(worst, this.steep(a.x + (x - a.x) * s, a.y + (y - a.y) * s));
+          const cost = Math.max(0, worst - foot * 0.6) * 4 + this.rng.next() * 0.8;
+          if (cost >= least) continue;
+          least = cost;
+          a.giroX = x;
+          a.giroY = y;
+        }
+        if (least < Infinity) a.giro = this.time + 10;
+      }
+    }
+    return a.giro > this.time;
   }
 
   wander(a: Animal, speed: number, z: number): void {
@@ -2150,6 +2316,7 @@ export class World extends Sheet {
         a.tx = clamp(a.x - (a.tx - a.x), 14, W - 14);
         a.ty = clamp(a.y - (a.ty - a.y), 14, H - 14);
       }
+      if (GAMBE[a.kind as Beast] && this.steep(a.tx, a.ty) > this.ledge(a.kind)) [a.tx, a.ty] = this.flat(a.tx, a.ty, 22);
     }
     this.go(a, a.tx, a.ty, z, speed);
   }
@@ -2188,7 +2355,8 @@ export class World extends Sheet {
   // ------------------------------------------------------ riproduzione
 
   private eligible(a: Animal, b: Animal): boolean {
-    if (b.kind !== a.kind || !b.female || b.dead || b.gone || hidden(b) || b.sire || b.partner || b.cooldown > 0 || b.energy < 0.45 || !mature(b)) return false;
+    // Chi è già in cammino non torna indietro perché lei è rientrata: va a chiamarla alla tana.
+    if (b.kind !== a.kind || !b.female || b.dead || b.gone || (hidden(b) && (!isBeast(a) || a.crush !== b.id || b.state === 'in letargo')) || b.sire || b.partner || b.cooldown > 0 || b.energy < (isBeast(b) ? 0.42 - 0.1 * this.fauna.need(b.kind) : 0.45) || !mature(b)) return false;
     if (a.kind === 'lupo' && !this.fauna.leads(b)) return false;
     if (ANIMALS[a.kind].fins && !sameWater(this, a, b)) return false;
     return b.suitor === a.id || this.tick - b.suitorTick >= 10;
@@ -2201,7 +2369,7 @@ export class World extends Sheet {
     const weigh = (b: Animal, d: number): void => {
       if (d >= bd || !this.eligible(a, b)) return;
       // Chi ha già avuto piccoli con lei la cerca per prima.
-      const seems = d * aloof(a.kind, a.genes, b.genes) * (isBeast(a) && a.memory.length ? 1 - 0.5 * this.mente.bond(this, a, b) : 1);
+      const seems = d * aloof(a.kind, a.genes, b.genes) * (isBeast(a) && a.memory.length ? 1 - 0.5 * this.mente.bond(this, a, b) : 1) * (isBeast(a) && this.stirpe.kinship(a.id, b.id) > 0.12 ? 3 : 1);
       if (seems >= bd) return;
       bd = seems;
       best = b;
@@ -2213,35 +2381,39 @@ export class World extends Sheet {
 
   /** Il maschio cerca e corteggia, la femmina sceglie. Vero se il maschio è occupato. */
   courtship(a: Animal, r: number, speed: number): boolean {
-    if (a.female || a.cooldown > 0 || a.energy < 0.5 || (this.season === 3 && !isBeast(a)) || !mature(a)) return false;
+    const big = isBeast(a);
+    if (a.female || a.cooldown > 0 || a.energy < (big ? (a.crush ? 0.28 : 0.44 - 0.1 * this.fauna.need(a.kind)) : 0.5) || (this.season === 3 && !isBeast(a)) || !mature(a)) return false;
     const info = MATING[a.kind]!;
     // Chi non ha ancora trovato nessuno si guarda intorno due volte al secondo, non a ogni passo.
     if (a.state !== info.court && (this.tick + a.id) % 5) return false;
     // Chi ha già scelto la segue, e solo ogni mezzo secondo controlla se ce n'è una più vicina.
     let f = a.crush && (this.tick + a.id) % 5 ? (this.animal(a.crush) ?? null) : null;
     if (!f || !this.eligible(a, f)) f = this.findMate(a, r);
+    // Un altro è arrivato prima: ci ripensa un momento, invece di partire e fermarsi a ogni passo.
+    if (!f && a.crush && isBeast(a)) a.cooldown = 8;
     a.crush = f ? f.id : 0;
     if (!f) return false;
     a.state = info.court;
     a.target = 0;
     const d = this.go(a, f.x, f.y, f.z + (ANIMALS[a.kind].flies ? 0.5 : 0), speed);
-    const big = isBeast(a);
     if (d < (big ? 14 : 5)) {
       f.suitor = a.id;
       f.suitorTick = this.tick;
-    }
+      // Il richiamo di un vertebrato arriva lontano: lei lo sente e può andargli incontro, se non ne segue già un altro.
+    } else if (big && this.tick - f.suitorTick >= 10 && this.animal(f.suitor)?.crush !== f.id) f.suitor = a.id;
     if (d > (big ? 3 : 0.9)) return true;
     a.dance += DT;
     if (a.dance < 2.5) return true;
     a.dance = 0;
+    const rare = isBeast(a) ? this.fauna.need(a.kind) : 0;
     // I vertebrati riconoscono i parenti stretti, quasi sempre, e li evitano.
     // Gli uccelli scelgono chi canta come il loro padre.
-    if (SINGERS.has(a.kind) && this.rng.chance(1.6 * Math.max(0, Math.abs(a.song - f.song) - 0.18))) {
+    if (SINGERS.has(a.kind) && this.rng.chance(1.6 * (1 - 0.8 * rare) * Math.max(0, Math.abs(a.song - f.song) - 0.18))) {
       a.state = 'respinto';
       a.cooldown = 8;
       return true;
     }
-    if (big && this.stirpe.kinship(a.id, f.id) > 0.12 && this.rng.chance(0.75)) {
+    if (big && this.stirpe.kinship(a.id, f.id) > 0.12 && this.rng.chance(0.75 - 0.35 * rare)) {
       a.state = 'respinto';
       a.cooldown = 14;
       return true;
@@ -2249,7 +2421,7 @@ export class World extends Sheet {
     // Preferisce chi è in forze, grande e agile: è la selezione sessuale.
     // E preferisce chi le somiglia: chi viene da un altro ambiente porta geni sbagliati per i figli.
     // I ragni sono lenti e ne incontrano pochi: scelgono meno.
-    if (this.rng.chance(clamp(0.15 + 0.3 * a.energy + 0.4 * (a.genes.size * a.genes.speed - 0.5), 0.1, 0.95) * attraction(a.kind, a.genes, f.genes, this.count(a.kind) < (isBeast(a) ? 40 : a.kind === 'ragno' ? 250 : 100)) * (big && this.mente.about(this, f, 'rivale', a.id) ? 1.25 : 1))) {
+    if (this.rng.chance(clamp(0.15 + 0.45 * rare + 0.3 * a.energy + 0.4 * (a.genes.size * a.genes.speed - 0.5), 0.1, 0.95) * attraction(a.kind, a.genes, f.genes, this.count(a.kind) < (isBeast(a) ? 40 : a.kind === 'ragno' ? 250 : 100)) * (big && this.mente.about(this, f, 'rivale', a.id) ? 1.25 : 1))) {
       a.partner = f.id;
       f.partner = a.id;
       a.timer = f.timer = info.secs;
@@ -2963,13 +3135,14 @@ export class World extends Sheet {
     a.load += (DT * this.here) / 75;
     if (a.load >= 1) {
       // La riva nutre poche rane: molti ranocchi partono in cerca di un altro stagno.
-      if (!this.rng.chance(1 / (1 + (this.frogs / 80) ** 2))) {
+      if (!this.rng.chance(1 / (1 + (this.frogs / (this.scale > 1 ? 66 : 80)) ** 2))) {
         a.dead = true;
         a.state = 'partito';
         return;
       }
       this.turn(a, 'rana');
-      [a.tx, a.ty] = this.shore(a.x, a.y);
+      // La riva dov'è nato è già piena di fratelli: il ranocchio va a cercarsi un posto suo.
+      [a.tx, a.ty] = this.nook(a, true);
       a.timer = 0;
       a.energy = 0.7;
       a.state = 'esce dall’acqua';
@@ -2995,6 +3168,116 @@ export class World extends Sheet {
     return d;
   }
 
+  /** Un posto dove una rana potrebbe stare: la riva, l'acqua bassa, un ruscello, l'erba umida. */
+  private damp(a: Animal, roam: boolean, love: boolean): [number, number] | null {
+    const r = this.rng;
+    const u = r.next();
+    if (u < (love ? 0.86 : 0.55)) {
+      let i = this.pondAt[this.cell(a.x, a.y)];
+      if (roam || this.levels[i] < 0.35) {
+        // Gli stagni lunghi hanno posto per più rane.
+        let best = -1;
+        this.ponds.forEach((p, k) => {
+          const far = dist(p.x - a.x, p.y - a.y) - p.rx;
+          if (this.levels[k] < 0.4 || p.kind === 'quota' || far > 330) return;
+          const s = r.next() ** (1 / (p.rx + p.ry));
+          if (s <= best) return;
+          best = s;
+          i = k;
+        });
+      }
+      const p = this.ponds[i];
+      const ang = roam ? r.range(0, Math.PI * 2) : Math.atan2((a.y - p.y) / p.ry, (a.x - p.x) / p.rx) + (r.gauss() * 16) / p.rx;
+      return this.bank(i, ang, r.range(-2.2, 2.6));
+    }
+    if (u < (love ? 0.95 : 0.78)) {
+      const f = r.pick(this.acqua.fords);
+      const reach = roam ? 260 : 45;
+      if (this.flows[f.run] < 0.2 || Math.abs(f.x - a.x) > reach || Math.abs(f.y - a.y) > reach) return null;
+      return [f.x + r.gauss() * 3, f.y + r.gauss() * 3];
+    }
+    const wide = roam ? 60 : 15;
+    const [x, y] = [a.x + r.gauss() * wide, a.y + r.gauss() * wide * 0.8];
+    const k = this.cell(x, y);
+    return this.wet[k] > 0.42 && (this.pond[k] < 1.9 || this.acqua.stream[k] < 9) && !this.isWater(x, y) ? [x, y] : null;
+  }
+  /** Il posto di una rana: lontano da quelli delle altre. In amore i maschi si sentono, ma nessuno sta addosso a un altro. */
+  private nook(a: Animal, roam: boolean): [number, number] {
+    const love = this.season <= 1 && mature(a) && a.cooldown <= 0;
+    const gap = love ? 8 : 15;
+    let best: [number, number] = [a.x, a.y];
+    let top = -Infinity;
+    for (let i = 0; i < 14; i++) {
+      const spot = this.damp(a, roam, love);
+      if (!spot || !this.inside(spot[0], spot[1], 9) || this.terra.heat[this.cell(...spot)] < -5) continue;
+      let near = 60;
+      for (const f of this.#toads) if (f !== a) near = Math.min(near, dist(f.tx - spot[0], f.ty - spot[1]));
+      const s = (2.5 * Math.min(near, gap)) / gap + (love && !a.female ? (near > gap && near < gap * 3.5 ? 0.5 : 0) : near / 80) - dist(spot[0] - a.x, spot[1] - a.y) / (roam ? 500 : 60);
+      if (s <= top) continue;
+      top = s;
+      best = spot;
+    }
+    return best;
+  }
+  /** Un'ombra che si avvicina: un tuffo, e si resta sotto finché non è passata. Vero se è occupata a salvarsi. */
+  private plunge(a: Animal): boolean {
+    if (a.state === UNDER) {
+      a.timer -= DT;
+      a.z = 0;
+      if (a.timer > 0) return true;
+      a.state = 'in agguato';
+      a.tx = a.x;
+      a.ty = a.y;
+      a.timer = this.rng.range(2, 6);
+      return false;
+    }
+    if (a.state === PLUNGE || a.state === BOLT) {
+      const left = this.go(a, a.tx, a.ty, 0, ANIMALS.rana.speed * 1.9);
+      a.z = this.isWater(a.x, a.y) ? 0 : 0.5 + Math.abs(Math.sin(this.time * 4 + a.id)) * 1.4;
+      a.timer -= DT;
+      if (left > 0.8 && a.timer > 0) return true;
+      const wet = this.isWater(a.x, a.y);
+      a.state = wet ? UNDER : 'in agguato';
+      a.timer = wet ? this.rng.range(4, 9) : this.rng.range(6, 14);
+      a.tx = a.x;
+      a.ty = a.y;
+      return wet;
+    }
+    if ((this.tick + a.id) % 5) return false;
+    const foe = this.first(a.x, a.y, 8, (b, d) => {
+      const foes = FROG_FOES.has(b.kind);
+      if (!(foes || BIG.has(b.kind)) || b.z > 4 || hidden(b)) return false;
+      // Chi striscia verso di lei con pazienza a volte non lo vede arrivare.
+      return b.target === a.id ? d < 6 && this.rng.chance(0.12) : b.moving && d < (foes ? 6 : 8);
+    });
+    if (!foe) return false;
+    const { pond, d, level } = this.basin(a.x, a.y);
+    a.timer = 4;
+    a.state = PLUNGE;
+    if (d < level + 0.5 && level > 0.35) {
+      const h = Math.atan2(pond.y - a.y, pond.x - a.x);
+      for (let r = 3; r < 20; r += 2) {
+        a.tx = a.x + Math.cos(h) * r;
+        a.ty = a.y + Math.sin(h) * r;
+        const b = this.basin(a.tx, a.ty);
+        if (b.d < b.level * 0.88) return true;
+      }
+    }
+    if (this.acqua.stream[this.cell(a.x, a.y)] < 6) {
+      const f = this.acqua.fords.reduce((p, q) => (dist(q.x - a.x, q.y - a.y) < dist(p.x - a.x, p.y - a.y) ? q : p));
+      if (dist(f.x - a.x, f.y - a.y) < 12 && this.isWater(f.x, f.y)) {
+        [a.tx, a.ty] = [f.x, f.y];
+        return true;
+      }
+    }
+    // Lontano dall'acqua restano le zampe.
+    a.state = BOLT;
+    const h = Math.atan2(a.y - foe.y, a.x - foe.x) + this.rng.gauss() * 0.4;
+    a.tx = clamp(a.x + Math.cos(h) * 11, 9, W - 9);
+    a.ty = clamp(a.y + Math.sin(h) * 11, 9, H - 9);
+    return true;
+  }
+
   private frog(a: Animal, cold: boolean, pace: number): void {
     a.energy -= (DT / 540) * pace * this.toll;
     // Moscerini e larve sull'acqua: il cibo che la simulazione non mostra.
@@ -3004,12 +3287,21 @@ export class World extends Sheet {
       const label = 'sverna sul fondo dello stagno';
       if (a.state !== label) {
         a.state = label;
-        [a.tx, a.ty] = this.water(a.x, a.y);
+        let top = -1;
+        for (let i = 0; i < 6; i++) {
+          const [x, y] = this.water(a.x, a.y);
+          let near = 30;
+          for (const f of this.#toads) if (f !== a) near = Math.min(near, dist(f.tx - x, f.ty - y));
+          if (near <= top) continue;
+          top = near;
+          [a.tx, a.ty] = [x, y];
+        }
       }
       if (dist(a.tx - a.x, a.ty - a.y) > 1) this.hop(a, a.tx, a.ty);
       else a.z = 0;
       return;
     }
+    if (this.plunge(a)) return;
     if (a.state === 'lancia la lingua') {
       a.timer -= DT;
       if (a.timer > 0) return;
@@ -3058,6 +3350,8 @@ export class World extends Sheet {
       if (!a.female && mature(a) && a.cooldown <= 0 && this.light < 0.5 && dist(a.tx - a.x, a.ty - a.y) < 1) {
         a.state = 'gracida';
         a.z *= 0.8;
+        a.timer -= DT;
+        if (a.timer <= 0) this.shift(a);
         return;
       }
     }
@@ -3065,14 +3359,23 @@ export class World extends Sheet {
       a.state = 'in agguato';
       a.z *= 0.7;
       a.timer -= DT;
-      if (a.timer <= 0) {
-        a.timer = this.rng.range(14, 34);
-        [a.tx, a.ty] = this.shore(a.x, a.y);
-      }
+      if (a.timer <= 0) this.shift(a);
       return;
     }
-    a.state = 'saltella lungo la riva';
+    a.state = this.pond[this.cell(a.x, a.y)] > 1.5 ? 'saltella nell’erba umida' : 'saltella lungo la riva';
     this.hop(a, a.tx, a.ty);
+  }
+  /** Una rana cambia posto di poco e di rado, a meno che non sia troppo stretta fra le altre. */
+  private shift(a: Animal): void {
+    let tight = 0;
+    for (const f of this.#toads) if (f !== a && dist(f.x - a.x, f.y - a.y) < 8) tight++;
+    if (!tight && this.rng.chance(0.4)) {
+      a.timer = this.rng.range(14, 40);
+      a.dir += this.rng.gauss();
+      return;
+    }
+    a.timer = this.rng.range(20, 55);
+    [a.tx, a.ty] = this.nook(a, tight > 1 && this.rng.chance(0.6));
   }
 
   private ant(a: Animal, cold: boolean): void {

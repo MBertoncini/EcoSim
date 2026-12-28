@@ -1,10 +1,17 @@
-import type { Beast } from '../sim/species.ts';
+import { VERT, type Beast } from '../sim/species.ts';
 import { C, glance, type Moto } from './moto.ts';
 
 /** I gesti di un uccello posato: valgono per la figura piatta e per il corpo in tre dimensioni. Angoli in radianti, positivi verso l'alto. */
 const TAU = Math.PI * 2;
 const frac = (v: number): number => v - Math.floor(v);
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
+const smooth = (a: number, b: number, v: number): number => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** I canali che un'aquila in volo prende in prestito: ali chiuse in picchiata, freno, artigli avanti, ventaglio della coda. */
+export const VOLO = { picchia: C.crouch, frena: C.rear, artigli: C.kick, coda: C.spread } as const;
 
 export interface Gesti {
   /** Quanto si stacca da terra, nella stessa misura di `n`. */
@@ -140,4 +147,32 @@ export function gestiUccello(m: Moto, kind: Beast, n: number, walks: boolean): G
     neck += (-0.4 + Math.sin(t * 19) * 0.2) * q;
   }
   return { lift, pitch, neck, head, reach, flutter, one };
+}
+
+/** L'aquila sta quasi sempre ad ali ferme: pochi colpi profondi, poi lunghe planate; frena con ali e coda aperte. */
+export function battitoAquila(m: Moto, flying: boolean, dt: number): void {
+  const w = m.want;
+  const { a, t, climb } = m;
+  const caccia = a.state === 'scende in picchiata';
+  const giu = caccia ? smooth(-2, -9, climb) : 0;
+  // Sopra la preda e sopra il posatoio rallenta: è il momento di aprire tutto.
+  const preda = caccia ? smooth(12, 5, a.z) : 0;
+  const frena = flying ? Math.max(preda, caccia ? 0 : smooth(VERT.aquila.walk * 0.62, VERT.aquila.walk * 0.3, m.speed)) : 0;
+  w[VOLO.picchia] = flying ? Math.max(giu * (1 - preda), caccia ? 0.35 * (1 - preda) : 0) : 0;
+  w[VOLO.frena] = frena;
+  w[VOLO.artigli] = flying ? Math.max(preda, frena) : 0;
+  const cima = a.state === 'volteggia sopra le cime' || a.state === 'volteggia in coppia';
+  w[VOLO.coda] = Math.max(frena, (cima ? 0.5 : 0.22) * (1 - giu));
+  let power = 0;
+  if (flying) {
+    if (giu > 0.3 && !preda) power = 0;
+    else if (frena > 0.3) power = 0.75;
+    // Una volta in quota la porta su l'aria calda, ad ali ferme.
+    else if (climb > 2.5 && !(cima && a.z > 16)) power = 1;
+    else if (cima) power = frac(t * 0.06 + a.id * 0.37) < 0.075 ? 0.8 : 0;
+    else power = frac(t * 0.13 + a.id * 0.37) < (climb > 0.8 ? 0.6 : 0.26) ? 0.9 : 0;
+  }
+  w[C.wing] = power;
+  // Circa due colpi al secondo: di più farebbe piccione.
+  m.flap += dt * TAU * 2.1 * (0.45 + 0.55 * Math.max(m.pose[C.wing], power));
 }

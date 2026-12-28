@@ -109,7 +109,7 @@ export class Raccolta {
     const now = this.card(w.code, w.time, w.plants.length, w.animals.length, mine?.map ?? '', this.on.status() || (mine ? `Salvato ${ago(mine.saved)}` : 'Si salva da solo tra poco'));
     now.classList.add('aperto');
     now.querySelector('.fatti')!.append(
-      this.button('Copia il link', async () => this.on.toast((await this.on.share()) ? 'Link copiato: chi lo apre parte dallo stesso prato, dal primo giorno' : 'Copia l’indirizzo dalla barra del browser')),
+      this.button('Copia il link', async () => this.on.toast((await this.on.share()) ? 'Link copiato: chi lo apre parte dallo stesso prato, dal primo giorno' : 'Il link non si è potuto copiare')),
       this.button('Salva su file', () => void this.on.exportFile()),
       this.sure('Ricomincia da capo', 'Cancella tutto e ricomincia', () => {
         this.toggle(false);
@@ -138,7 +138,7 @@ export class Raccolta {
       );
       others.append(c);
     }
-    this.body.replaceChildren(now, this.climate(w), make, others, el('p', 'nota lieve', (location.protocol === 'app:' ? 'I prati restano su questo computer. ' : 'I prati restano in questo browser: se ne cancelli i dati spariscono. ') + 'Per tenerne uno al sicuro o portarlo altrove, salvalo su file.'));
+    this.body.replaceChildren(now, this.climate(w), make, others, el('p', 'nota lieve', 'I prati restano su questo computer. ' + 'Per tenerne uno al sicuro o portarlo altrove, salvalo su file.'));
   }
 
   /** Dove e quando comincia il prossimo prato. */

@@ -396,6 +396,7 @@ export class Nuvole {
     const g = this.g;
     g.setTransform(d, 0, 0, d, 0, 0);
     g.clearRect(0, 0, r.width, r.height);
+    this.segnala(w, r, k);
     const chosen = r.selected ? w.animal(r.selected) : undefined;
     if (chosen && isBeast(chosen) && !hidden(chosen)) this.chart(w, r, chosen, k);
 
@@ -446,6 +447,76 @@ export class Nuvole {
       g.restore();
     }
     for (const [id, c] of this.open) if (!alive.has(id) && now - c.last > 1) this.open.delete(id);
+  }
+
+  /** I segnalini sullo schermo, per chi ci fa clic. */
+  segni: { x: number; y: number; r: number; id: number }[] = [];
+  /**
+   * Da lontano gli animali sono punti: un tondo col ritratto dice chi c'è, dove, e quanti sono.
+   * Prima le scene in corso, col bordo rosso; poi branchi e solitari, finché c'è posto.
+   */
+  private segnala(w: World, r: Renderer, k: number): void {
+    this.segni = [];
+    const forza = Math.min(1, Math.max(0, (8.5 - r.cam.zoom) / 2.5));
+    if (forza <= 0) return;
+    const { g } = this;
+    const at = (a: Animal): [number, number] => r.toScreen(a.px + (a.x - a.px) * k, a.py + (a.y - a.py) * k, a.pz + (a.z - a.pz) * k);
+    const posti: { a: Animal; n: number; scena: boolean }[] = [];
+    for (const s of [...w.scenes].sort((p, q) => q.weight - p.weight).slice(0, 7)) {
+      const a = w.animal(s.id);
+      if (a && !hidden(a) && s.weight >= 5) posti.push({ a, n: 1, scena: true });
+    }
+    const gruppi: { a: Animal; n: number }[] = [];
+    for (const a of w.animals) {
+      if (!isBeast(a) || SIZE[a.kind] < 8.5 || hidden(a) || a.age < VERT[a.kind].wean) continue;
+      const q = gruppi.find((o) => o.a.kind === a.kind && Math.hypot(o.a.x - a.x, o.a.y - a.y) < 85);
+      if (q) q.n++;
+      else gruppi.push({ a, n: 1 });
+    }
+    gruppi.sort((p, q) => SIZE[q.a.kind as Beast] - SIZE[p.a.kind as Beast] || p.a.id - q.a.id);
+    for (const o of gruppi) posti.push({ ...o, scena: false });
+    g.save();
+    g.globalAlpha = forza;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    for (const { a, n, scena } of posti) {
+      if (this.segni.length >= 26) break;
+      const [x, y] = at(a);
+      const raggio = scena ? 25 : 18;
+      const cy = y - raggio - 13;
+      if (x < 40 || y < 60 || x > r.width - 40 || y > r.height - 10) continue;
+      if (this.segni.some((s) => Math.hypot(s.x - x, s.y - cy) < s.r + raggio + 4)) continue;
+      this.segni.push({ x, y: cy, r: raggio, id: a.id });
+      g.fillStyle = scena ? '#a8321c' : '#5b4a36';
+      g.beginPath();
+      g.moveTo(x - 5, cy + raggio - 1);
+      g.lineTo(x, y);
+      g.lineTo(x + 5, cy + raggio - 1);
+      g.fill();
+      g.shadowColor = 'rgba(20,14,8,.4)';
+      g.shadowBlur = 7;
+      g.shadowOffsetY = 2;
+      g.beginPath();
+      g.arc(x, cy, raggio + 2.5, 0, TAU);
+      g.fill();
+      g.shadowColor = 'transparent';
+      g.fillStyle = '#f3ead6';
+      g.beginPath();
+      g.arc(x, cy, raggio, 0, TAU);
+      g.fill();
+      const l = raggio * 1.62;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(actor(this.paint, a.kind, a.genes.hue), x - l / 2, cy - l / 2, l, l);
+      if (n < 2) continue;
+      g.fillStyle = '#5b4a36';
+      g.beginPath();
+      g.arc(x + raggio * 0.8, cy - raggio * 0.72, 9, 0, TAU);
+      g.fill();
+      g.fillStyle = '#f3ead6';
+      g.font = '600 12px "Alegreya Sans", sans-serif';
+      g.fillText(String(n), x + raggio * 0.8, cy - raggio * 0.72 + 0.5);
+    }
+    g.restore();
   }
 
   /** La nuvola di carta e i cerchietti che la legano alla testa. */

@@ -70,6 +70,8 @@ export interface Dati {
   gamba: number;
   cammina: boolean;
   ali: number;
+  /** La perpendicolare alla coda, attorno a cui si apre il ventaglio. */
+  coda?: V3;
 }
 
 const ss = (a: number, b: number, v: number): number => {
@@ -86,7 +88,7 @@ const nessuno: Dati = { tilt: 0, alto: 0, muso: [0.5, 0, 0], gamba: 0, cammina: 
 
 // ------------------------------------------------------------------ uccelli
 
-/** Ossa: 0 corpo, 1-2 collo, 3 testa, 4 becco sotto, 5 coda, 6-8 e 9-11 ali aperte, 12-13 ali chiuse, 14-16 e 17-19 zampe. */
+/** Ossa: 0 corpo, 1-2 collo, 3 testa, 4 becco sotto, 5 coda, 6-8 e 9-11 ali aperte, 12-13 ali chiuse, 14-16 e 17-19 zampe, 20-21 punte delle dita, 22-23 lati della coda. */
 interface Uccello {
   tilt: number;
   /** Lunghezza del tronco, raggio della groppa e del petto. */
@@ -102,6 +104,24 @@ interface Uccello {
   coda: [number, number, number, number];
   /** Apertura di un'ala, lunghezza delle penne del braccio, delle remiganti, quanto sono staccate. */
   ala: [number, number, number, number];
+  /** Quante remiganti si staccano a dita, ognuna una penna intera, e quanto è larga una. */
+  dita?: [number, number];
+  /** Lunghezza delle penne dalla spalla alla punta, a passi uguali, in aperture. */
+  lame?: number[];
+  /** Di quanto si apre il ventaglio della mano: poco in chi ha ali a falce. */
+  apre?: number;
+  /** Copritrici, sopra (1) e sotto (-1). */
+  cCop?: (u: number, v: number, lato: number) => V3;
+  /** Fin dove arrivano le ali chiuse, in lunghezze di coda. */
+  chiusa?: number;
+  /** Testa allungata: quanto il muso sporge, in raggi. */
+  cranio?: number;
+  /** Arcata sopra l'occhio: lo sguardo dei rapaci. */
+  ciglio?: V3;
+  /** Quanto è largo di spalle, rispetto a un corpo tondo. */
+  spalle?: number;
+  /** Quanto sono grosse le cosce piumate. */
+  coscia?: number;
   zampa: [number, V3, V3];
   cammina?: boolean;
   occhio: [number, V3];
@@ -144,14 +164,18 @@ function uccello(s: Uccello): Forma {
   const pie: V3 = [0.01, r1 * 0.45, s.zampa[0] * 0.8];
   for (const q of LATI) ossa.push({ su: 0, at: spec(anca, q) }, { su: q > 0 ? 14 : 17, at: spec(cav, q) }, { su: q > 0 ? 15 : 18, at: spec(pie, q) });
 
+  for (const q of LATI) ossa.push({ su: q > 0 ? 8 : 11, at: spec(add(fine, mad([0, 0, 0], [0, 1, 0], span * 0.16)), q) });
+  const rad = mad(R, A, -r0 * 0.3);
+  for (const _ of LATI) ossa.push({ su: 5, at: rad });
+
   const vol: Volume[] = [
-    { b: 0, a: R, ra: r0, c: B, rc: r1, k: r1 * 0.5 },
+    { b: 0, a: R, ra: r0, c: B, rc: r1, k: r1 * 0.5, sy: s.spalle ? 1 / s.spalle : 1 },
     { b: 0, a: mad(R, A, r0), ra: r0 * 0.9, c: mad(R, A, -r0 * 0.9), rc: r0 * 0.35, k: r0 },
     { b: 1, a: B, ra: Math.min(r1 * 0.8, cr * 1.25), c: G, rc: cr, k: cr * 0.9 },
     { b: 2, a: G, ra: cr, c: H, rc: cr * 0.92, k: cr * 0.8 },
-    { b: 3, a: mad(H, [1, 0, 0], -hr * 0.12), ra: hr, c: mad(H, [1, 0, -0.1], hr * 0.2), rc: hr * 0.86, k: hr * 0.5 },
+    { b: 3, a: mad(H, [1, 0, 0], -hr * 0.12), ra: hr, c: mad(H, [1, 0, -0.1], hr * (s.cranio ?? 0.2)), rc: hr * (s.cranio ? 0.74 : 0.86), k: hr * 0.5 },
   ];
-  for (const q of LATI) vol.push({ b: q > 0 ? 14 : 17, a: spec(anca, q), ra: r1 * 0.38, c: mix(spec(anca, q), spec(cav, q), 0.8), rc: s.zampa[0] * 1.5, k: r1 * 0.3 });
+  for (const q of LATI) vol.push({ b: q > 0 ? 14 : 17, a: spec(anca, q), ra: r1 * (s.coscia ?? 0.38), c: mix(spec(anca, q), spec(cav, q), 0.8), rc: s.zampa[0] * (s.coscia ? 2.3 : 1.5), k: r1 * 0.3 });
 
   const tubi: Tubo[] = [];
   const palle: Palla[] = [];
@@ -159,47 +183,90 @@ function uccello(s: Uccello): Forma {
   for (const q of LATI) {
     const [b0, b1, b2] = q > 0 ? [14, 15, 16] : [17, 18, 19];
     tubi.push({ p: [[spec(mix(anca, cav, 0.6), q), zr * 1.5, b0], [spec(cav, q), zr * 1.15, b0], [spec(cav, q), zr * 1.15, b1], [spec(pie, q), zr * 0.9, b1]], c: (t) => (t < 0.25 ? s.zampa[1] : s.zampa[2]) });
-    const d = Math.max(zr * 7, s.gamba * 0.3);
-    for (const [an, l] of [[0, 1], [0.5, 0.85], [-0.5, 0.85], [Math.PI, 0.7]]) tubi.push({ p: [[spec(pie, q), zr * 0.95, b2], [add(spec(pie, q), [Math.cos(an) * d * l * 0.55, Math.sin(an) * d * l * 0.55, zr * 0.25]), zr * 0.8, b2], [[pie[0] + Math.cos(an) * d * l, pie[1] * q + Math.sin(an) * d * l, zr * 0.25], zr * 0.3, b2]], c: () => mul(s.zampa[2], 0.9), lati: 4 });
+    const d = s.ciglio ? zr * 4.6 : Math.max(zr * 7, s.gamba * 0.3);
+    for (const [an, l] of [[0, 1], [0.5, 0.85], [-0.5, 0.85], [Math.PI, 0.7]]) tubi.push({ p: [[spec(pie, q), zr * 0.95, b2], [add(spec(pie, q), [Math.cos(an) * d * l * 0.55, Math.sin(an) * d * l * 0.55, zr * 0.25]), zr * 0.8, b2], [[pie[0] + Math.cos(an) * d * l, pie[1] * q + Math.sin(an) * d * l, zr * 0.25], zr * 0.3, b2]], c: (t) => (s.ciglio && t > 0.8 ? K : mul(s.zampa[2], 0.9)), lati: 4 });
   }
   const [bl, br, bc] = s.becco;
   const sopra: Tubo['p'] = [];
   for (let i = 0; i <= 6; i++) {
     const t = i / 6;
-    sopra.push([[H[0] + hr * 0.82 + bl * t * (1 - 0.18 * bc * t), 0, H[2] - hr * 0.08 + br * 0.3 - bl * bc * t * t * 0.55], br * Math.pow(1 - t, 0.8) + br * 0.08, 3]);
+    sopra.push([[H[0] + hr * (s.cranio ? s.cranio + 0.5 : 0.82) + bl * t * (1 - 0.18 * bc * t), 0, H[2] - hr * 0.08 + br * 0.3 - bl * bc * t * t * 0.55], br * Math.pow(1 - t, 0.8) + br * 0.08, 3]);
   }
-  tubi.push({ p: sopra, c: (t) => mix(s.cBecco[0], s.cBecco[1], t), lati: 6 });
+  tubi.push({ p: sopra, c: (t) => mix(s.cBecco[0], s.cBecco[1], s.ciglio ? ss(0.2, 0.42, t) : t), lati: 6 });
   tubi.push({ p: sopra.slice(0, 6).map(([p, r]) => [add(p, [0, 0, -r * 0.55]), r * 0.62, 4]), c: (t) => mul(mix(s.cBecco[0], s.cBecco[1], t), 0.8), lati: 5 });
   const muso = add(sopra[6][0], [0, 0, 0]);
   const [or, oc] = s.occhio;
   for (const q of LATI) {
     const d = norm(s.gufo ? [0.9, 0.42 * q, 0.16] : [0.5, 0.82 * q, 0.2]);
     const c = add(mad(H, [1, 0, 0], hr * 0.05), mul(d, hr * (s.gufo ? 0.93 : 0.9)));
+    if (s.ciglio) palle.push({ at: add(mad(c, d, or * 0.35), [or * 0.2, 0, or * 1.25]), r: or * 1.9, c: s.ciglio, b: 3, sq: [1.15, 0.55, 0.42], m: 2 });
     if (oc !== K) palle.push({ at: c, r: or * 1.35, c: oc, b: 3, m: 2 });
     palle.push({ at: mad(c, d, or * (oc !== K ? 0.6 : 0)), r: or, c: [0.05, 0.04, 0.04], b: 3, m: 1 });
   }
 
   const fogli: Foglio[] = [];
-  const penne = 20;
+  const [nd, wd0] = s.dita ?? [0, 0];
+  // Fin dove le penne formano un ventaglio unico; oltre, ogni dito è una penna a sé.
+  const uf = nd ? 0.62 : 1;
+  const giro = (u: number): number => 0.03 + (s.apre ?? (nd ? 1.66 : 1.45)) * Math.max(0, (u - 0.3) / 0.7);
+  const lunga = (u: number): number => {
+    if (!s.lame) return span * (u < 0.4 ? lerp(cord, cord * 0.96, u / 0.4) : lerp(cord * 0.96, rem, ss(0.4, 0.8, u)) * (1 - 0.18 * ss(0.85, 1, u)));
+    const x = u * (s.lame.length - 1);
+    const n = Math.min(s.lame.length - 2, Math.floor(x));
+    return span * lerp(s.lame[n], s.lame[n + 1], x - n);
+  };
+  const osso = (u: number): V3 => (u < 0.2 ? mix(S, gomito, u / 0.2) : u < 0.4 ? mix(gomito, polso, (u - 0.2) / 0.2) : mix(polso, fine, (u - 0.4) / 0.6));
+  /** Un punto dell'ala sinistra: penna `u`, a `v` della sua lunghezza. */
+  const vela = (u: number, v: number): V3 => {
+    const g = giro(u);
+    const l = lunga(u) * v;
+    // Il profilo: appena inarcato, le punte si alzano.
+    return add(mad(mad(osso(u), A, -Math.cos(g) * l), N, 0.035 * span * Math.sin(v * 2.6) + (u > 0.4 ? 0.1 * span * v * v * dita * (u - 0.4) : 0)), [0, Math.sin(g) * l, 0]);
+  };
+  const cop = s.cCop ?? ((u: number, v: number): V3 => s.cAla(u, v * 0.5));
   for (const q of LATI) {
     const bo = q > 0 ? 6 : 9;
-    const giro = (u: number): number => (u < 0.4 ? 0.06 : 0.06 + 1.42 * Math.pow((u - 0.4) / 0.6, 0.9));
-    const lunga = (u: number): number => span * (u < 0.4 ? lerp(cord, cord * 0.96, u / 0.4) : lerp(cord * 0.96, rem, ss(0.4, 0.8, u)) * (1 - 0.18 * ss(0.85, 1, u)));
+    const bp = q > 0 ? 20 : 21;
+    const pesi = (u: number): [number, number, number] => (u < 0.14 ? [bo, bo, 0] : u < 0.26 ? [bo, bo + 1, (u - 0.14) / 0.12] : u < 0.34 ? [bo + 1, bo + 1, 0] : u < 0.48 ? [bo + 1, bo + 2, (u - 0.34) / 0.14] : [bo + 2, bo + 2, 0]);
     fogli.push({
-      m: 4, nu: 40, nv: 8, n: penne,
-      p: (u, v) => {
-        const o = u < 0.2 ? mix(S, gomito, u / 0.2) : u < 0.4 ? mix(gomito, polso, (u - 0.2) / 0.2) : mix(polso, fine, (u - 0.4) / 0.6);
-        const g = giro(u);
-        const l = lunga(u) * v;
-        // Il profilo: appena inarcato, le punte si alzano.
-        return spec(add(mad(mad(o, A, -Math.cos(g) * l), N, 0.05 * span * Math.sin(v * 2.4) + (u > 0.4 ? 0.1 * span * v * v * dita : 0)), [0, Math.sin(g) * l, 0]), q);
-      },
-      c: s.cAla,
-      b: (u) => (u < 0.14 ? [bo, bo, 0] : u < 0.26 ? [bo, bo + 1, (u - 0.14) / 0.12] : u < 0.36 ? [bo + 1, bo + 1, 0] : u < 0.44 ? [bo + 1, bo + 2, (u - 0.36) / 0.08] : [bo + 2, bo + 2, 0]),
-      k: (u) => dita * ss(0.55, 0.75, u),
+      m: 4, nu: 40, nv: 8, n: nd ? 17 : 20, p: (u, v) => spec(vela(u * uf, v), q), c: (u, v) => s.cAla(u * uf, v), b: (u) => pesi(u * uf),
+      k: (u) => (nd ? 0 : dita * ss(0.55, 0.75, u)),
     });
+    // Le copritrici, sopra e sotto: danno spessore all'ala e nascondono l'attacco delle penne.
+    for (const lato of [1, -1]) for (const [fin, nn, alto2] of lato > 0 ? [[0.56, 19, 0.35], [0.34, 24, 0.75]] : [[0.5, 19, -0.5]]) fogli.push({
+      m: 4, nu: 26, nv: 4, n: nn,
+      p: (u, v) => {
+        const w = u * 0.97;
+        return spec(mad(vela(w, v * fin * (1 - 0.35 * ss(0.5, 1, w))), N, span * 0.02 * alto2 * (1 - 0.75 * v)), q);
+      },
+      c: (u, v) => cop(u * 0.97, v * fin, lato), b: (u) => pesi(u * 0.97),
+    });
+    // Il bordo davanti: braccio e mano, coperti di piume.
+    const br2 = span * 0.016;
+    tubi.push({
+      p: [[spec(S, q), br2 * 1.5, bo], [spec(gomito, q), br2 * 1.15, bo], [spec(gomito, q), br2 * 1.15, bo + 1], [spec(polso, q), br2, bo + 1], [spec(polso, q), br2, bo + 2], [spec(fine, q), br2 * 0.45, bo + 2]],
+      c: (t, su) => cop(t, 0.02, su < -0.2 ? -1 : 1), lati: 6,
+    });
+    for (let i = 0; i < nd; i++) {
+      const u0 = lerp(uf + 0.02, 1, i / (nd - 1));
+      const g = giro(u0);
+      const l = lunga(u0);
+      const O = mad(osso(u0), N, span * 0.004 * (i - nd));
+      const avanti: V3 = add(mul(A, -Math.cos(g)), [0, Math.sin(g), 0]);
+      const fianco: V3 = add(mul(A, Math.sin(g)), [0, Math.cos(g), 0]);
+      fogli.push({
+        m: 4, nu: 4, nv: 12, n: 1,
+        p: (u, v) => {
+          // Larga alla base, poi si stringe di colpo: è l'intaglio che apre le dita.
+          const w = wd0 * span * lerp(1.35, 0.78, ss(0.3, 0.52, v)) * lerp(1, 0.8, v);
+          return spec(add(mad(mad(O, avanti, l * v), fianco, (0.5 - u) * w - 0.05 * l * v * v), mul(N, l * 0.2 * dita * v * v + 0.035 * span * Math.sin(v * 2.6))), q);
+        },
+        c: (_u, v) => s.cAla(u0, v),
+        b: (_u, v) => [bo + 2, bp, ss(0.3, 0.85, v)],
+      });
+    }
     // L'ala chiusa: una foglia che avvolge il fianco.
-    const lw = L * 0.82 + r0 + s.coda[0] * 0.3 + rem * span * 0.18;
+    const lw = s.chiusa ? L * 0.92 + r0 * 0.3 + s.coda[0] * s.chiusa : L * 0.82 + r0 + s.coda[0] * 0.3 + rem * span * 0.18;
     const cw = q > 0 ? 12 : 13;
     fogli.push({
       m: 4, nu: 9, nv: 18, n: 9,
@@ -210,28 +277,42 @@ function uccello(s: Uccello): Forma {
         const m = 0.62 + 0.32 * v;
         const wd = 0.78 * Math.pow(Math.sin(Math.PI * (0.1 + 0.88 * Math.pow(v, 0.72))), 0.6);
         const th = m + (u - 0.5) * 2 * wd;
-        return add(mad(mad(C, A, x), N, Math.sin(th) * rr - 0.04 * r1), [0, Math.cos(th) * rr * q, 0]);
+        return add(mad(mad(C, A, x), N, Math.sin(th) * rr - 0.04 * r1), [0, Math.cos(th) * rr * q * (s.spalle ? lerp(s.spalle, 1, ss(0.4, 0.8, v)) : 1), 0]);
       },
       c: (u, v) => s.cAla(0.25 + 0.6 * v * (1 - 0.6 * u), 0.12 + 0.8 * Math.max(v * 0.8, (0.75 - u) * ss(0.12, 0.5, v))),
       b: () => [cw, cw, 0],
+    });
+    // Le copritrici dell'ala chiusa: la spalla ha le sue penne corte, a scaglie.
+    if (s.chiusa) for (const [fin, nn, fuori] of [[0.62, 9, 0.006], [0.4, 12, 0.012]]) fogli.push({
+      m: 4, nu: 12, nv: 8, n: nn,
+      p: (u, v) => {
+        const x = L * 0.44 - lw * v * fin * (0.72 + 0.28 * Math.sin(Math.PI * u));
+        const k = (x + L / 2) / L;
+        const rr = (k > 0 ? lerp(r0, r1, Math.min(1, k)) : r0 * Math.max(0.24, 1 + k * 2.2)) * 1.04 + 0.008 + s.piuma * 0.75 + fuori * (1 - 0.7 * v);
+        const w2 = v * fin;
+        const wd = 0.76 * Math.pow(Math.sin(Math.PI * (0.1 + 0.88 * Math.pow(w2, 0.72))), 0.6);
+        const th = 0.62 + 0.32 * w2 + (u - 0.5) * 2 * wd;
+        return add(mad(mad(C, A, x), N, Math.sin(th) * rr - 0.04 * r1), [0, Math.cos(th) * rr * q * (s.spalle ?? 1), 0]);
+      },
+      c: (u, v) => cop(0.3 + 0.3 * u, 0.1 + 0.4 * v, 1), b: () => [cw, cw, 0],
     });
   }
   const [cl, cwid, fork, pend] = s.coda;
   const T: V3 = [Math.cos(s.tilt + pend), 0, Math.sin(s.tilt + pend)];
   const TN: V3 = [-T[2], 0, T[0]];
-  const rad = mad(R, A, -r0 * 0.3);
   fogli.push({
-    m: 4, nu: 12, nv: 10, n: 8,
+    m: 4, nu: 12, nv: 10, n: nd ? 12 : 8,
     p: (u, v) => {
       const e = u * 2 - 1;
       const l = cl * (1 + (fork > 0 ? -fork * (1 - Math.abs(e)) : fork * Math.abs(e) ** 1.5)) * v;
       return add(mad(mad(rad, T, -l), TN, r0 * 0.3 * (1 - v) - 0.12 * cwid * e * e), [0, e * lerp(r0 * 0.55, cwid, Math.pow(v, 0.8)), 0]);
     },
-    c: s.cCoda, b: () => [5, 5, 0],
+    // Il ventaglio si apre dai lati: le penne di mezzo restano ferme.
+    c: s.cCoda, b: (u) => [5, u < 0.5 ? 23 : 22, Math.abs(u * 2 - 1)],
   });
   return {
     ossa, vol, celle: 60, tubi, palle, fogli, lustro: 0, squame: 0, lungo: s.lungo,
-    dati: { tilt: s.tilt, alto, muso, gamba: hz, cammina: !!s.cammina, ali: 6 },
+    dati: { tilt: s.tilt, alto, muso, gamba: hz, cammina: !!s.cammina, ali: 6, coda: TN },
     colore: (p, n, b) => {
       const h = mul(sub(p, H), 1 / hr);
       const d = sub(p, C);
@@ -283,7 +364,7 @@ const FORME: Partial<Record<Kind, () => Forma>> = {
     cAla: (_u, v) => mix([0.47, 0.5, 0.56], [0.3, 0.32, 0.37], v), cCoda: (_u, v) => (v > 0.93 ? W : mix([0.4, 0.43, 0.5], [0.2, 0.21, 0.25], v)),
   }),
   rondine: () => uccello({
-    tilt: 0.12, corpo: [0.26, 0.055, 0.092], gamba: 0.045, testa: [0.095, 0.045, 0.082, 0.078], becco: [0.04, 0.018, 0.1], coda: [0.36, 0.085, 0.32, 0], ala: [0.92, 0.2, 0.62, 0.1],
+    tilt: 0.12, corpo: [0.26, 0.055, 0.092], gamba: 0.045, testa: [0.095, 0.045, 0.082, 0.078], becco: [0.04, 0.018, 0.1], coda: [0.36, 0.085, 0.32, 0], ala: [1, 0.2, 0.62, 0.04], apre: 1.12, lame: [0.2, 0.2, 0.2, 0.2, 0.2, 0.21, 0.23, 0.27, 0.34, 0.43, 0.53],
     zampa: [0.007, [0.6, 0.5, 0.4], [0.28, 0.2, 0.17]], occhio: [0.0135, K], lungo: 0.92, piuma: 0.014, cBecco: [K, K],
     colore: (h, l, su, b) => {
       const m: V3 = [0.47, 0.38, 0.29];
@@ -327,28 +408,33 @@ const FORME: Partial<Record<Kind, () => Forma>> = {
     cAla: (u, v) => (u < 0.3 && v < 0.5 ? W : v > 0.3 && barre(v + u * 0.1, 3.2) > 0.5 ? W : K), cCoda: (u) => (Math.abs(u - 0.5) > 0.4 ? W : K),
   }),
   corvo: () => uccello({
-    tilt: 0.26, corpo: [0.27, 0.085, 0.125], gamba: 0.17, testa: [0.12, 0.13, 0.092, 0.085], becco: [0.14, 0.038, 0.3], coda: [0.3, 0.1, -0.25, -0.1], ala: [0.92, 0.36, 0.5, 0.75], cammina: true,
+    tilt: 0.26, corpo: [0.27, 0.085, 0.125], gamba: 0.17, testa: [0.12, 0.13, 0.092, 0.085], becco: [0.14, 0.038, 0.3], coda: [0.3, 0.1, -0.25, -0.1], ala: [0.98, 0.36, 0.5, 0.7], dita: [5, 0.06], lame: [0.33, 0.35, 0.355, 0.345, 0.33, 0.335, 0.36, 0.41, 0.44, 0.43, 0.35], cammina: true,
     zampa: [0.0135, [0.13, 0.13, 0.16], [0.13, 0.13, 0.15]], occhio: [0.014, K], lungo: 0.87, piuma: 0.024, cBecco: [[0.12, 0.12, 0.14], [0.17, 0.17, 0.2]],
     colore: (_h, _l, su) => mix([0.12, 0.12, 0.155], [0.17, 0.18, 0.25], ss(0, 0.9, su)), cAla: (_u, v) => mix([0.18, 0.19, 0.27], [0.11, 0.11, 0.15], v), cCoda: () => [0.13, 0.135, 0.18],
   }),
   cicogna: () => uccello({
-    tilt: 0.2, corpo: [0.27, 0.085, 0.115], gamba: 0.4, testa: [0.13, 0.27, 0.046, 0.024], collo: [0.115, 0.1], becco: [0.24, 0.02, 0.04], coda: [0.15, 0.075, -0.1, -0.15], ala: [0.98, 0.36, 0.42, 0.9], cammina: true,
+    tilt: 0.2, corpo: [0.27, 0.085, 0.115], gamba: 0.4, testa: [0.13, 0.27, 0.046, 0.024], collo: [0.115, 0.1], becco: [0.24, 0.02, 0.04], coda: [0.15, 0.075, -0.1, -0.15], ala: [1.06, 0.36, 0.42, 0.9], dita: [6, 0.05], lame: [0.3, 0.31, 0.31, 0.305, 0.3, 0.31, 0.34, 0.39, 0.42, 0.42, 0.35], cammina: true,
     zampa: [0.0105, [0.95, 0.92, 0.86], [0.83, 0.27, 0.16]], occhio: [0.0085, K], lungo: 0.93, piuma: 0.012, cBecco: [[0.87, 0.25, 0.13], [0.92, 0.4, 0.2]],
     colore: (h, _l, _su, b) => (b === 3 ? mix([0.96, 0.94, 0.9], K, ss(0.45, 0.2, Math.hypot(h[0] - 0.55, h[2] - 0.12))) : [0.96, 0.94, 0.9]),
     cAla: (u, v) => mix([0.96, 0.94, 0.9], K, ss(0.3, 0.42, v + ss(0.4, 0.6, u) * 0.25)), cCoda: () => W,
   }),
   aquila: () => uccello({
-    tilt: 0.62, corpo: [0.31, 0.1, 0.145], gamba: 0.13, testa: [0.085, 0.165, 0.082, 0.07], becco: [0.085, 0.033, 0.85], coda: [0.34, 0.11, -0.1, 0], ala: [1.12, 0.32, 0.44, 0.95],
-    zampa: [0.019, [0.42, 0.28, 0.17], [0.9, 0.71, 0.24]], occhio: [0.011, [0.86, 0.6, 0.2]], lungo: 0.84, piuma: 0.026, cBecco: [[0.92, 0.74, 0.26], [0.16, 0.16, 0.19]],
+    tilt: 0.95, corpo: [0.31, 0.064, 0.09], gamba: 0.13, testa: [0.085, 0.15, 0.053, 0.048], cranio: 0.5, becco: [0.072, 0.027, 0.9], coda: [0.37, 0.085, -0.12, 0.02], ala: [1.06, 0.3, 0.44, 0.95],
+    dita: [7, 0.052], lame: [0.25, 0.3, 0.335, 0.34, 0.325, 0.33, 0.36, 0.41, 0.455, 0.46, 0.39], chiusa: 0.92, coscia: 0.66, spalle: 1.22,
+    zampa: [0.0165, [0.36, 0.25, 0.16], [0.9, 0.69, 0.2]], occhio: [0.0088, [0.86, 0.56, 0.16]], ciglio: [0.25, 0.17, 0.11], lungo: 0.92, piuma: 0.018, cBecco: [[0.93, 0.74, 0.22], [0.13, 0.13, 0.16]],
     colore: (h, l, su, b) => {
-      const m: V3 = [0.33, 0.235, 0.165];
-      if (b > 0 && b < 5) return mix(m, [0.72, 0.55, 0.33], ss(0.2, -0.45, h[0]) * 0.9);
-      return mix(m, [0.42, 0.31, 0.21], ss(0, 0.8, su) * ss(0.2, 0.9, l));
+      const m: V3 = [0.235, 0.16, 0.105];
+      // Nuca e collo dorati, faccia più scura.
+      if (b > 0 && b < 5) return mix(m, [0.66, 0.45, 0.2], Math.max(ss(0.35, -0.5, h[0]), ss(0.2, 0.8, h[2]) * 0.6) * ss(-4.2, -1.6, h[2] - h[0] * 0.3));
+      return mix(m, [0.31, 0.215, 0.14], ss(0, 0.8, su) * ss(0.2, 0.9, l));
     },
-    cAla: (u, v) => mix(mix([0.52, 0.37, 0.23], [0.34, 0.23, 0.15], ss(0.15, 0.5, v)), [0.17, 0.12, 0.095], ss(0.45, 0.8, u) * ss(0.2, 0.5, v)), cCoda: (_u, v) => mix([0.52, 0.45, 0.36], [0.18, 0.13, 0.1], ss(0.45, 0.8, v)),
+    cAla: (u, v) => mix(mix([0.3, 0.235, 0.18], [0.21, 0.155, 0.115], barre(v + u * 0.07, 7) * 0.7), [0.105, 0.08, 0.07], Math.max(ss(0.72, 0.9, v), ss(0.55, 0.8, u) * ss(0.25, 0.5, v))),
+    // La fascia chiara sul braccio, che si vede da lontano quando vira.
+    cCop: (u, v, lato) => (lato < 0 ? mix([0.27, 0.18, 0.11], [0.19, 0.13, 0.09], ss(0.2, 0.5, v)) : mix(mix([0.25, 0.17, 0.11], [0.5, 0.36, 0.21], ss(0.1, 0.24, v) * ss(0.45, 0.36, v) * ss(0.6, 0.35, u)), [0.2, 0.14, 0.095], ss(0.45, 0.8, u))),
+    cCoda: (_u, v) => mix(mix([0.4, 0.35, 0.29], [0.25, 0.19, 0.14], barre(v, 5) * 0.8), [0.12, 0.09, 0.075], ss(0.7, 0.8, v)),
   }),
   allocco: () => uccello({
-    tilt: 1.02, corpo: [0.36, 0.13, 0.2], gamba: 0.05, testa: [0.055, 0.2, 0.198, 0.19], becco: [0.055, 0.022, 0.95], coda: [0.24, 0.1, 0, 0.3], ala: [0.98, 0.44, 0.44, 0.35],
+    tilt: 1.02, corpo: [0.36, 0.13, 0.2], gamba: 0.05, testa: [0.055, 0.2, 0.198, 0.19], becco: [0.055, 0.022, 0.95], coda: [0.24, 0.1, 0, 0.3], ala: [1.12, 0.42, 0.44, 0.2], lame: [0.36, 0.41, 0.43, 0.43, 0.42, 0.41, 0.41, 0.42, 0.42, 0.39, 0.32],
     zampa: [0.016, [0.72, 0.6, 0.45], [0.66, 0.58, 0.46]], occhio: [0.037, K], lungo: 0.84, piuma: 0.032, cBecco: [[0.72, 0.68, 0.45], [0.6, 0.56, 0.38]], gufo: true,
     colore: (h, _l, su, b, p) => {
       const m: V3 = [0.46, 0.35, 0.25];

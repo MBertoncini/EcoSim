@@ -18,10 +18,10 @@ export const GAMBE: Partial<Record<Beast, Gamba>> = {
   scoiattolo: { piede: 2.4, scatto: 42, presa: 70 },
   riccio: { piede: 1, scatto: 14, presa: 30 },
   lepre: { piede: 1.2, scatto: 38, presa: 72 },
-  marmotta: { piede: 2.4, scatto: 28, presa: 42 },
+  marmotta: { piede: 2, scatto: 28, presa: 42 },
   volpe: { piede: 1.4, scatto: 34, presa: 56 },
   capriolo: { piede: 1.2, scatto: 32, presa: 48 },
-  camoscio: { piede: 3.4, scatto: 34, presa: 60 },
+  camoscio: { piede: 2.1, scatto: 34, presa: 60 },
   lupo: { piede: 1.2, scatto: 28, presa: 44 },
   cinghiale: { piede: 1, scatto: 22, presa: 32 },
   orso: { piede: 1.2, scatto: 16, presa: 26 },
@@ -31,6 +31,8 @@ const giro = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.P
 /** Fin dove si guarda per scegliere dove mettere i piedi. */
 const AVANTI = 5;
 const LATI = [0.4, 0.8, 1.2];
+/** Chi vive in alto conosce i passaggi: gira più largo pur di non attraversare una parete. */
+const LARGHI: Partial<Record<Beast, number[]>> = { camoscio: [0.4, 0.8, 1.2, 1.7], marmotta: [0.4, 0.8, 1.2, 1.5] };
 
 /** Quanto rende un passo su una pendenza, rispetto al piano: la salita pesa, una discesa dolce aiuta, una ripida fa frenare. */
 export function resa(piede: number, sale: number): number {
@@ -43,14 +45,18 @@ export function resa(piede: number, sale: number): number {
 function traverso(w: World, a: Animal, g: Gamba, verso: number): number {
   const { rilievo } = w;
   const qui = rilievo.z(a.x, a.y);
+  const larghi = LARGHI[a.kind as Beast];
   const fatica = (h: number): number => {
-    const s = (rilievo.z(a.x + Math.cos(h) * AVANTI, a.y + Math.sin(h) * AVANTI) - qui) / AVANTI / g.piede;
-    return s > 0.7 ? (s - 0.7) * 2 : s < -0.9 ? (-0.9 - s) * 2 : 0;
+    const [x, y] = [a.x + Math.cos(h) * AVANTI, a.y + Math.sin(h) * AVANTI];
+    const s = (rilievo.z(x, y) - qui) / AVANTI / g.piede;
+    // Una parete non si percorre nemmeno di traverso, se intorno c'è un passaggio.
+    const parete = Math.min(larghi ? 1.6 : 0.8, Math.max(0, w.steep(x, y) - g.piede * 0.7));
+    return parete * 1.5 + (s > 0.7 ? (s - 0.7) * 2 : s < -0.9 ? (-0.9 - s) * 2 : 0);
   };
   let meno = fatica(verso);
   if (!meno) return verso;
   let scelto = verso;
-  for (const l of LATI) for (const segno of [1, -1]) {
+  for (const l of larghi ?? LATI) for (const segno of [1, -1]) {
     const h = verso + l * segno;
     // Si continua dal lato in cui si sta già andando, altrimenti si tremerebbe sul posto.
     const c = fatica(h) + l * 0.35 + Math.abs(giro(h - a.dir)) * 0.12;
@@ -67,7 +73,9 @@ function traverso(w: World, a: Animal, g: Gamba, verso: number): number {
  */
 export function falcata(w: World, a: Animal & { kind: Beast }, verso: number, voluta: number, d: number, dt: number): [number, number] {
   const g = GAMBE[a.kind]!;
-  let h = d > 6 ? traverso(w, a, g, verso) : verso;
+  // Quando il gelo è già arrivato, chi è ancora fuori tira dritto verso la tana.
+  const tardi = a.kind === 'marmotta' && w.yearPhase > 0.74 && w.yearPhase < 0.98;
+  let h = d > 6 && !tardi ? traverso(w, a, g, verso) : verso;
   // In corsa il corpo tira dritto: si gira tanto meno quanto più si va forte.
   const storto = giro(h - a.dir);
   const angolo = Math.abs(storto);

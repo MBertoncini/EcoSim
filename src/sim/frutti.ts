@@ -277,19 +277,27 @@ export class Frutti {
     if (!b || b.fruit < 0.04 || b.ripe < 0.8) {
       if (a.perch < 0) a.perch = 0;
       if (w.yearPhase < 0.33 || (w.tick + a.id) % 12) return false;
-      b = this.nearest(a.x, a.y, reach, (o) => o.fruit > 0.12 && o.ripe > 0.8 && w.mente.fear(w, a, o.x, o.y) < 0.6 / a.genes.bold);
+      b = this.nearest(a.x, a.y, reach, (o) => o.fruit > 0.12 && o.ripe > 0.8 && w.steep(o.x, o.y) < 1.5 && w.mente.fear(w, a, o.x, o.y) < 0.6 / a.genes.bold);
       if (!b) return false;
       a.perch = b.id;
     }
     const f = BUSHES[b.sp];
     const bird = a.kind === 'corvo' || a.kind === 'cinciallegra' || a.kind === 'pettirosso' || a.kind === 'picchio';
     const side = ((a.id % 5) - 2) * 0.17 * f.size * b.s;
-    if (w.go(a, b.x + side, b.y + (bird ? 0.3 : 1), bird ? f.size * 0.42 * b.s : 0, a.kind === 'orso' ? 4.5 : bird ? 10 : 4.4) > 1.2) {
+    // Chi mangia da terra si dispone tutto attorno al cespuglio, ognuno dal suo lato.
+    const h = a.id * 2.4;
+    const r = 0.35 * f.size * b.s + 1.2;
+    const free = !bird && !w.isWater(b.x + Math.cos(h) * r, b.y + Math.sin(h) * r);
+    const [bx, by] = free ? [b.x + Math.cos(h) * r, b.y + Math.sin(h) * r] : [b.x + side, b.y + (bird ? 0.3 : 1)];
+    // Chi è già arrivato non si rimette in marcia.
+    const stays = a.state.startsWith('mangia') && Math.hypot(bx - a.x, by - a.y) < 1.8;
+    if (!stays && w.go(a, bx, by, bird ? f.size * 0.42 * b.s : 0, a.kind === 'orso' ? 4.5 : bird ? 10 : 4.4) > 1.2) {
       a.state = `va a cercare ${f.berry}`;
       return true;
     }
     a.moving = false;
     a.state = `mangia ${f.berry}`;
+    if (free) a.dir = h + Math.PI;
     if ((w.tick + a.id) % 30 === 0) w.mente.remember(w, a, { of: 'cibo', what: 'bacche', x: b.x, y: b.y, force: 0.6 });
     const bite = Math.min(b.fruit, (a.kind === 'orso' ? 0.05 : a.kind === 'volpe' || a.kind === 'cinghiale' ? 0.03 : 0.012) * DT);
     b.fruit -= bite;

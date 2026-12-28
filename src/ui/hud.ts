@@ -1,4 +1,4 @@
-import { dependent, isBeast } from '../sim/fauna.ts';
+import { dependent, haSete, isBeast } from '../sim/fauna.ts';
 import { ANIMALS, EGGS, FLOWERS, SEASONS, VERT, type Beast, type Kind } from '../sim/species.ts';
 import { M } from '../render/monti.ts';
 import { isAquatic, isFish } from '../sim/pesci.ts';
@@ -18,15 +18,19 @@ import { N } from '../render/nuovi.ts';
 import { LAYERS, type Layer } from '../render/renderer.ts';
 import { MALADIES, type Malady } from '../sim/salute.ts';
 import { BUSHES } from '../sim/frutti.ts';
+import { haForma } from '../render/forme3d.ts';
+import type { Posa } from '../render/ritratti.ts';
 import { PERDUTO, posti, racconta, vivo, type Ricordo } from '../sim/mente.ts';
+import { Album } from './album.ts';
+import { Cronache } from './cronache.ts';
+import type { Storia } from '../sim/cronaca.ts';
 import { ALTA, LARGA, scenetta } from './ricordi.ts';
+import { Invito } from './invito.ts';
+import { Voce } from './voce.ts';
 
-export type Tool = 'osserva' | 'semina' | 'coccinella' | 'farfalla' | 'vespa' | 'pesticida';
+const haCorpo = (k: string): boolean => k in VERT || haForma(k as Kind);
 
 export interface HudEvents {
-  tool(t: Tool): void;
-  rain(): void;
-  drought(): void;
   speed(v: number): void;
   sound(): boolean;
   meadows: Omit<RaccoltaEvents, 'toast'>;
@@ -39,6 +43,8 @@ export interface HudEvents {
   see(at: Spot): void;
   layer(l: Layer): void;
   director(): void;
+  /** Va dal protagonista di una storia. */
+  storia(s: Storia): void;
 }
 
 /** I quattro angoli di ciò che si inquadra, in unità di mondo. */
@@ -51,15 +57,6 @@ const DOTS: Record<Beast, string> = {
   pipistrello: '#4d3b52', camoscio: '#8a5f3b', marmotta: '#c2985a', aquila: '#6b3f1a', gruccione: '#2f9fa8', vipera: '#8f3b2a', scoiattolo: '#b5581f',
 };
 const DOT_SIZE: Partial<Record<Beast, number>> = { volpe: 5, lupo: 5.6, orso: 7, capriolo: 4.6, topo: 2.6, lucertola: 2.2, rondine: 2.6, cicogna: 5, pipistrello: 2.4, camoscio: 4.4, marmotta: 2.8, aquila: 5.4, gruccione: 2.8, vipera: 2.4, scoiattolo: 2.8, cinghiale: 5, pettirosso: 2.6, cuculo: 3 };
-
-const HINTS: Record<Tool, string> = {
-  osserva: '',
-  semina: 'Clicca sul prato per seminare',
-  coccinella: 'Clicca sul prato per liberare otto coccinelle',
-  farfalla: 'Clicca sul prato per liberare otto farfalle',
-  vespa: 'Clicca sul prato per introdurre il calabrone asiatico',
-  pesticida: 'Clicca sul prato per spruzzare',
-};
 
 /** Una riga per specie: gli adulti in grande, gli altri stadi di vita sotto. */
 type Row = { key: keyof Counts; label: string; stages?: (keyof Counts)[] };
@@ -300,11 +297,16 @@ export class Hud {
   private census = new Map<keyof Counts, { row: HTMLElement; n: HTMLElement; curve: HTMLCanvasElement | null }>();
   private links = new Map<string, { li: HTMLElement; n: HTMLElement }>();
   private web = false;
+  private pagina: 'storie' | 'diario' | 'catena' = 'storie';
+  readonly voce = new Voce();
+  readonly invito = new Invito((c, k) => this.figure(c, k as keyof Counts));
+  readonly album = new Album();
+  readonly cronache: Cronache;
+  private cronacheButton?: HTMLButtonElement;
   private list = el('ol');
   private diaryBox = el('section', 'foglio diario');
   private card = el('aside', 'foglio cartellino');
   private hint = el('div', 'suggerimento');
-  private toolButtons = new Map<Tool, HTMLButtonElement>();
   private speedButtons = new Map<number, HTMLButtonElement>();
   private lastDiary = '';
   private cardFor = 0;
@@ -316,7 +318,6 @@ export class Hud {
   /** Cosa mostra il cartellino di un vertebrato: i suoi numeri, la sua vita o ciò che ricorda. */
   private view: 'dati' | 'vita' | 'ricordi' = 'dati';
   private lastMind = '';
-  private tool: Tool = 'osserva';
   readonly book: Evoluzione;
   readonly meadows: Raccolta;
   private map = el('canvas', 'mappa');
@@ -337,9 +338,15 @@ export class Hud {
       this.bookButton?.setAttribute('aria-pressed', String(open));
       if (open && this.meadows.open) this.meadows.toggle(false);
     });
+    this.cronache = new Cronache(this.album, { figure: (c, k) => this.figure(c, k), vedi: (at) => on.see(at), segui: (id) => on.follow(id), storia: (s) => on.storia(s) }, (open) => {
+      this.cronacheButton?.setAttribute('aria-pressed', String(open));
+      if (open && this.book.open) this.book.toggle(false);
+      if (open && this.meadows.open) this.meadows.toggle(false);
+    });
     this.meadows = new Raccolta({ ...on.meadows, toast: (t) => this.toast(t) }, (open) => {
       this.meadowsButton?.setAttribute('aria-pressed', String(open));
       if (open && this.book.open) this.book.toggle(false);
+      if (open && this.cronache.open) this.cronache.toggle(false);
     });
     const head = el('header', 'foglio cartiglio');
     const words = el('div');
@@ -415,29 +422,37 @@ export class Hud {
 
     const dh = el('header');
     const more = el('button', '', 'Tutto');
+    const scelte = el('div', 'scelte');
+    const pagine = [['storie', 'Storie', 'Le vite che si stanno raccontando'], ['diario', 'Diario', 'Tutto ciò che accade nel prato'], ['catena', 'Chi mangia chi', 'Le prede e i cacciatori']] as const;
+    const apri = (p: Hud['pagina']): void => {
+      this.pagina = p;
+      this.web = p === 'catena';
+      this.diaryBox.classList.toggle('catena', this.web);
+      this.diaryBox.classList.toggle('storie', p === 'storie');
+      more.hidden = p === 'catena';
+      [...scelte.children].forEach((b, i) => b.setAttribute('aria-pressed', String(pagine[i][0] === p)));
+      this.lastDiary = '';
+    };
+    for (const [p, nome, aiuto] of pagine) {
+      const b = el('button', '', nome);
+      b.title = aiuto;
+      b.onclick = () => apri(p);
+      scelte.append(b);
+    }
     more.onclick = () => {
+      if (this.pagina === 'storie') return this.cronache.mostra('Storie');
       const open = this.diaryBox.classList.toggle('aperto');
       more.textContent = open ? 'Riduci' : 'Tutto';
       this.lastDiary = '';
     };
-    const title = el('h2', '', 'Diario del prato');
-    const food = el('button', '', 'Chi mangia chi');
-    food.onclick = () => {
-      this.web = !this.web;
-      title.textContent = this.web ? 'Chi mangia chi' : 'Diario del prato';
-      food.textContent = this.web ? 'Diario' : 'Chi mangia chi';
-      this.diaryBox.classList.toggle('catena', this.web);
-      this.lastDiary = '';
-    };
-    const acts = el('div', 'voci');
-    acts.append(food, more);
-    dh.append(title, acts);
+    apri('storie');
+    dh.append(scelte, more);
     this.diaryBox.append(dh, this.list);
 
     this.card.hidden = true;
     this.hint.hidden = true;
     this.hint.setAttribute('role', 'status');
-    root.append(head, chart, live, panel, this.diaryBox, this.card, this.hint, this.toolbar(), this.book.box, this.meadows.box);
+    root.append(head, chart, live, panel, this.diaryBox, this.card, this.invito.box, this.voce.box, this.hint, this.toolbar(), this.book.box, this.cronache.box, this.meadows.box);
   }
 
   private censusRow({ key, label, stages }: Row): HTMLElement {
@@ -684,34 +699,21 @@ export class Hud {
       parent.append(b);
       return b;
     };
-    const armed = (parent: HTMLElement, t: Tool, label: string, title: string, draw: (c: HTMLCanvasElement) => void): void => {
-      this.toolButtons.set(t, button(parent, label, title, draw, () => on.tool(this.tool === t ? 'osserva' : t)));
-    };
     const on = this.on;
 
     const time = group('tempo');
     for (const [v, label, title] of [[0, 'II', 'Pausa (spazio)'], [1, '1×', 'Tempo naturale (1)'], [4, '4×', 'Più veloce (2)'], [16, '16×', 'Molto veloce (3)']] as const) {
       this.speedButtons.set(v, button(time, label, title, null, () => on.speed(v)));
     }
-    const life = group();
-    armed(life, 'semina', 'Semina', 'Semina un gruppo di fiori', (c) => {
-      this.put(c, S.petals + 2, 1, css(hsl(0.62, 0.72, 0.62)));
-      this.put(c, S.heart + 2, 1);
-    });
-    armed(life, 'farfalla', 'Farfalle', 'Libera otto farfalle', (c) => this.figure(c, 'farfalla', 0.12));
-    armed(life, 'coccinella', 'Coccinelle', 'Libera otto coccinelle', (c) => this.figure(c, 'coccinella'));
     const sky = group();
-    button(sky, 'Pioggia', 'Fai piovere', (c) => this.drop(c), () => on.rain());
-    button(sky, 'Siccità', 'Comincia una siccità', (c) => this.sun(c), () => on.drought());
     const xray = button(sky, 'Rifugi', 'Guarda dentro nidi, tane e rifugi (R)', (c) => this.figure(c, 'rifugi'), () => on.xray());
     this.xrayButton = xray;
     this.setXray(false);
-    const harm = group();
-    armed(harm, 'pesticida', 'Pesticida', 'Uccide gli insetti in una zona, utili compresi', (c) => this.bottle(c));
-    armed(harm, 'vespa', 'Calabrone', 'Introduci Vespa velutina, predatrice di api', (c) => this.figure(c, 'vespa'));
     const misc = group();
     this.bookButton = button(misc, 'Evoluzione', 'Come cambiano i geni e chi discende da chi (E)', (c) => this.kinship(c), () => void this.book.toggle());
     this.bookButton.setAttribute('aria-pressed', 'false');
+    this.cronacheButton = button(misc, 'Cronache', 'Le storie del prato, gli anni passati, il tuo album (C)', (c) => this.libro(c), () => this.cronache.toggle());
+    this.cronacheButton.setAttribute('aria-pressed', 'false');
     this.meadowsButton = button(misc, 'Prati', 'I tuoi prati: salvati, nuovi, su file (P)', (c) => this.sprout(c), () => this.meadows.toggle());
     this.meadowsButton.setAttribute('aria-pressed', 'false');
     const sound = button(misc, 'Suoni', 'Attiva i suoni del prato', (c) => this.note(c), (b) => b.setAttribute('aria-pressed', String(on.sound())));
@@ -720,6 +722,18 @@ export class Hud {
   }
 
   // ------------------------------------------------------------- figurine
+
+  /** Chi dipinge gli animali come sono nel prato, e i ritratti che lo stanno aspettando. */
+  vero: ((p: Posa) => HTMLCanvasElement | null) | null = null;
+  private inAttesa: [WeakRef<HTMLCanvasElement>, Parameters<Hud['figure']>[1], number][] = [];
+  asciutti(): void {
+    const l = this.inAttesa;
+    this.inAttesa = [];
+    for (const [r, key, hue] of l) {
+      const c = r.deref();
+      if (c) this.figure(c, key, hue);
+    }
+  }
 
   private put(c: HTMLCanvasElement, cell: number, k = 1, tint?: string, dx = 0, dy = 0, opts: { rot?: number; flip?: boolean; squash?: number } = {}): void {
     const s = c.width;
@@ -736,6 +750,16 @@ export class Hud {
       return;
     }
     const kind = key.replace('piccoli_', '');
+    if (kind in ANIMALS && haCorpo(kind)) {
+      const f = this.vero?.({ kind, young: key.startsWith('piccoli_'), hue });
+      if (f) {
+        const s = c.width * (young ? 0.8 : 1);
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(f, (c.width - s) / 2, c.width - s - (young ? c.width * 0.06 : 0), s, s);
+        return;
+      }
+      this.inAttesa.push([new WeakRef(c), key, hue]);
+    }
     const q = QUAD[kind as Limb];
     if (q && key !== 'piccoli_cinghiale') {
       const k = young ? 0.68 : 0.92;
@@ -927,50 +951,6 @@ export class Hud {
     g.strokeStyle = '#8b7a62';
     return g;
   }
-  private drop(c: HTMLCanvasElement): void {
-    const g = this.pen(c);
-    for (const [x, y, k] of [[24, 12, 1], [43, 25, 0.7]]) {
-      g.beginPath();
-      g.moveTo(x, y);
-      g.bezierCurveTo(x + 17 * k, y + 22 * k, x + 13 * k, y + 38 * k, x, y + 38 * k);
-      g.bezierCurveTo(x - 13 * k, y + 38 * k, x - 17 * k, y + 22 * k, x, y);
-      g.fillStyle = '#7fb0c4';
-      g.fill();
-      g.stroke();
-    }
-  }
-  private sun(c: HTMLCanvasElement): void {
-    const g = this.pen(c);
-    g.beginPath();
-    g.arc(32, 32, 12, 0, 7);
-    g.fillStyle = '#e8a93a';
-    g.fill();
-    g.stroke();
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      g.beginPath();
-      g.moveTo(32 + Math.cos(a) * 18, 32 + Math.sin(a) * 18);
-      g.lineTo(32 + Math.cos(a) * 26, 32 + Math.sin(a) * 26);
-      g.stroke();
-    }
-  }
-  private bottle(c: HTMLCanvasElement): void {
-    const g = this.pen(c);
-    g.beginPath();
-    g.roundRect(18, 26, 26, 32, 5);
-    g.fillStyle = '#b9c25a';
-    g.fill();
-    g.stroke();
-    g.strokeRect(25, 14, 12, 12);
-    g.beginPath();
-    g.moveTo(25, 14);
-    g.lineTo(14, 14);
-    for (const y of [6, 14, 22]) {
-      g.moveTo(8, y);
-      g.lineTo(7, y);
-    }
-    g.stroke();
-  }
   private note(c: HTMLCanvasElement): void {
     const g = this.pen(c);
     g.beginPath();
@@ -984,6 +964,20 @@ export class Hud {
       g.beginPath();
       g.ellipse(x, y, 8, 6, -0.3, 0, 7);
       g.fill();
+    }
+  }
+  private libro(c: HTMLCanvasElement): void {
+    const g = this.pen(c);
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(32, 18);
+      g.quadraticCurveTo(32 + s * 12, 8, 32 + s * 25, 14);
+      g.lineTo(32 + s * 25, 48);
+      g.quadraticCurveTo(32 + s * 12, 42, 32, 52);
+      g.closePath();
+      g.fillStyle = s < 0 ? '#e9d9b0' : '#c0733a';
+      g.fill();
+      g.stroke();
     }
   }
   private kinship(c: HTMLCanvasElement): void {
@@ -1028,13 +1022,6 @@ export class Hud {
   setXray(v: boolean): void {
     this.xrayButton.setAttribute('aria-pressed', String(v));
   }
-  setTool(t: Tool): void {
-    this.tool = t;
-    for (const [k, b] of this.toolButtons) b.setAttribute('aria-pressed', String(k === t));
-    window.clearTimeout(this.toastTimer);
-    this.hint.textContent = HINTS[t];
-    this.hint.hidden = t === 'osserva';
-  }
   setSpeed(v: number): void {
     for (const [k, b] of this.speedButtons) b.setAttribute('aria-pressed', String(k === v));
   }
@@ -1042,7 +1029,7 @@ export class Hud {
     this.hint.textContent = text;
     this.hint.hidden = false;
     window.clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => this.setTool(this.tool), 2600);
+    this.toastTimer = window.setTimeout(() => (this.hint.hidden = true), 2600);
   }
 
   update(w: World, animal: Animal | undefined, plant: Plant | undefined, nest: Nest | undefined, view: View): void {
@@ -1064,7 +1051,9 @@ export class Hud {
       c.row.classList.toggle('assente', now[key] === 0);
       if (!c.row.hidden && c.curve) this.curve(c.curve, w.history, key);
     }
-    if (this.web) this.drawWeb(w);
+    this.cronache.update(w);
+    if (this.pagina === 'storie') this.drawStorie(w);
+    else if (this.web) this.drawWeb(w);
     else this.drawDiary(w);
     this.drawScenes(w);
     this.drawIlls(w);
@@ -1164,6 +1153,31 @@ export class Hud {
         }
         link.n.textContent = String(Math.round(n));
         return link.li;
+      }),
+    );
+  }
+
+  /** Le storie in corso: di ognuna, chi e l'ultima cosa successa. */
+  private drawStorie(w: World): void {
+    const key = `storie${w.code}${w.cronaca.versione}`;
+    if (key === this.lastDiary) return;
+    this.lastDiary = key;
+    const top = w.cronaca.storie.filter((s) => s.fine < 0).sort((a, b) => b.capitoli[b.capitoli.length - 1].t - a.capitoli[a.capitoli.length - 1].t).slice(0, 3);
+    if (!top.length) return this.list.replaceChildren(el('li', '', 'Il prato si sta svegliando: tra poco c’è qualcuno da seguire.'));
+    this.list.replaceChildren(
+      ...top.map((s) => {
+        const li = el('li');
+        const b = el('button');
+        b.title = 'Vai dal protagonista';
+        const c = el('canvas');
+        c.width = c.height = 92;
+        this.figure(c, s.kind);
+        const t = el('div');
+        t.append(el('b', '', s.titolo), el('span', '', s.capitoli[s.capitoli.length - 1].text));
+        b.append(c, t);
+        b.onclick = () => this.on.storia(s);
+        li.append(b);
+        return li;
       }),
     );
   }
@@ -1308,6 +1322,7 @@ export class Hud {
       if (beast && a.sire && a.load > 0) rows.push([VERT[a.kind as Beast].bird ? 'Uova in arrivo' : 'Gravidanza', bar(a.load)]);
       if (a.kind === 'ragno' || a.kind === 'rana' || isFish(a.kind)) rows.push(['Stadio', mature(a) ? (a.female ? 'adulta' : 'adulto') : 'giovane']);
       if (!still && a.kind !== 'girino' && a.kind !== 'ninfa' && a.kind !== 'larvetta' && a.kind !== 'effimera' && a.kind !== 'regina' && (a.kind !== 'fuco' || !a.home)) rows.push(['Energia', bar(a.energy)]);
+      if (beast && !pup && haSete(a.kind)) rows.push(['Sete', bar(Math.min(1, a.thirst))]);
       if (a.ill) rows.push(['Malattia', `${MALADIES[a.ill.of].name.toLowerCase()}${a.ill.load > 0.6 ? ', grave' : a.ill.load < 0.25 ? ', agli inizi' : ''}`]);
       if (beast && !pup) {
         if (a.fear > 0.08) rows.push(['Paura', bar(a.fear)]);

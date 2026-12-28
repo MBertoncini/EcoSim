@@ -31,7 +31,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
 body { font: 500 15px/1.35 var(--text); color: var(--ink); transition: --paper .5s, --paper-2 .5s, --ink .5s, --ink-2 .5s, --red .5s, --leaf .5s; }
 #prato { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; outline: none; }
 #prato.trascina { cursor: grabbing; }
-#prato.arma { cursor: crosshair; }
 
 #ricordi { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #hud { position: fixed; inset: 0; pointer-events: none; transition: opacity .5s; }
@@ -324,3 +323,80 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 .quaderno .asta i { position: absolute; top: 5px; height: 6px; border-radius: 3px; background: var(--ink-2); opacity: .4; }
 .quaderno .asta .forte { background: var(--leaf); }
 .quaderno .asta b { position: absolute; top: 3px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--ink); }
+
+/* Chi racconta */
+.voce-narrante { left: 50%; bottom: 96px; transform: translateX(-50%); width: max-content; max-width: min(640px, calc(100vw - 760px)); min-width: 300px; padding: 11px 24px 13px; text-align: center; z-index: 4; animation: arriva .7s ease-out; }
+.voce-narrante b { display: block; font: 700 13px/1.3 var(--text); color: var(--red); margin-bottom: 2px; }
+.voce-narrante span { font: italic 400 20px/1.3 var(--title); text-wrap: balance; }
+.voce-narrante:disabled { color: var(--ink); cursor: default; }
+.voce-narrante:not([hidden]) ~ .suggerimento { bottom: 236px; }
+.invito:not([hidden]) ~ .suggerimento { bottom: auto; top: 24px; }
+@keyframes arriva { from { opacity: 0; } }
+@media (max-width: 1100px) { .voce-narrante { max-width: calc(100vw - 32px); min-width: 0; } }
+
+/* Le storie in corso, nel riquadro del diario */
+.diario h2 { display: none; }
+.diario header { border-bottom: 1px solid var(--line); padding-bottom: 5px; }
+.diario header .scelte { display: flex; gap: 14px; }
+.diario header .scelte button { font: italic 400 18px/1.2 var(--title); text-decoration: none; }
+.diario header .scelte [aria-pressed='true'] { color: var(--ink); box-shadow: 0 2px 0 var(--red); }
+.diario.storie li { grid-template-columns: 1fr; padding: 0; }
+.diario.storie li button { display: grid; grid-template-columns: 46px 1fr; gap: 10px; align-items: center; text-align: left; padding: 7px 0; width: 100%; }
+.diario.storie canvas { width: 46px; height: 46px; }
+.diario.storie b { display: block; font: 400 18px/1.15 var(--title); }
+.diario.storie span { color: inherit; }
+.notte .diario.storie canvas, .notte .cronache canvas, .notte .invito canvas { background: #efe5cf; border-radius: 50%; }
+
+/* Il libro */
+.cronache { width: min(930px, calc(100vw - 32px)); }
+.cronache .due { display: grid; grid-template-columns: 280px 1fr; gap: 30px; margin-top: 14px; }
+.cronache .indice { display: flex; flex-direction: column; gap: 2px; }
+.cronache .capitoletto { display: grid; grid-template-columns: 38px 1fr; gap: 10px; align-items: center; text-align: left; padding: 6px 8px; border-radius: 2px; }
+.cronache .capitoletto:hover, .cronache .capitoletto[aria-pressed='true'] { background: var(--paper-2); }
+.cronache .capitoletto canvas { width: 38px; height: 38px; }
+.cronache small { display: block; color: var(--ink-2); font: 500 14px/1.3 var(--text); }
+.cronache .racconto { list-style: none; margin: 10px 0 0; padding: 0; }
+.cronache .racconto button { display: grid; grid-template-columns: 128px 1fr; gap: 14px; text-align: left; padding: 7px 0; width: 100%; border-top: 1px solid var(--line); align-items: baseline; }
+.cronache .racconto time { color: var(--ink-2); font-size: 14px; }
+.cronache .racconto span { font: 400 19px/1.35 var(--title); max-width: 60ch; }
+.cronache .racconto button:hover span { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.cronache .morte, .cronache .pericolo { color: var(--red); }
+.cronache .nascita { color: var(--leaf); }
+.cronache .annata { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.cronache .annata h2 small { display: inline; margin-left: 12px; font-size: 16px; }
+.cronache .annata ul { margin: 6px 0 0; padding: 0; list-style: none; max-width: 75ch; font-size: 16px; }
+.cronache .annata li { padding: 2px 0; }
+.cronache .nessi { margin-top: 14px; }
+.cronache .nesso { display: grid; grid-template-columns: auto auto auto 1fr; gap: 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.cronache .nesso h2 { margin-bottom: 8px; }
+.cronache .nesso > span { display: flex; flex-direction: column; align-items: center; min-width: 88px; }
+.cronache .nesso canvas { width: 40px; height: 40px; }
+.cronache .nesso i { font: 400 18px/1.2 var(--title); font-variant-numeric: tabular-nums; }
+.cronache .nesso .su i { color: var(--leaf); }
+.cronache .nesso .giu i { color: var(--red); }
+.cronache .nesso .freccia { min-width: 0; font: 400 26px/1 var(--title); }
+.cronache .nesso p { margin: 0; font: 400 18px/1.35 var(--title); max-width: 56ch; }
+.cronache .figurine { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 18px 14px; margin-top: 16px; }
+.cronache .figurina { text-align: center; line-height: 1.25; }
+.cronache .figurina canvas { width: 62px; height: 62px; display: block; margin: 0 auto 5px; }
+.cronache .ignota canvas { filter: brightness(0) opacity(.22); }
+.cronache .ignota b { color: var(--ink-2); font-weight: 500; }
+.cronache .istantanee { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 20px; margin-top: 14px; }
+.cronache figure { margin: 0; }
+.cronache figure img { width: 100%; aspect-ratio: 16 / 9; display: block; background: var(--paper-2); }
+.cronache figcaption { margin-top: 6px; line-height: 1.3; }
+.cronache figure .azioni { display: flex; gap: 16px; }
+.cronache figure .azioni button { color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; padding: 3px 0; }
+@media (max-width: 760px) { .cronache .due { grid-template-columns: 1fr; } .cronache .nesso { grid-template-columns: auto auto auto; } .cronache .nesso p { grid-column: 1 / -1; } }
+
+/* Il primo incontro */
+.invito { left: 50%; bottom: 96px; transform: translateX(-50%); width: min(620px, calc(100vw - 32px)); padding: 20px 26px 20px 20px; display: grid; grid-template-columns: 132px 1fr; gap: 22px; align-items: center; z-index: 5; animation: arriva 1s ease-out; }
+.invito canvas { width: 132px; height: 132px; }
+.invito h2 { font: 400 32px/1.1 var(--title); margin: 0 0 6px; }
+.invito p { margin: 0 0 8px; font: 400 18px/1.4 var(--title); }
+.invito .come { font: 500 15px/1.4 var(--text); color: var(--ink-2); }
+.invito .azioni { display: flex; gap: 20px; align-items: center; margin-top: 12px; }
+.invito .azioni button { color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; padding: 8px 0; }
+.invito .azioni button:first-child { background: var(--ink); color: var(--paper); text-decoration: none; padding: 8px 18px; border-radius: 2px; }
+.invito:not([hidden]) ~ .voce-narrante { display: none; }
+@media (prefers-reduced-motion: reduce) { .voce-narrante, .invito { animation: none; } }

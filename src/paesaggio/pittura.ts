@@ -63,6 +63,8 @@ void main(){vec4 s=texture2D(uT,vUv);vec3 c=s.rgb+texture2D(uL,vUv).rgb*uB;c=pow
  float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,1.14);c=mix(c,c*vec3(.93,.95,1.12)+vec3(.012,.008,.03),smoothstep(.45,0.,l));c=mix(c,c*vec3(1.03,1.,.94),smoothstep(.5,1.,l));
  // Di notte l'occhio perde quasi tutti i colori, e resta l'azzurro.
  c=mix(c,l*vec3(.72,.92,1.22),uN*.62);
+ // Un velo di grana: senza, nel buio i gradini degli otto bit diventano curve di livello sotto il pennello.
+ vec2 p=fract(gl_FragCoord.xy*vec2(.1234,.4562));p+=dot(p,p.yx+45.32);c+=(fract((p.x+p.y)*p.x*37.)-.5)*(2./255.);
  gl_FragColor=vec4(clamp(c,0.,1.),s.a);}`, { uT: T(this.scena), uL: T(this.luci[1]), uB: { value: 0.2 }, uN: luce.u.uStelle }),
       forme: new Passata(`uniform sampler2D uT;uniform vec2 uPx;vec3 t(float x,float y){return texture2D(uT,vUv+vec2(x,y)*uPx).rgb;}
 void main(){vec3 a=t(-1.,-1.),b=t(0.,-1.),c=t(1.,-1.),d=t(-1.,0.),e=t(1.,0.),f=t(-1.,1.),g=t(0.,1.),h=t(1.,1.);
@@ -71,6 +73,8 @@ void main(){vec3 a=t(-1.,-1.),b=t(0.,-1.),c=t(1.,-1.),d=t(-1.,0.),e=t(1.,0.),f=t
       pennello: new Passata(`precision highp float;uniform sampler2D uT,uF;uniform vec2 uPx;uniform float uR;
 void main(){vec4 q=texture2D(uF,vUv);float s=sqrt(max((q.x-q.y)*(q.x-q.y)+4.*q.z*q.z,0.));float l1=.5*(q.x+q.y+s),l2=.5*(q.x+q.y-s);
  vec2 v=vec2(l1-q.x,-q.z);v=length(v)>1e-6?normalize(v):vec2(.8,.6);float A=l1+l2>1e-6?(l1-l2)/(l1+l2):0.;
+ // Dove il colore è quasi piatto le forme non ci sono: seguirne i gradini disegnerebbe venature da legno. Lì il pennello va dritto.
+ v=mix(vec2(.8,.6)*(dot(v,vec2(.8,.6))<0.?-1.:1.),v,smoothstep(2e-5,3e-4,.5*(q.x+q.y+s)));v=normalize(v+1e-5);
  float R=uR*(1.-.78*q.w);
  if(R<1.){gl_FragColor=texture2D(uT,vUv);return;}
  float a=R*clamp(1.+A,1.,2.),b=R*clamp(1./(1.+A),.5,1.);
@@ -86,6 +90,7 @@ float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 float l(vec2 u){return dot(texture2D(uT,u).rgb,vec3(.3,.59,.11));}
 void main(){vec4 s=texture2D(uT,vUv);vec3 c=s.rgb;vec4 q=texture2D(uF,vUv);float e=sqrt(max((q.x-q.y)*(q.x-q.y)+4.*q.z*q.z,0.));vec2 v=vec2(.5*(q.x+q.y+e)-q.x,-q.z);v=length(v)>1e-6?normalize(v):vec2(.8,.6);
+ v=mix(vec2(.8,.6)*(dot(v,vec2(.8,.6))<0.?-1.:1.),v,smoothstep(2e-5,3e-4,.5*(q.x+q.y+e)));v=normalize(v+1e-5);
  vec2 g=gl_FragCoord.xy/uP;
  // I solchi lasciati dalle setole corrono lungo la pennellata.
  float setole=noise(vec2(dot(g,v)*.055,dot(g,vec2(-v.y,v.x))*.62));float setole2=noise(vec2(dot(g+1.2,v)*.055,dot(g+1.2,vec2(-v.y,v.x))*.62));

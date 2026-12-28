@@ -48,6 +48,8 @@ export class Rilievo {
   readonly quota = new Float32Array(GW * GH);
   /** Come `quota`, ma dove c'è acqua vale la superficie: è lì che si nuota e ci si posa. */
   readonly pelo = new Float32Array(GW * GH);
+  /** Pendenza di ogni cella, calcolata una volta sola: 1 vuol dire 45 gradi. */
+  readonly ripido = new Float32Array(GW * GH);
   /** Superficie dell'acqua di ogni specchio, e dove si trova. */
   readonly laghi: { x: number; y: number; rx: number; ry: number; z: number }[] = [];
   /** Superficie e livello quando si è modellata la conca. */
@@ -93,6 +95,7 @@ export class Rilievo {
     }
     this.pelo.set(this.quota);
     this.livelli();
+    for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) this.ripido[j * GW + i] = Math.hypot(...this.pendio((i + 0.5) * CELL, (j + 0.5) * CELL));
   }
 
   /** Porta l'acqua al livello di adesso. Vero se qualcosa è cambiato. */

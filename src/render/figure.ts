@@ -4,7 +4,7 @@ import { B } from './bosco.ts';
 import { IDENT, Mesh, Skin, boxOf, mul, put, shift, stretch, turn, type Bone, type Mat, type Placing, type Pt } from './maglia.ts';
 import { LIMB_OF, NUDI, PIEDI, STRISCE, ZAMPE, type Arto, type Box, type Zampe } from './membra.ts';
 import { M } from './monti.ts';
-import { gestiUccello } from './gesti.ts';
+import { gestiUccello, battitoAquila } from './gesti.ts';
 import { C, PASSO, drift, glance, newborn, posture, type Habit, type Moto } from './moto.ts';
 import { N } from './nuovi.ts';
 import { PERSP } from './shaders.ts';
@@ -953,8 +953,9 @@ export function think(m: Moto, kind: Beast, size: number, moved: number, dt: num
   }
   if (!b) return;
   m.phase += Math.min(moved / (size * 0.34), 2.6 * dt);
+  if (kind === 'aquila') return battitoAquila(m, flying, dt);
   // Batte quando sale, plana quando scende; i piccoli alternano raffiche e tuffi.
-  const soars = m.a.state === 'volteggia sopra le cime' || m.a.state === 'parte verso sud';
+  const soars = m.a.state === 'parte verso sud';
   const wave = frac(m.t * (size > 9 ? 0.16 : 0.62) + m.a.id * 0.37);
   let power = wave < b.beats ? 1 : 0;
   if (m.climb > 0.8) power = 1;

@@ -20,6 +20,8 @@ export async function misura(g: Gioco): Promise<void> {
   const lago = w.ponds.reduce((a, b) => (a.rx * a.ry > b.rx * b.ry ? a : b));
   const viste: [string, number, number, number][] = [
     ['tutto il prato', 1040, 690, 1], ['lago', lago.x, lago.y, 5], ['riva', lago.x + lago.rx, lago.y - 20, 14], ['bosco', 300, 700, 16], ['monti', 900, 330, 6], ['alveare', nido?.x ?? 1000, nido?.y ?? 700, 40],
+    // La prima vista porta con sé il lavoro dell'avvio, pelli e ritratti: qui si rivede a cose fatte.
+    ['di nuovo tutto il prato', 1040, 690, 1],
   ];
   // A tela piena, o la misura cambierebbe da sola.
   r.paesaggio.fissa = true;

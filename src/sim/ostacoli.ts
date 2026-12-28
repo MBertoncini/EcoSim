@@ -10,7 +10,7 @@ import { H, W, type Animal, type Tree, type World } from './world.ts';
 
 /** Mezza larghezza del corpo di un adulto, in unità di mondo. */
 export const GIRTH: Partial<Record<Beast, number>> = {
-  topo: 0.45, scoiattolo: 0.6, riccio: 0.9, marmotta: 0.9, lepre: 0.9, volpe: 1.3, capriolo: 1.9, camoscio: 1.9, lupo: 1.8, cinghiale: 2.5, orso: 3.6,
+  topo: 0.3, scoiattolo: 0.38, riccio: 0.65, marmotta: 0.65, lepre: 0.5, volpe: 0.75, capriolo: 1.18, camoscio: 1.25, lupo: 1.19, cinghiale: 1.7, orso: 2.23,
 };
 /** Raggio del tronco a terra, per un albero adulto: quercia, betulla, abete, ginepro. */
 const TRUNK = [2.8, 1.7, 2, 1.2];
@@ -92,7 +92,7 @@ export function around(w: World, a: Animal, heading: number, step: number, gx: n
 
 /** Mezza lunghezza della schiena, oltre la quale c'è solo la rotondità del corpo. */
 const BACK: Partial<Record<Beast, number>> = {
-  topo: 1.2, scoiattolo: 1.8, riccio: 1.8, marmotta: 1.8, lepre: 3, volpe: 4.7, capriolo: 5.4, camoscio: 4.8, lupo: 5.6, cinghiale: 5.4, orso: 7,
+  topo: 0.79, scoiattolo: 1.15, riccio: 1.3, marmotta: 1.3, lepre: 1.68, volpe: 2.73, capriolo: 3.35, camoscio: 3.17, lupo: 3.7, cinghiale: 3.67, orso: 4.34,
 };
 
 /** Un corpo visto dall'alto: un segmento con uno spessore. */
@@ -115,8 +115,8 @@ export function outline(a: Animal, x: number, y: number, dir: number): Sagoma {
 
 /** Chi non sposta nessuno nella simulazione, ma ha un corpo da disegnare: mezza larghezza e mezza lunghezza. */
 const LIEVI: Partial<Record<Kind, [number, number]>> = {
-  cinciallegra: [0.7, 1.2], pettirosso: [0.7, 1.1], rondine: [0.6, 1.4], picchio: [0.7, 1.2], gruccione: [0.7, 1.8], cuculo: [0.9, 2], corvo: [1.1, 2], allocco: [1.3, 0.8], aquila: [1.9, 2.6], cicogna: [1.7, 3],
-  pipistrello: [0.7, 0.6], lucertola: [0.35, 1.2], scardola: [0.4, 1.6], trota: [0.5, 2], luccio: [0.6, 3.6],
+  cinciallegra: [0.39, 0.66], pettirosso: [0.39, 0.62], rondine: [0.35, 0.81], picchio: [0.41, 0.7], gruccione: [0.39, 0.99], cuculo: [0.5, 1.1], corvo: [0.7, 1.28], allocco: [0.78, 0.48], aquila: [1.37, 1.87], cicogna: [1.05, 1.86],
+  pipistrello: [0.43, 0.37], lucertola: [0.23, 0.78], scardola: [0.32, 1.28], trota: [0.4, 1.6], luccio: [0.46, 2.77],
 };
 /** Come `outline`, per chi vola, striscia o nuota: serve solo a chi disegna. */
 export function lieve(a: Animal, x: number, y: number, dir: number): Sagoma | null {
@@ -238,15 +238,18 @@ function nudge(w: World, a: Animal, dx: number, dy: number): void {
  * Solo per chi disegna: di quanto spostare ogni figura perché nessuna entri in un tronco o in un'altra.
  * La simulazione non ne sa nulla. `fusto` è quanto resta del tronco alla quota di chi vola.
  */
-export function unclip(w: World, list: Sagoma[], fixed: Sagoma[] = [], fusto = 1): void {
+export function unclip(w: World, list: Sagoma[], fixed: Sagoma[] = [], fusto = 1, massi?: (x: number, y: number, f: (m: { x: number; y: number; s: number }) => void) => void): void {
   const start = list.map((p) => [p.x, p.y]);
   for (let turn = 0; turn < 4; turn++) {
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
       for (let j = i + 1; j < list.length; j++) {
         const q = list[j];
-        if (Math.abs(p.x - q.x) + Math.abs(p.y - q.y) > (p.half + q.half + p.r + q.r) * 1.42 || bound(p.a, q.a)) continue;
-        const over = (p.r + q.r) * 1.05 - between(p, q);
+        if (Math.abs(p.x - q.x) + Math.abs(p.y - q.y) > (p.half + q.half + p.r + q.r) * 1.42) continue;
+        // Compagni e rivali si toccano apposta; chi caccia arriva addosso alla preda, ma non dentro.
+        const preda = p.a.target === q.a.id || q.a.target === p.a.id;
+        if (!preda && bound(p.a, q.a)) continue;
+        const over = (p.r + q.r) * (preda ? 0.82 : 1.05) - between(p, q);
         if (over <= 0) continue;
         const share = q.r ** 2 / (p.r ** 2 + q.r ** 2);
         p.x -= gap[0] * over * share;
@@ -260,6 +263,12 @@ export function unclip(w: World, list: Sagoma[], fixed: Sagoma[] = [], fusto = 1
         p.x -= gap[0] * over;
         p.y -= gap[1] * over;
       }
+      massi?.(p.x, p.y, (m) => {
+        const over = offTrunk(p, m.x, m.y, m.s * 0.82);
+        if (over <= 0) return;
+        p.x += gap[0] * over;
+        p.y += gap[1] * over;
+      });
       w.treesNear(p.x, p.y, p.half + p.r + WIDEST, (t) => {
         const r = trunk(t) * fusto;
         const over = r ? offTrunk(p, t.x, t.y, r) : 0;

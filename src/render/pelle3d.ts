@@ -21,6 +21,8 @@ export interface Modello {
   /** Fitta per chi si guarda da vicino, rada per chi è lontano. */
   fine: boolean;
   pelle: Pelle;
+  /** Non la pelle ma ciò che c'è sotto: ossa fino a `nudo`, poi la carne. */
+  resti?: boolean;
 }
 
 export const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -79,7 +81,7 @@ export const scrivi = (out: number[]): Vert => (p, nn, c, f, mat, fl, ix, w) => 
   out.push(p[0], p[1], p[2], nn[0], nn[1], nn[2], c[0], c[1], c[2], f, mat, fl[0], fl[1], fl[2], ix[0], ix[1], ix[2], ix[3], w[0], w[1], w[2], w[3]);
 };
 /** Fonde i volumi in una pelle sola. Restituisce la distanza dalla superficie, per appoggiarci sopra gli occhi. */
-export function rivesti(pr: Prim[], h: number, tri: number[], vert: Vert, dir: V3[], colore: (p: V3, n: V3, b: number) => Peli, morbido: (b: number) => number): (x: number, y: number, z: number) => number {
+export function rivesti(pr: Prim[], h: number, tri: number[], vert: Vert, dir: V3[], colore: (p: V3, n: V3, b: number) => Peli, morbido: (b: number) => number, tiene: (b: number, p: V3) => number = () => 1): (x: number, y: number, z: number) => number {
   const dist = (p: Prim, x: number, y: number, z: number): number => {
     const X = x - p.a[0];
     const Y = (y - p.a[1]) * p.sy;
@@ -100,8 +102,9 @@ export function rivesti(pr: Prim[], h: number, tri: number[], vert: Vert, dir: V
   const lo: V3 = [9, 9, 9];
   const hi: V3 = [-9, -9, -9];
   for (const p of pr) for (const [e, r] of [[p.a, p.ra], [p.c, p.rc]] as const) for (let i = 0; i < 3; i++) {
-    lo[i] = Math.min(lo[i], e[i] - r - 3 * h);
-    hi[i] = Math.max(hi[i], e[i] + r + 3 * h);
+    // Dove due volumi si fondono la pelle si gonfia: senza questo margine esce dalla griglia e resta un buco.
+    lo[i] = Math.min(lo[i], e[i] - r - p.k * 0.3 - 3 * h);
+    hi[i] = Math.max(hi[i], e[i] + r + p.k * 0.3 + 3 * h);
   }
   const n = lo.map((v, i) => Math.ceil((hi[i] - v) / h) + 1);
   const G = new Float32Array(n[0] * n[1] * n[2]).fill(9);
@@ -158,7 +161,7 @@ export function rivesti(pr: Prim[], h: number, tri: number[], vert: Vert, dir: V
     N = grad(p);
     p = mad(p, N, -sdf(...p) * 0.9);
     const w = new Float64Array(OSSA);
-    for (const q of vicini) w[q.b] = Math.max(w[q.b], Math.exp(-Math.max(0, dist(q, ...p)) / morbido(q.b)));
+    for (const q of vicini) w[q.b] = Math.max(w[q.b], Math.exp(-Math.max(0, dist(q, ...p)) / morbido(q.b)) * tiene(q.b, p));
     const ord = Array.from(w.keys()).sort((a, b) => w[b] - w[a]).slice(0, 4);
     const sum = ord.reduce((t, i) => t + w[i], 0);
     const c = [0, 0, 0, 0];
@@ -207,7 +210,9 @@ function costruisci(s: Specie, h: number, fine: boolean): Pelle {
   const dir = B.map((b, i) => norm(i < 6 ? sub(b[0], b[1]) : sub(b[1], b[0])));
   const sc = lunghezza(s) * 0.022;
   const NO: V3 = [0, 0, 0];
-  const sdf = rivesti(pr, h, tri, vert, dir, s.colore, (b) => sc * (b < 6 ? 1.5 : 0.8));
+  // Il cranio è un pezzo solo: se la pelle attorno agli occhi seguisse anche il collo, gli occhi resterebbero per aria.
+  const cranio = s.testa[0][0];
+  const sdf = rivesti(pr, h, tri, vert, dir, s.colore, (b) => sc * (b < 6 ? 1.5 : 0.8), (b, p) => (b < 5 ? 1 - ss(cranio, cranio + (s.occhio[0] - cranio) * 0.6, p[0]) : 1));
   const base = (): number => out.length / PASSO_V;
   const ball = (c: V3, r: number, col: V3, mat: number, sq: V3 = [1, 1, 1], bone = 5): void => {
     const o = base();

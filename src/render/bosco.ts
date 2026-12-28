@@ -29,8 +29,7 @@ export const B = {
   storkWing: big(24),
   log: big(25),
   moss: big(26),
-  carcass: big(27),
-  bones: big(28),
+  // 27-28 sono libere: le carcasse hanno un corpo vero.
   crag: big(29), // 29-30
   juniper: big(31),
   burrow: 85,

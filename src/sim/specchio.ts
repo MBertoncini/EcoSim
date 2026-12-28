@@ -48,6 +48,7 @@ interface Altro {
   stonature?: World['stirpe']['mismatch'];
   serie?: { kind: Kind; tutta: boolean; voci: Sample[] }[];
   parenti?: Kin[];
+  cronaca?: Pick<World['cronaca'], 'storie' | 'nessi' | 'annate'>;
 }
 
 type Numbers = Record<string, number | boolean>;
@@ -122,6 +123,7 @@ export class Cronista {
   private diary: DiaryEntry | undefined;
   private history: Counts | undefined;
   private sprayed = false;
+  private versione = -1;
   private series = new Map<Kind, { list: Sample[]; n: number }>();
   private nests: Nest[];
 
@@ -412,6 +414,11 @@ export class Cronista {
     }
     if (w.sprays.length || this.sprayed) altro.spruzzi = w.sprays;
     this.sprayed = w.sprays.length > 0;
+    const { cronaca } = w;
+    if (cronaca.versione !== this.versione && every(10, 7)) {
+      this.versione = cronaca.versione;
+      altro.cronaca = { storie: cronaca.storie, nessi: cronaca.nessi, annate: cronaca.annate };
+    }
     const last = w.diary.at(-1);
     if (last !== this.diary) {
       altro.diario = w.diary.slice(w.diary.lastIndexOf(this.diary!) + 1);
@@ -699,6 +706,7 @@ export class Specchio {
     }
     if (o.forme) stirpe.forme.all = o.forme;
     if (o.stonature) stirpe.mismatch = o.stonature;
+    if (o.cronaca) Object.assign(w.cronaca, o.cronaca, { versione: w.cronaca.versione + 1 });
     if (o.diario) w.diary = [...w.diary, ...o.diario].slice(-DIARY);
     if (o.storia) w.history = [...w.history, ...o.storia].slice(-HISTORY);
     for (const { kind, tutta, voci } of o.serie ?? []) {

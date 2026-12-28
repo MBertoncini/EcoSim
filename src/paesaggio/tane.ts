@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Rng } from '../sim/rng.ts';
-import type { Beast } from '../sim/species.ts';
+import { TAGLIA, type Beast } from '../sim/species.ts';
 import { TRACK } from '../sim/paura.ts';
 import type { World } from '../sim/world.ts';
 import { ALBERO, type Alberi, type Sguardo } from './alberi.ts';
@@ -454,9 +454,10 @@ export const MODELLI = {
   } },
   piattaforma: { r: 5.6, adagio: 0, fai: (f) => f.nido(4.2, 0.95, 2.6, 130, 0.13, PAGLIA) },
   corvo: { r: 3.4, adagio: 0, fai: (f) => f.nido(2.7, 0.9, 1.6, 85, 0.085, PAGLIA) },
-  rupe: { r: 10, adagio: 0.3, fai: (f) => {
+  rupe: { r: 10, adagio: 0, fai: (f) => {
     // Uno spuntone di roccia, e sopra il nido che ogni anno si alza.
     f.sasso([0, 1.4, 0], [6, 5.2, 5], 0.3);
+    f.sasso([0.3, -4.5, 0.6], [5.6, 6.5, 5.2], 5.7);
     f.sasso([-4.4, -0.8, 1.6], [3.6, 4, 3.4], 1.4);
     f.sasso([4.6, -1, 0.8], [3.4, 3.8, 3.7], 2.6);
     f.sasso([0.8, -1.6, 4.4], [4, 3.2, 3], 3.9);
@@ -716,17 +717,23 @@ export class Tane {
       if ((nome === 'covo' || nome === 'giaciglio') && grandi.some((g) => Math.hypot(g.x - d.x, g.y - d.y) < 9)) continue;
       const t = d.tree ? alberi.get(d.tree) : undefined;
       let [vx, vy] = valle(d.x, d.y, d.id);
-      const s = 0.92 + 0.16 * (((d.id * 0.618) % 1 + 1) % 1);
+      // Una casa è a misura di chi ci abita.
+      const s = (0.92 + 0.16 * (((d.id * 0.618) % 1 + 1) % 1)) * TAGLIA[d.kind];
+      // Il nido dell'aquila sporge dalla parete, in piano, alla quota dove lei si posa.
+      if (nome === 'rupe') {
+        metti(nome, d.x, d.y, 0, 1, vx, vy, 0, d.id);
+        continue;
+      }
       if (d.z > 0 && t) {
         // Sugli alberi: il lato che guarda a sud, dove il legno è più asciutto.
         const g = Math.sin(d.id * 2.3) * 1.1;
         [vx, vy] = [Math.sin(g), Math.cos(g)];
         const f = this.alberi.fusto(t, d.z);
         if (nome === 'cavo' || nome === 'fessura') {
-          const k = Math.min(nome === 'fessura' ? 1.15 : 0.8, f.r * 0.8);
+          const k = Math.min((nome === 'fessura' ? 1.15 : 0.8) * TAGLIA[d.kind] * 1.2, f.r * 0.8);
           metti(nome, f.x + vx * f.r, f.y + vy * f.r, d.z, k, vx, vy, d.z, d.id);
         } else if (nome === 'scoiattolo' || nome === 'pettirosso') {
-          const via = f.r + (nome === 'scoiattolo' ? 1.3 : 0.8);
+          const via = f.r + (nome === 'scoiattolo' ? 1.3 : 0.8) * TAGLIA[d.kind];
           metti(nome, f.x + vx * via, f.y + vy * via, d.z - (nome === 'pettirosso' ? 0.3 : 0), s, vx, vy, d.z, d.id);
         } else metti(nome, f.x, f.y, d.z, s, vx, vy, d.z, d.id);
         // La quota è quella del piede dell'albero, non del punto sotto il nido.

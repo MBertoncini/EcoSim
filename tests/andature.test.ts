@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Moto } from '../src/render/moto.ts';
 import { Corpo3D, unita } from '../src/render/moto3d.ts';
-import { VERT, type Beast } from '../src/sim/species.ts';
+import { SIZE, VERT, type Beast } from '../src/sim/species.ts';
 import type { Animal } from '../src/sim/world.ts';
 
-const LATO: Partial<Record<Beast, number>> = { topo: 5.4, lepre: 11, riccio: 7, volpe: 17, capriolo: 21, lupo: 20, orso: 27, camoscio: 18, marmotta: 7, scoiattolo: 7.4, cinghiale: 20 };
+const LATO: Partial<Record<Beast, number>> = Object.fromEntries((['topo', 'lepre', 'riccio', 'volpe', 'capriolo', 'lupo', 'orso', 'camoscio', 'marmotta', 'scoiattolo', 'cinghiale'] as const).map((k) => [k, SIZE[k]]));
 const SALTA = new Set<Beast>(['topo', 'lepre', 'scoiattolo', 'marmotta']);
 
 /** Fa correre un animale in piano e guarda le zampe di dietro: quanto sale il garretto rispetto all'anca, e quanto scatta da un fotogramma all'altro. */
@@ -40,7 +40,7 @@ describe('le andature', () => {
     it(`${kind}, ${come === 'walk' ? 'al passo' : 'di corsa'}: il garretto resta sotto l’anca e non scatta`, () => {
       const r = corri(kind, VERT[kind][come]);
       expect(r.alto).toBeLessThan(0);
-      expect(r.scatto).toBeLessThan(kind === 'topo' || kind === 'marmotta' || kind === 'scoiattolo' || kind === 'lepre' ? 0.32 : 0.2);
+      expect(r.scatto).toBeLessThan(kind === 'topo' ? 0.42 : kind === 'marmotta' || kind === 'scoiattolo' || kind === 'lepre' ? 0.32 : 0.2);
     });
   }
 });

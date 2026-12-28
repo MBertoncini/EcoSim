@@ -1,8 +1,8 @@
 import type { Beast, Kind } from '../sim/species.ts';
 import { RAGNO, SPIRE, VERTEBRE, ZAMPE, forma, type Forma } from './forme3d.ts';
-import { gestiUccello } from './gesti.ts';
+import { VOLO, gestiUccello } from './gesti.ts';
 import { C, drift, glance, type Moto } from './moto.ts';
-import type { Voglia } from './moto3d.ts';
+import { inclina, type Voglia } from './moto3d.ts';
 import { OSSA } from './pelle3d.ts';
 import type { V3 } from './specie3d.ts';
 
@@ -96,8 +96,12 @@ const LATI = [1, -1];
 const BECCA = new Set(['strappa', 'sgranocchia', 'bruca', 'fiuta', 'toglie', 'beve', 'pesca']);
 const SENZA_CODA = 0.12;
 
+/** Quanto si abbassa in volo la testa di chi ha il collo corto. */
+const INCASSA = 0.04;
+const CORTO = new Set<Beast>(['allocco', 'pettirosso', 'cinciallegra', 'picchio', 'rondine']);
+
 /** Battito d'ali: quanto è ampio per ogni specie. */
-const BATTITO: Partial<Record<Beast, number>> = { pettirosso: 1.05, cuculo: 0.8, corvo: 0.86, cicogna: 0.82, allocco: 0.86, aquila: 0.8, gruccione: 0.9, picchio: 1, rondine: 0.9, cinciallegra: 1.05 };
+const BATTITO: Partial<Record<Beast, number>> = { pettirosso: 1.05, cuculo: 0.8, corvo: 0.86, cicogna: 0.82, allocco: 0.86, aquila: 0.92, gruccione: 0.9, picchio: 1, rondine: 0.9, cinciallegra: 1.05 };
 /** Quanto si china ogni specie per arrivare a terra col becco: si calcola una volta. */
 const beccata = new Map<Beast, number>();
 
@@ -123,26 +127,18 @@ export class Vivente {
     this.pronto = true;
     this.x = x;
     this.y = y;
-    const giro = d * (1 - Math.exp(-dt * 9));
+    // Un'aquila ha due metri d'ali: gira larga, e più si inclina più gira.
+    const grande = this.kind === 'aquila' && this.moto.pose[C.air] > 0.5;
+    const giro = d * (1 - Math.exp(-dt * (grande ? 4 : 9)));
     this.th += giro;
-    if (dt > 0) this.piega += (Math.max(-0.9, Math.min(0.9, (giro / dt) * 0.4)) - this.piega) * (1 - Math.exp(-dt * 5));
+    if (dt > 0) this.piega += (Math.max(-0.9, Math.min(0.9, (giro / dt) * (grande ? 1.15 : 0.4))) - this.piega) * (1 - Math.exp(-dt * (grande ? 2.5 : 5)));
     this.sonno += ((this.moto.act === 'dorme' ? 1 : 0) - this.sonno) * (1 - Math.exp(-dt * 3));
   }
   /** Pendenza del terreno sotto di lui, verso est e verso nord. */
   suolo: [number, number] = [0, 0];
   posa(w: Voglia): Float32Array {
     const M = this.figura(w);
-    const [a, b] = this.suolo;
-    const p = a * a + b * b;
-    if (p < 1e-4) return M;
-    // Ruota tutto attorno al punto d'appoggio, dalla verticale alla perpendicolare del terreno.
-    const c = 1 / Math.sqrt(1 + p);
-    const k = (1 - c) / p;
-    const R = [1 - k * a * a, -k * a * b, -a * c, -k * a * b, 1 - k * b * b, -b * c, a * c, b * c, c];
-    for (let o = 0; o < M.length; o += 12) for (let j = 0; j < 4; j++) {
-      const [x, y, z] = [M[o + j], M[o + 4 + j], M[o + 8 + j]];
-      for (let r = 0; r < 3; r++) M[o + r * 4 + j] = R[r * 3] * x + R[r * 3 + 1] * y + R[r * 3 + 2] * z;
-    }
+    inclina(M, this.suolo[0], this.suolo[1]);
     return M;
   }
   private figura(w: Voglia): Float32Array {
@@ -169,7 +165,10 @@ export class Vivente {
     const N: V3 = [-A[2], 0, A[0]];
     const power = m.pose[C.wing];
     const fase = m.flap;
-    const picchiata = a.state === 'scende in picchiata' && m.climb < -1 ? 1 : 0;
+    const aquila = kind === 'aquila';
+    const picchiata = aquila ? m.pose[VOLO.picchia] * vola : 0;
+    const frena = aquila ? m.pose[VOLO.frena] * vola : 0;
+    const artiglia = aquila ? m.pose[VOLO.artigli] * vola : 0;
     const lungo = f.lungo;
     const cicogna = kind === 'cicogna';
     if (kind === 'cinciallegra') g.pitch -= 0.3;
@@ -194,33 +193,44 @@ export class Vivente {
     // Il corpo si abbassa sulle zampe per riposare.
     const cova = dorme * gamba * (cicogna && m.act !== 'dorme' ? 0 : cicogna ? 0.75 : 0.55);
     const pitchT = Math.max(-0.95, g.pitch) - kk * 0.8 + su;
-    const salita = Math.max(-0.75, Math.min(0.55, m.climb * 0.09)) - picchiata * 0.6;
-    const pitchV = -tilt + 0.08 + salita * 0.7 + (1 - power) * 0.03;
-    const pitch = lerp(lerp(pitchT, pitchV, vola), -tilt * 0.6, dead);
-    const rollio = vola * (this.piega + Math.sin(t * 1.3 + a.id) * 0.05) + dead * 1.45;
+    const salita = Math.max(-0.75, Math.min(0.55, m.climb * (aquila ? 0.05 : 0.09))) - picchiata * 0.55;
+    const pitchV = lerp(-tilt + (aquila ? 0 : 0.08) + salita * 0.7 + (1 - power) * 0.03, -tilt + 0.8, frena);
+    const pitch = lerp(lerp(pitchT, pitchV, vola), -tilt, dead);
+    const rollio = vola * (this.piega + Math.sin(t * 1.3 + a.id) * (aquila ? 0.03 : 0.05));
     const largo = Math.max(...f.vol.slice(0, 1).map((v) => v.rc));
     const sobbalzo = -Math.sin(fase + 0.5) * power * 0.05;
     const z = lerp(lerp(alto + g.lift / lungo - cova - kk * 0.03, sobbalzo, vola), largo * 0.95, dead);
-    const R = mul(rz(this.th), mul(ry(pitch), rx(rollio)));
+    // Chi cade si corica attorno alla propria schiena, non attorno all'orizzontale: per chi sta ritto è molto diverso.
+    const R = mul(rz(this.th), mul(rx(dead * 1.45), mul(ry(pitch), rx(rollio))));
     const T = attorno(R, f.ossa[0].at, [0, 0, z]);
     // La testa resta dritta sull'orizzonte mentre il corpo si inclina.
-    const compensa = lerp(-pitch * (this.tronco ? 0.95 : 0.55), -pitch, vola);
+    const compensa = lerp(-pitch * (this.tronco ? 0.95 : 0.55), -pitch + (pitch + tilt) * 0.8 * picchiata, vola);
     const steso = cicogna ? vola : 0;
-    const n1 = lerp(g.neck * 0.6 + compensa * 0.4 - kk * 0.55, compensa * 0.4 - steso * 0.95, vola);
-    const n2 = lerp(g.neck * 0.5 + compensa * 0.3 - kk * 0.5, compensa * 0.3 - steso * 0.15, vola);
-    const h = lerp(g.head + compensa * 0.3 - kk * 0.25, compensa * 0.3 + steso * 1.05, vola);
+    // Chi ha il collo corto vola con la testa incassata, in linea col corpo: gira solo la testa.
+    const tozzo = CORTO.has(kind) ? vola * 0.7 : 0;
+    const n1 = lerp(g.neck * 0.6 + compensa * 0.4 - kk * 0.55, compensa * 0.4 * (1 - tozzo) - steso * 0.95, vola);
+    const n2 = lerp(g.neck * 0.5 + compensa * 0.3 - kk * 0.5, compensa * 0.3 * (1 - tozzo) - steso * 0.15, vola);
+    const h = lerp(g.head + compensa * 0.3 - kk * 0.25, compensa * (0.3 + 0.7 * tozzo) + steso * 1.05, vola);
     const vivo = 1 - dead;
-    const guarda = glance(a.id + 9, t * 0.8) * (0.75 - 0.35 * m.go) * terra * (1 - sat(becca * 3)) * (1 - dorme) * (this.tronco ? 0.2 : 1);
+    const guarda = glance(a.id + 9, t * 0.8) * (0.75 - 0.35 * m.go) * terra * vivo * (1 - sat(becca * 3)) * (1 - dorme) * (this.tronco ? 0.2 : 1);
     // Per dormire infila il becco tra le penne del dorso.
     const infila = dorme * (kind === 'allocco' ? 0.12 : 1) * (a.id % 2 ? 1 : -1);
     const cicala = cicogna && m.act === 'batte' ? (0.5 + 0.5 * Math.sin(t * 1.5 + a.id)) : 0;
     o.loc[1] = mul(rz(guarda * 0.3 + infila * 0.5), ry((n1 - dead * 0.5) * 1));
     o.loc[2] = mul(rz(guarda * 0.3 + infila * 0.8), ry(n2 * vivo + cicala * 0.4));
-    o.loc[3] = mul(rz(guarda * 0.7 + infila * 1.35), ry(h * vivo - infila * infila * 0.1));
+    if (tozzo) o.off[1] = [-N[0] * tozzo * INCASSA, 0, -N[2] * tozzo * INCASSA].map((v, i) => v * (kind === 'allocco' ? 3 : 1) - A[i] * tozzo * 0.02) as V3;
+    // In virata la testa resta in bolla con l'orizzonte.
+    o.loc[3] = mul(rz(guarda * 0.7 + infila * 1.35 + (aquila ? vola * (glance(a.id, t * 0.4) * 0.25 + this.piega * 0.3) : 0)), mul(ry(h * vivo - infila * infila * 0.1), rx(-vola * this.piega * 0.6)));
     const canta = m.act === 'canta' && g.head > 0.12 ? 0.35 : m.act === 'batte' ? 0.18 + 0.18 * Math.sin(t * 40) : 0;
     o.loc[4] = ry(-canta);
-    o.loc[5] = mul(ry(lerp(0.1 * Math.pow(Math.max(0, Math.sin(t * 1.7 + a.id * 2)), 12) * -2, Math.sin(fase - 1.6) * power * 0.12 + salita * -0.3, vola) - (this.tronco ? 0.12 : 0)), rx(vola * this.piega * 0.5));
-    o.sca[5] = 1;
+    o.loc[5] = mul(ry(lerp(0.1 * Math.pow(Math.max(0, Math.sin(t * 1.7 + a.id * 2)), 12) * -2, Math.sin(fase - 1.6) * power * 0.12 + salita * -0.3 * (1 - picchiata), vola) - (this.tronco ? 0.12 : 0)), rx(vola * this.piega * 0.5));
+    if (f.dati.coda) {
+      const largo = vola * (aquila ? m.pose[VOLO.coda] : cicogna || kind === 'corvo' ? 0.25 * (1 - power) : 0);
+      const gira = aquila ? vola * (this.piega * 0.25 + drift(a.id, t * 0.7) * 0.1) : 0;
+      o.loc[5] = mul(o.loc[5], mul(rx(gira), ry(frena * 0.35)));
+      o.loc[22] = giro(f.dati.coda, -largo * 0.5);
+      o.loc[23] = giro(f.dati.coda, largo * 0.5);
+    }
 
     // ---- ali
     const sbatte = Math.min(1, g.flutter) * terra * vivo;
@@ -231,13 +241,28 @@ export class Vivente {
     const raccolta = Math.max(picchiata, (kind === 'cinciallegra' || kind === 'picchio' || kind === 'pettirosso') && vola > 0.5 ? (1 - power) * 0.85 : 0, dead * 0.8);
     LATI.forEach((q, i) => {
       const b = 6 + i * 3;
-      const spinge = forza * sw * Math.sin(ph);
+      const batte = Math.sin(ph) + (aquila ? 0.18 * Math.sin(2 * ph) : 0);
+      const spinge = forza * sw * batte;
       const punta = forza * sw * Math.sin(ph - 1.15);
       const sale = forza * Math.max(0, Math.cos(ph));
       const chiude = Math.max(sale * 0.35, raccolta);
-      o.loc[b] = mul(giro(A, q * (0.1 + spinge * 0.72)), giro(N, q * raccolta * 0.75));
-      o.loc[b + 1] = mul(giro(A, q * (punta * 0.32 - 0.05)), giro(N, -q * chiude * 0.5));
-      o.loc[b + 2] = mul(giro(A, q * (punta * 0.45 + 0.06 * (1 - forza))), giro(N, q * chiude * 1.35));
+      // Ali ferme a V; i polsi correggono di continuo, uno per volta.
+      const diedro = aquila ? 0.17 - forza * 0.08 + frena * 0.45 - picchiata * 0.2 : 0.1;
+      const polso = aquila ? drift(a.id + i * 7, t * 0.8) * 0.06 * (1 - forza) : 0;
+      const avanti = aquila ? frena * 0.3 + forza * 0.16 * Math.max(0, -Math.sin(ph)) : 0;
+      // In picchiata: prima il gomito e il polso si piegano a W, poi le ali aderiscono al corpo, a goccia.
+      const goccia = picchiata * picchiata;
+      if (aquila) {
+        o.loc[b] = mul(giro(A, q * (diedro + spinge * 0.72)), giro(N, q * (picchiata * 0.45 + goccia * 0.55 - avanti)));
+        o.loc[b + 1] = mul(giro(A, q * (punta * 0.32 - 0.05)), giro(N, -q * (sale * 0.3 + picchiata * 0.6 + goccia * 0.75)));
+        o.loc[b + 2] = mul(giro(A, q * (punta * 0.45 + 0.06 * (1 - forza))), giro(N, q * (sale * 0.75 + picchiata * 0.95 + goccia * 0.95 + polso)));
+      } else {
+        o.loc[b] = mul(giro(A, q * (diedro + spinge * 0.72)), giro(N, q * (raccolta * 0.75 - avanti)));
+        o.loc[b + 1] = mul(giro(A, q * (punta * 0.32 - 0.05)), giro(N, -q * chiude * 0.5));
+        o.loc[b + 2] = mul(giro(A, q * (punta * 0.45 + 0.06 * (1 - forza))), giro(N, q * (chiude * 1.35 + polso)));
+      }
+      // Le dita si piegano all'insù sotto il peso, e si afflosciano quando l'ala risale.
+      o.loc[20 + i] = giro(A, q * (vola * 0.2 * (1 - raccolta) + forza * (0.42 * Math.max(0, -Math.cos(ph)) - 0.4 * Math.max(0, Math.cos(ph)))));
       o.sca[b] = Math.max(0.001, aperte);
       // L'ala chiusa vibra appena quando si riassesta.
       o.sca[12 + i] = Math.max(0.001, 1 - smooth(0.2, 0.5, aperte));
@@ -247,12 +272,25 @@ export class Vivente {
     // ---- zampe: il piede sta dove poggia, la caviglia si piega all'indietro.
     [14, 17].forEach((b, i) => {
       const [an, ca, pi] = [f.ossa[b].at, f.ossa[b + 1].at, f.ossa[b + 2].at];
-      if (vola > 0.5 || dead > 0.5) {
-        const dietro = cicogna || kind === 'aquila' ? -1.45 : -1.15;
-        o.loc[b] = ry(dead > 0.5 ? -0.5 : dietro + (cicogna ? 0.2 : 0));
-        o.loc[b + 1] = ry(cicogna ? 0.18 : dead > 0.5 ? 0.3 : 1.5);
+      if (!cicogna && vola > 0.5 && dead < 0.5) {
+        // Raccolte sotto la coda; per afferrare e per posarsi si tendono in avanti, a dita aperte.
+        o.loc[b] = ry(lerp(tilt - 1.38, 0.75 + (i ? 0.12 : 0) - pitch, artiglia));
+        o.loc[b + 1] = ry(lerp(-0.5, 0.15, artiglia));
+        o.loc[b + 2] = ry(lerp(-1.2, 0.45, artiglia));
+        o.sca[b] = lerp(0.8, 1, artiglia);
+        return;
+      }
+      if (cicogna && vola > 0.5 && dead < 0.5) {
+        // Stese dietro la coda, appena pendenti.
+        o.loc[b] = ry(-1.12 - pitch);
+        o.loc[b + 1] = ry(-0.62);
+        o.loc[b + 2] = ry(-1.1);
+        return;
+      }
+      if (dead > 0.5) {
+        o.loc[b] = ry(-0.5);
+        o.loc[b + 1] = ry(0.3);
         o.loc[b + 2] = ry(-0.9);
-        o.sca[b] = cicogna || dead > 0.5 ? 1 : 0.75;
         return;
       }
       let px = pi[0];
@@ -304,11 +342,41 @@ export class Vivente {
       o.loc[b + 1] = ry(r2);
       o.loc[b + 2] = ry(-pitch - r1 - r2 - pende);
     });
+    if (dead > 0) this.abbandona(dead, A, N);
     const M = o.risolvi(R, T);
     const artigli = vola > 0.5 && (kind === 'allocco' || kind === 'aquila');
     this.muso = artigli ? o.punto(16, f.ossa[16].at) : o.punto(3, f.dati.muso);
     void w;
     return M;
+  }
+  /** Chi è caduto giace sul fianco destro: collo e zampe a terra, un'ala chiusa sotto, l'altra riversa dietro la schiena. */
+  private abbandona(k: number, A: V3, N: V3): void {
+    const { o } = this;
+    const { ossa, vol } = o.f;
+    const r = vol[0].rc;
+    const testa = vol[4];
+    const d = Math.hypot(testa.a[0] - vol[0].c[0], testa.a[2] - vol[0].c[2]) + r * 0.2;
+    const cala = Math.asin(Math.min(0.3, Math.max(0, r * 0.95 - testa.ra * 0.9) / d));
+    o.loc[1] = mul(o.loc[1], mul(rz(-cala * k), ry(0.25 * k)));
+    o.loc[3] = mul(o.loc[3], mul(ry(0.6 * k), rz(cala * k)));
+    const verso = this.kind === 'pipistrello' ? 0 : k;
+    // L'ala di sopra si apre e ricade oltre la schiena.
+    const ala = Math.hypot(ossa[8].at[0] - ossa[6].at[0], ossa[8].at[1] - ossa[6].at[1]);
+    const giu = Math.asin(Math.min(0.9, (r * 0.9 + ossa[6].at[1]) / ala)) * 1.25;
+    o.loc[6] = mul(giro(A, (Math.PI + giu - 1.45) * verso), giro(N, 0.5 * verso));
+    o.loc[7] = mul(giro(A, 0), giro(N, -0.35 * verso));
+    o.loc[8] = mul(giro(A, -giu * verso), giro(N, 0.7 * verso));
+    const aperta = smooth(0.1, 0.6, k);
+    o.sca[6] = Math.max(o.sca[6], aperta);
+    o.sca[9] = Math.max(0.001, o.sca[9] * (1 - aperta));
+    o.sca[12] = Math.max(0.001, 1 - aperta);
+    o.sca[13] = Math.max(o.sca[13], aperta);
+    [14, 17].forEach((b, i) => {
+      const [an, pi] = [ossa[b].at, ossa[b + 2].at];
+      const alto = r * 0.95 + an[1] - 0.02 - i * 0.01;
+      o.loc[b] = mul(rx(-Math.asin(Math.min(0.9, alto / Math.max(0.05, an[2] - pi[2]))) * k), ry((i ? -0.25 : -0.75) * k));
+      o.loc[b + 1] = ry(0.35 * k);
+    });
   }
   /** Di quanto deve chinarsi questa specie perché il becco tocchi terra. */
   private beccata(): number {

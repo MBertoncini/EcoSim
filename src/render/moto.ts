@@ -1,5 +1,6 @@
 import { ANIMALS, VERT, type Beast } from '../sim/species.ts';
 import type { Animal } from '../sim/world.ts';
+import { SPECIE, lunghezza } from './specie3d.ts';
 import type { Corpo3D } from './moto3d.ts';
 import type { Vivente } from './vivi3d.ts';
 
@@ -146,6 +147,8 @@ export class Moto {
   y = 0;
   z = 0;
   climb = 0;
+  /** Quota del terreno sotto chi veleggia: sale e scende rispetto all'orizzonte, non al pendio. */
+  suolo = 0;
   meals: number;
   /** Ciò che tiene in bocca o tra gli artigli, e per quanto ancora. */
   prey: Animal | null = null;
@@ -178,7 +181,7 @@ export class Moto {
   }
 
   /** Avanza di un fotogramma. `dt` è il tempo dell'animazione, `sim` quello trascorso nella simulazione. */
-  advance(x: number, y: number, z: number, dt: number, sim: number): number {
+  advance(x: number, y: number, z: number, dt: number, sim: number, suolo = 0): number {
     const a = this.a;
     this.t += dt;
     this.since += dt;
@@ -194,10 +197,12 @@ export class Moto {
       this.x = x;
       this.y = y;
       this.z = z;
+      this.suolo = suolo;
       this.fresh = false;
     }
     const d = Math.hypot(x - this.x, y - this.y);
-    const lift = z - this.z;
+    const lift = z + suolo - this.z - this.suolo;
+    this.suolo = suolo;
     this.x = x;
     this.y = y;
     this.z = z;
@@ -224,11 +229,20 @@ export class Moto {
   step(kind: Beast, size: number, dist: number, dt: number, hops: boolean): void {
     const v = VERT[kind];
     const k = 1 - Math.exp(-dt * 5);
-    const quick = this.speed / Math.max(0.6, this.a.genes.speed);
+    let quick = this.speed / Math.max(0.6, this.a.genes.speed);
     // Si cambia andatura con un po' di margine, altrimenti sul confine si balbetta.
     const ora = this.gait.indexOf(Math.max(...this.gait));
-    const s1 = v.walk * (ora === 0 ? 1.4 : 1.2);
-    const s2 = v.walk + (v.run - v.walk) * (ora === 2 ? 0.4 : 0.52);
+    let s1 = v.walk * (ora === 0 ? 1.4 : 1.2);
+    let s2 = v.walk + (v.run - v.walk) * (ora === 2 ? 0.4 : 0.52);
+    const s = SPECIE[kind];
+    if (s) {
+      // Come in natura, conta il numero di Froude: la velocità rispetto alla lunghezza delle zampe.
+      // Un orso al passo e un topo al trotto possono andare uguale.
+      const u = (size * s.lungo) / lunghezza(s);
+      quick = this.speed / u / Math.sqrt(9.8 * s.spina[2][1]);
+      s1 = ora === 0 ? 0.74 : 0.62;
+      s2 = (this.act === 'fugge' || this.act === 'insegue' ? 0.85 : 1.3) * (ora === 2 ? 0.88 : 1);
+    }
     const g = hops ? 3 : quick < s1 ? 0 : quick < s2 ? 1 : 2;
     for (let i = 0; i < 4; i++) this.gait[i] += ((i === g ? 1 : 0) - this.gait[i]) * k;
     // In appoggio il piede arretra di quanto avanza il corpo: passo × quota d'appoggio = ampiezza in GAITS.

@@ -1,6 +1,6 @@
-import { EGGS, ANIMALS, VERT, type Beast } from './species.ts';
+import { EGGS, ANIMALS, VERT, type Beast, type Kind } from './species.ts';
 import { girth, isFish } from './pesci.ts';
-import { DT, H, SINGERS, W, YEAR, dist, hidden, hueDist, mature, type Animal, type Corpse, type Tree, type World } from './world.ts';
+import { DT, H, SINGERS, W, YEAR, dist, hidden, hueDist, mature, type Animal, type Corpse, type Plant, type Tree, type World } from './world.ts';
 import { FREEZES, HIDING, STILL, WIND } from './paura.ts';
 import { BERRY } from './frutti.ts';
 import { vivo, type Fatto, type Impegno, type Ricordo } from './mente.ts';
@@ -19,6 +19,9 @@ const BEASTS = new Set<string>(Object.keys(VERT));
 export const isBeast = (a: Animal): a is Animal & { kind: Beast } => BEASTS.has(a.kind);
 /** Nutrito dai genitori, non esce ancora. */
 export const dependent = (a: Animal): boolean => isBeast(a) && a.age < VERT[a.kind].wean;
+
+/** Quanti ne porta in più il mondo grande: per i più numerosi e visibili poco, così la terra non sembra affollata; ai rari serve tutto. */
+const WIDER: Partial<Record<Beast, number>> = { cinciallegra: 1.35, topo: 1.35, lepre: 1.15, capriolo: 1.1, camoscio: 1.2, marmotta: 1.2, scoiattolo: 1.1, pettirosso: 1.35, rondine: 1.2, pipistrello: 1.2, gruccione: 1.25, lucertola: 1.1, biscia: 1.25, riccio: 1.35, picchio: 1.4, vipera: 1.4, corvo: 1.3 };
 
 const inWindow = (t: number, [from, to]: [number, number]): boolean => (from < to ? t >= from && t <= to : t >= from || t <= to);
 const SLEEP = /^(dorme|cova|riposa)/;
@@ -60,6 +63,8 @@ export const NEWCOMERS: Beast[] = ['pipistrello', 'camoscio', 'marmotta', 'aquil
 export const LATECOMERS: Beast[] = ['cinghiale', 'pettirosso', 'cuculo'];
 /** Chi si tiene d'occhio e si sposta insieme. Il capriolo solo d'inverno. */
 const HERD = new Set<Beast>(['camoscio', 'cinghiale', 'capriolo']);
+/** Quanto spazio vuole intorno a sé chi bruca o riposa. Nei branchi poco, i solitari di più. */
+const SPACE: Partial<Record<Beast, number>> = { lepre: 17, topo: 7, riccio: 15, volpe: 18, capriolo: 13, camoscio: 8, marmotta: 5, cinghiale: 8, lupo: 7, orso: 30, lucertola: 6, vipera: 9, biscia: 9, cicogna: 12 };
 /** Chi riconosce i suoi: li saluta, li cerca quando mancano, si ferma dove sono morti. */
 const SOCIAL = new Set<Beast>(['lupo', 'corvo', 'marmotta', 'cinghiale', 'camoscio', 'capriolo', 'volpe', 'orso']);
 /** I piccoli che, usciti dalla tana, seguono la madre e imparano da lei. */
@@ -87,8 +92,42 @@ const FOES: Partial<Record<Beast, { near: number; of: Beast[]; sly: Beast[] }>> 
   scoiattolo: { near: 7, of: ['volpe'], sly: ['aquila'] },
   cinghiale: { near: 11, of: ['lupo'], sly: [] },
 };
-/** I mammiferi più grandi bevono ogni giorno; agli altri basta l'acqua del cibo e della rugiada. */
-const DRINKERS = new Set<Beast>(['capriolo', 'lupo', 'orso', 'volpe', 'cinghiale']);
+/** Chi beve, e quanto spesso. Agli altri, topi e rettili, basta l'acqua che c'è nel cibo. */
+interface Sete {
+  /** Secondi perché chi è sazio d'acqua diventi assetato, al fresco e a riposo. */
+  ritmo: number;
+  /** Quanta acqua ricava dall'erba, dalle foglie bagnate, dalla rugiada: 0..1. */
+  succo: number;
+  /** Quanto dura una bevuta, in secondi. */
+  sorso: number;
+}
+const SETE: Partial<Record<Beast, Sete>> = {
+  capriolo: { ritmo: 190, succo: 0.35, sorso: 5 },
+  camoscio: { ritmo: 360, succo: 0.8, sorso: 4.5 },
+  cinghiale: { ritmo: 230, succo: 0.1, sorso: 6 },
+  lupo: { ritmo: 230, succo: 0, sorso: 5 },
+  volpe: { ritmo: 260, succo: 0.05, sorso: 4 },
+  orso: { ritmo: 250, succo: 0.1, sorso: 6 },
+  lepre: { ritmo: 300, succo: 0.6, sorso: 3.5 },
+  marmotta: { ritmo: 330, succo: 0.8, sorso: 3 },
+  riccio: { ritmo: 340, succo: 0.25, sorso: 4 },
+  scoiattolo: { ritmo: 320, succo: 0.3, sorso: 3 },
+  cinciallegra: { ritmo: 270, succo: 0.4, sorso: 2 },
+  pettirosso: { ritmo: 270, succo: 0.4, sorso: 2 },
+  picchio: { ritmo: 300, succo: 0.3, sorso: 2.5 },
+  corvo: { ritmo: 200, succo: 0.1, sorso: 3 },
+  cicogna: { ritmo: 260, succo: 0, sorso: 4 },
+  aquila: { ritmo: 340, succo: 0, sorso: 4 },
+  allocco: { ritmo: 420, succo: 0.1, sorso: 3 },
+  rondine: { ritmo: 130, succo: 0, sorso: 0.8 },
+};
+/** Se una specie conosce la sete. */
+export const haSete = (kind: Kind): boolean => kind in SETE;
+const TO_WATER = 'va a bere';
+const SIPS = 'beve';
+const SKIMS = 'beve in volo';
+/** Cosa sta facendo chi trova acqua nel cibo. */
+const JUICY = /^(bruca|mangia (more|mirtilli|cinorrodi|bacche))/;
 /** Chi preferisce una grotta alle radici di un albero. */
 const CAVERS = new Set<Beast>(['orso', 'lupo', 'volpe']);
 /** Più di quanto chiunque possa spostarsi in un passo. */
@@ -148,6 +187,7 @@ export class Fauna {
   private missing = new Map<string, number>();
   private numbers = new Map<Beast, number>();
   private grown = new Map<Beast, Animal[]>();
+  private scarce = new Map<Beast, number>();
   /** La coppia che guida ogni branco: solo loro si riproducono. */
   private chiefs = new Set<number>();
   /** Il cuculo e i nidi degli altri: uova deposte, scoperte e buttate fuori, piccoli involati. */
@@ -167,10 +207,22 @@ export class Fauna {
   cap(kind: Beast): number {
     // Dopo un autunno di tante ghiande i topi si moltiplicano, dopo uno magro calano.
     const food = kind === 'topo' ? 0.7 + 0.75 * (this.w.yearPhase > 0.6 ? this.w.frutti.mast : this.w.frutti.lastMast) : 1;
-    return VERT[kind].cap * (this.w.scale > 1 ? 1.5 : 1) * food;
+    return VERT[kind].cap * (this.w.scale > 1 ? (WIDER[kind] ?? 1.5) : 1) * food;
   }
   leads(a: Animal): boolean {
     return this.chiefs.has(a.id);
+  }
+  /** Dove sono in troppi non tutti i maschi trovano un territorio: chi ne resta fuori quell'anno non cerca compagna. */
+  private landless(a: Animal & { kind: Beast }): boolean {
+    const crowd = -(this.scarce.get(a.kind) ?? 0) * 2;
+    return crowd > 0 && ((a.id * 7 + Math.floor(this.w.time / YEAR) * 3) % 20) / 20 < crowd;
+  }
+  /**
+   * Quanto la specie è rara rispetto a quanto il posto ne porterebbe: 0 se sono abbastanza, 1 se stanno sparendo.
+   * Chi è raro cerca più lontano e sceglie meno; chi abbonda il contrario. È questo a tenere i numeri attorno a quelli giusti.
+   */
+  need(kind: Beast): number {
+    return Math.max(0, this.scarce.get(kind) ?? 0);
   }
   /** Fin dove uno si spinge per cercare compagnia, prima di sentirsi lontano da casa. */
   range(kind: Beast): number {
@@ -197,6 +249,22 @@ export class Fauna {
     w.note(`${a.name}, ${VERT[kind].article}, arriva da un altro territorio: porta geni nuovi dove ormai erano tutti parenti.`, 'nascita');
   }
 
+  /** Un posto quasi vuoto attira chi cerca un territorio: se in pochi resistono da mesi, ogni tanto qualcuno si ferma. */
+  private wanderer(kind: Beast): void {
+    const w = this.w;
+    const n = (this.numbers.get(kind) ?? 0) + (VERT[kind].migrates ? this.away.filter((a) => a.kind === kind).length : 0);
+    const key = `pochi-${kind}`;
+    const t = n < 0.3 * this.cap(kind) ? (this.missing.get(key) ?? 0) + 1 : 0;
+    this.missing.set(key, t);
+    if (t < WAIT || w.season > 1 || (VERT[kind].migrates && w.yearPhase < 0.08)) return;
+    this.missing.set(key, WAIT * 0.4);
+    this.outsiders++;
+    // Arriva chi manca di più.
+    const females = this.others(kind).filter((a) => a.female).length;
+    const a = this.arrive(kind, females * 2 < this.others(kind).length || (females * 2 === n && w.rng.chance(0.5)));
+    w.note(`${a.name}, ${VERT[kind].article}, cercava un territorio libero e l’ha trovato qui, dove ne restavano pochi.`, 'nascita');
+  }
+
   /** Chi non dipende più dai genitori, all'ultimo censimento. */
   others(kind: Beast): Animal[] {
     return this.grown.get(kind) ?? [];
@@ -207,12 +275,13 @@ export class Fauna {
 
   populate(kinds = Object.keys(START) as Beast[]): void {
     for (const kind of kinds) {
-      const n = Math.round((START[kind] * (this.w.scale > 1 ? 1.5 : 1)) / 2) * 2;
+      const n = Math.round((START[kind] * (this.w.scale > 1 ? (WIDER[kind] ?? 1.5) : 1)) / 2) * 2;
       // Se è inverno i migratori sono già lontani: arriveranno in primavera, quando ne mancherà uno.
       if (VERT[kind].migrates && this.w.yearPhase > 0.55) continue;
       for (let i = 0; i < n; i++) {
         const a = this.arrive(kind, i % 2 === 0);
-        a.age = VERT[kind].adult + this.w.rng.range(0, VERT[kind].life * 0.3);
+        // Di ogni età: se nascessero tutti insieme, tutti insieme morirebbero di vecchiaia.
+        a.age = VERT[kind].adult + this.w.rng.range(0, a.maxAge * 0.8 - VERT[kind].adult);
       }
     }
   }
@@ -237,13 +306,14 @@ export class Fauna {
     const w = this.w;
     const { height, rock, arid } = w.terra;
     const { karst, sites } = w.acqua;
+    const { ripido } = w.rilievo;
     if (kind === 'pipistrello') {
       const s = w.rng.pick(sites.filter((o) => o.kind === 'grotta'));
       return [s.x + w.rng.gauss(), s.y + 2];
     }
     const fit: Partial<Record<Beast, (k: number) => boolean>> = {
-      camoscio: (k) => height[k] > 0.42 && height[k] < 0.82 && rock[k] > 0.1,
-      marmotta: (k) => height[k] > 0.4 && height[k] < 0.64 && rock[k] < 0.3 && w.shade[k] < 0.4,
+      camoscio: (k) => height[k] > 0.42 && height[k] < 0.82 && rock[k] > 0.1 && ripido[k] < 1.1,
+      marmotta: (k) => height[k] > 0.4 && height[k] < 0.64 && rock[k] < 0.3 && w.shade[k] < 0.4 && ripido[k] < 0.9,
       aquila: (k) => height[k] > 0.62 && rock[k] > 0.5,
       gruccione: (k) => arid[k] > 0.6 && w.shade[k] < 0.3,
       vipera: (k) => (arid[k] > 0.5 || karst[k] > 0.6) && w.shade[k] < 0.3,
@@ -305,7 +375,9 @@ export class Fauna {
       this.denById = new Map(this.dens.map((d) => [d.id, d]));
     }
     for (const kind of Object.keys(VERT) as Beast[]) {
+      this.scarce.set(kind, clampP2(1 - ((this.numbers.get(kind) ?? 0) + (VERT[kind].migrates ? this.away.filter((a) => a.kind === kind).length : 0)) / this.cap(kind), -1, 1));
       this.freshBlood(kind);
+      this.wanderer(kind);
       for (const female of [true, false]) {
         const key = kind + female;
         const t = sexes.has(key) ? 0 : (this.missing.get(key) ?? 0) + 1;
@@ -441,7 +513,11 @@ export class Fauna {
         if (w.pond[w.cell(px, py)] > 1.16 || w.isWater(px, py)) continue;
         const tight = free(px, py) ? 0 : 500;
         let d = dist(px - a.x, py - a.y) * 0.3 + tight;
+        // Una riva già piena di cunicoli non richiama più nessuno: nasce un'altra colonia.
         for (const o of same) d = Math.min(d, dist(o.x - px, o.y - py) * 0.3 + tight);
+        let full = 0;
+        for (const o of same) if (dist(o.x - px, o.y - py) < 30) full++;
+        d += Math.max(0, full - 6) * 25;
         if (d >= best) continue;
         best = d;
         x = px;
@@ -458,17 +534,21 @@ export class Fauna {
       // Gruccioni e marmotte si stabiliscono vicino ai loro simili, gli altri dove capita.
       const mates = kind === 'gruccione' || kind === 'marmotta' ? this.dens.filter((d) => d.kind === kind && (kind === 'gruccione' || dist(d.x - a.x, d.y - a.y) < 90)) : [];
       const by = mates.length ? r.pick(mates) : a;
-      const spot = this.habitat(kind, by.x, by.y, mates.length ? 9 : kind === 'aquila' ? 160 : 40) ?? this.habitat(kind);
+      // Una colonia piena si divide: chi arriva dopo ne fonda un'altra.
+      const full = mates.length > 0 && mates.filter((d) => dist(d.x - by.x, d.y - by.y) < 45).length > (kind === 'marmotta' ? 7 : 6);
+      const spot = (full ? this.habitat(kind, by.x, by.y, 110) : this.habitat(kind, by.x, by.y, mates.length ? 15 : kind === 'aquila' ? 160 : 40)) ?? this.habitat(kind);
       if (spot) [x, y] = spot;
       z = kind === 'aquila' ? 7.5 : kind === 'gruccione' ? 0.5 : 0;
     } else if (kind === 'topo' || kind === 'lepre' || kind === 'cinghiale' || kind === 'capriolo' || kind === 'lucertola') {
       for (let i = 0; i < 24; i++) {
-        const px = a.x + r.gauss() * 16;
-        const py = a.y + r.gauss() * 12;
+        // Ogni tentativo guarda un po' più lontano: chi trova pieno va a stare altrove.
+        const wide = Math.max(16, gap * 0.8) * (1 + i / 12);
+        const px = a.x + r.gauss() * wide;
+        const py = a.y + r.gauss() * wide * 0.8;
         const dark = w.shade[w.cell(px, py)];
         // Il capriolo cerca l'ombra del folto, la lucertola un sasso al sole.
         if (i < 18 && (((kind === 'capriolo' || kind === 'cinghiale') && dark < 0.2) || (kind === 'lucertola' && dark > 0.2))) continue;
-        if (w.inside(px, py, 10) && w.firm(px, py) && free(px, py)) {
+        if (w.inside(px, py, 10) && w.firm(px, py) && (i > 18 || w.steep(px, py) < 0.9) && free(px, py)) {
           x = px;
           y = py;
           break;
@@ -521,13 +601,13 @@ export class Fauna {
     if (up ? now > 0.2 : now < 0.16) return;
     let best = Infinity;
     let spot: [number, number] | undefined;
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 45; i++) {
       const x = a.x + w.rng.gauss() * 170 * w.scale;
       const y = a.y + w.rng.gauss() * 140 * w.scale;
       if (!w.inside(x, y, 12) || !w.firm(x, y)) continue;
       const k = w.cell(x, y);
       const d = dist(x - a.x, y - a.y);
-      if (rock[k] > 0.3 || (up ? height[k] < 0.24 || height[k] > 0.52 : height[k] > 0.12) || d >= best) continue;
+      if (rock[k] > 0.3 || w.steep(x, y) > 1.1 || (up ? height[k] < 0.24 || height[k] > 0.52 : height[k] > 0.12) || d >= best) continue;
       best = d;
       spot = [x, y];
     }
@@ -536,7 +616,7 @@ export class Fauna {
     this.dens.push(fresh);
     this.denById.set(fresh.id, fresh);
     a.home = fresh.id;
-    w.noteOnce(up ? 'sale' : 'scende', YEAR / 2, up ? `Il capriolo ${a.name} lascia la valle: in quota l’erba è ancora tenera e l’aria fresca.` : `Il capriolo ${a.name} scende a valle, prima che la neve copra i pascoli.`, 'stagione');
+    w.noteOnce(up ? 'sale' : 'scende', YEAR / 2, up ? `Il capriolo ${a.name} lascia la valle: in quota l’erba è ancora tenera e l’aria fresca.` : w.yearPhase < 0.22 ? `Il capriolo ${a.name} scende a valle: lassù la neve non si è ancora sciolta.` : `Il capriolo ${a.name} scende a valle, prima che la neve copra i pascoli.`, 'stagione');
   }
 
   /** Quanto un albero è inadatto a fare da casa. */
@@ -559,12 +639,27 @@ export class Fauna {
   }
 
   private goHome(a: Animal & { kind: Beast }, label: string, speed = VERT[a.kind].walk * (a.kind === 'pipistrello' ? 1.8 : 1.3)): boolean {
-    const den = this.denById.get(a.home) ?? this.settle(a, a.kind);
+    const w = this.w;
+    let den = this.denById.get(a.home) ?? this.settle(a, a.kind);
     if (a.state === label) return true;
+    // Tra lui e la tana c'è una parete: se dentro non lo aspetta nessuno, se ne cerca un'altra. Da gravida è questione di vita.
+    if (a.giro - w.time > 9.85 && !this.young(a.home).length && w.rng.chance(0.6)) {
+      a.home = 0;
+      den = this.settle(a, a.kind);
+    }
     if (!hidden(a)) a.state = HOME[a.kind].back;
-    if (this.move(a, den.x, den.y, den.z, speed) > 1) return false;
-    a.x = den.x;
-    a.y = den.y;
+    let [x, y] = [den.x, den.y];
+    if (HERD.has(a.kind) && label === HOME[a.kind].sleep) {
+      // Madre e figli dormono vicini, non uno sopra l'altro.
+      const h = a.id * 2.4;
+      const r = 3.5 + (a.id % 3) * 1.8;
+      const [px, py] = w.flat(x + Math.cos(h) * r, y + Math.sin(h) * r, 14);
+      if (w.inside(px, py, 10) && w.firm(px, py) && !w.nearestTree(px, py, 4)) [x, y] = [px, py];
+    }
+    // Se l'ingresso è su una scarpata basta arrivarci sotto: l'ultimo passo è già dentro.
+    if (this.move(a, x, y, den.z, speed) > (!VERT[a.kind].bird && den.z < 1 && w.steep(a.x, a.y) > 1.2 ? 4.5 : 1)) return false;
+    a.x = x;
+    a.y = y;
     a.z = den.z;
     a.state = label;
     a.moving = false;
@@ -597,10 +692,12 @@ export class Fauna {
     if (v.sleeps && inWindow(w.yearPhase, v.sleeps)) return this.hibernate(a);
     // I geni e il posto fissano il conto: in quota il gelo costa, nell'arido costa la sete.
     a.energy -= (DT / v.drain) * (asleep ? 0.35 : 1) * w.toll;
-    if (a.energy <= 0) return w.kill(a, 'fame');
+    if (SETE[a.kind] && (w.tick + a.id) % 10 === 0) this.dry(a, SETE[a.kind]!, asleep);
+    if (a.energy <= 0) return w.kill(a, a.thirst > 1.15 ? 'sete' : 'fame');
 
     if (this.escape(a)) return;
     if (a.rival) return this.duel(a);
+    if (v.sleeps && !v.bird && a.kind !== 'pipistrello' && a.home && !hidden(a) && a.energy > 0.15 && this.turnsBack(a)) return;
     if ((w.tick + a.id) % 10 === 0) {
       if (!hidden(a) && !asleep) this.relive(a);
       if (a.kind === 'lupo' && !a.errand) this.border(a);
@@ -645,15 +742,18 @@ export class Fauna {
 
     // Un figlio che vive ancora con la madre non si occupa dei fratelli più piccoli; tra i lupi sì.
     const brood = a.home && (mature(a) || a.kind === 'lupo' || !FOLLOW.has(a.kind)) ? this.young(a.home) : [];
-    if (v.bird && a.female && brood.some((k) => k.kind === 'uovo' && !k.dead)) {
+    if (v.bird && a.female && a.thirst < 0.85 && brood.some((k) => k.kind === 'uovo' && !k.dead)) {
       const fed = this.fathers.has(a.home);
-      if (a.energy > (a.state === 'cova' ? 0.3 : fed ? 0.42 : 0.6)) {
+      // L'allocco cova quando fa ancora freddo: lei non lascia le uova, ed è il maschio a portarle i topi.
+      const tenace = a.kind === 'allocco';
+      if (a.energy > (a.state === 'cova' ? (tenace ? 0.16 : 0.3) : fed ? (tenace ? 0.22 : 0.42) : tenace ? 0.4 : 0.6)) {
         if (this.goHome(a, 'cova') && fed) a.energy = Math.min(0.9, a.energy + 0.009 * DT);
         return;
       }
     }
 
-    if (a.kind === 'capriolo' && a.id % 2 && !brood.length && (w.tick + a.id) % 50 === 0) this.transhume(a);
+    // In estate sale in quota la maggior parte dei caprioli; davanti alla neve scendono tutti.
+    if (a.kind === 'capriolo' && (a.id % 3 || w.yearPhase > 0.6) && !brood.length && (w.tick + a.id) % 50 === 0) this.transhume(a);
     const night = w.light < 0.35;
     const awake = REPTILE.has(a.kind)
       ? !night && w.here > 0.3 && w.rain <= 0
@@ -662,9 +762,13 @@ export class Fauna {
           ? a.kind !== 'pipistrello' || w.rain <= 0.5
           : false
         : !night && w.rain <= (ANIMALS[a.kind].flies ? 0.5 : 99);
+    // Con la gola secca non si dorme, e chi è già in cammino verso l'acqua ci arriva anche se è ora di rientrare.
+    // Nella stagione degli amori chi è in viaggio verso una compagna, o le risponde, non si ferma a ogni tramonto.
+    const rut = !v.bird && !REPTILE.has(a.kind) && a.energy > 0.34 && inWindow(w.yearPhase, v.breeds) && (a.female ? a.state === MEETS : a.crush > 0 && !!w.animal(a.crush)?.female);
+    const parched = rut || a.state === TO_WATER || a.state === SIPS || a.state === SKIMS || (a.thirst > 1 && haSete(a.kind) && (!v.bird || !night));
     let hungriest = 1;
     for (const k of brood) if (k.kind !== 'uovo' && !k.dead) hungriest = Math.min(hungriest, k.energy);
-    if (!v.carries && a.female && hungriest < (a.state === 'allatta' ? 0.92 : 0.6) && a.energy > 0.25) {
+    if (!v.carries && a.female && hungriest < (a.state === 'allatta' ? 0.92 : 0.6) && a.energy > 0.25 && a.thirst < 1.1) {
       if (this.goHome(a, 'allatta')) {
         for (const k of brood) k.energy = Math.min(1, k.energy + 0.09 * DT);
         a.energy -= 0.008 * DT * brood.length;
@@ -672,11 +776,17 @@ export class Fauna {
       return;
     }
     if (this.trail(a)) return;
-    if (!awake && a.energy > 0.22) {
+    // Chi è già a casa ci resta finché può; chi è uscito per fame non rientra al primo boccone.
+    if (!awake && !parched && a.energy > (asleep || hidden(a) || a.state === HOME[a.kind].back ? 0.2 : 0.32)) {
       // Chi cerca una compagna lontano non torna indietro ogni sera.
       const far = this.denById.get(a.home);
       if ((!v.bird || a.kind === 'cuculo') && !a.female && (v.range >= 400 || a.kind === 'vipera') && !brood.length && far && dist(far.x - a.x, far.y - a.y) > 50 && inWindow(w.yearPhase, v.breeds)) {
         a.state = 'dorme all’aperto';
+        // Non su una scarpata: si sposta fino al primo ripiano.
+        if (w.steep(a.x, a.y) > 1) {
+          const [x, y] = w.flat(a.x, a.y, 20);
+          w.go(a, x, y, 0, v.walk);
+        }
         return;
       }
       if (a.kind === 'allocco' || a.kind === 'corvo') return this.perch(a, HOME[a.kind].sleep);
@@ -687,46 +797,164 @@ export class Fauna {
       a.state = 'esplora';
       a.timer = 0;
     }
-    if (DRINKERS.has(a.kind) && this.drink(a)) return;
+    if (this.drink(a)) return;
     const provide = v.carries && hungriest < 0.8 && a.energy > 0.4;
-    if (provide || a.energy < 0.5) return this.forage(a, provide);
+    const season = inWindow(w.yearPhase, v.breeds) && !brood.length && (a.kind !== 'lupo' || this.chiefs.has(a.id)) && (a.female || !this.landless(a));
+    // Chi è già in cammino verso una femmina stringe la cinghia; chi si è fermato a mangiare riparte solo quando è in forze.
+    // Con una soglia sola tutti restavano a metà strada: un boccone, due passi, di nuovo fame.
+    const wooing = season && !a.female && a.crush > 0 && !!w.animal(a.crush)?.female;
+    const rare = season ? this.need(a.kind) : 0;
+    if (provide || a.energy < (wooing ? 0.28 : 0.44 - 0.1 * rare)) {
+      if (wooing) a.crush = 0;
+      return this.forage(a, provide);
+    }
+    if (season && !a.female && !wooing && a.energy < 0.5 - 0.12 * rare && !LAZY.test(a.state)) return this.forage(a, false);
+    if (season && a.female && this.meet(a)) return;
     // Nella stagione giusta l'amore viene prima della fame, se non è troppa.
-    const season = inWindow(w.yearPhase, v.breeds) && !brood.length && (a.kind !== 'lupo' || this.chiefs.has(a.id));
     if (season && !a.female && DUELS[a.kind] && this.challenge(a)) return;
-    if (season && w.courtship(a, this.range(a.kind), v.walk * (a.kind === 'cuculo' ? 2.6 : 1.7))) return;
-    if (a.energy < 0.75) return this.forage(a, false);
+    if (season && w.courtship(a, this.range(a.kind) * (1 + 2.5 * this.need(a.kind)), v.walk * (a.kind === 'cuculo' ? 2.6 : 1.7))) return;
+    // Chi ha smesso di mangiare aspetta di avere di nuovo fame, chi ha cominciato si sazia: senza questo scarto cambierebbe idea a ogni passo.
+    if (a.energy < 0.66 || (a.energy < 0.8 && !LAZY.test(a.state))) return this.forage(a, false);
     this.idle(a);
   }
 
-  /** Vero se è occupato a bere o a raggiungere l'acqua. D'inverno basta la neve. */
-  private drink(a: Animal & { kind: Beast }): boolean {
+  /** Una femmina pronta non aspetta ferma: a chi la chiama da lontano va incontro. Vero se è in cammino. */
+  private meet(a: Animal & { kind: Beast }): boolean {
     const w = this.w;
-    if (a.state === 'beve') {
+    if (a.sire || a.partner || a.cooldown > 0 || a.energy < 0.34 || !mature(a) || !a.suitor) return false;
+    const m = w.animal(a.suitor);
+    if (!m || m.dead || m.crush !== a.id) return false;
+    if (dist(m.x - a.x, m.y - a.y) < 9) return false;
+    a.state = MEETS;
+    this.move(a, m.x, m.y, m.z, VERT[a.kind].walk * 1.6);
+    return true;
+  }
+
+  /** Una volta al secondo: quanta acqua ha perso il corpo e quanta ne ha trovata senza cercarla. */
+  private dry(a: Animal & { kind: Beast }, s: Sete, asleep: boolean): void {
+    const w = this.w;
+    if (a.state === SIPS || a.state === SKIMS) return;
+    let t = a.thirst + (1 / s.ritmo) * (1 + Math.max(0, w.hereTemp - 18) * 0.06) * (asleep || hidden(a) ? 0.5 : 1) * (a.state === 'fugge' || a.vel > 11 ? 2 : 1) * (a.state === 'allatta' ? 2.5 : 1);
+    if (t > 0.05 && !hidden(a)) {
+      const k = w.cell(a.x, a.y);
+      if (w.snowAt(a.x, a.y) > 0.25) t -= t > 0.45 ? 0.2 : 0;
+      else if (w.hereTemp > 0) {
+        // Le gocce sulle foglie bastano a chi è piccolo; la rugiada c'è solo dove la terra non è riarsa.
+        if (w.rain > 0) t -= t > 0.25 ? 0.004 + 0.02 * s.succo : 0;
+        else if (w.drought <= 0 && w.hour > 4 && w.hour < 8.5) t -= 0.03 * s.succo * Math.min(1, w.wet[k] * 1.6);
+        if (JUICY.test(a.state)) t -= (a.state.startsWith('bruca') ? 0.04 * s.succo * Math.min(1, w.wet[k] * 1.6) : 0.02) * (w.drought > 0 ? 0.35 : 1);
+      }
+    }
+    a.thirst = t = Math.max(0, Math.min(1.3, t));
+    // Senza acqua il corpo cede prima che per fame.
+    if (t > 1) a.energy -= 0.017 * ((t - 1) / 0.3) ** 2;
+  }
+
+  /** Vero se è occupato a bere o a raggiungere l'acqua. */
+  private drink(a: Animal & { kind: Beast }): boolean {
+    const s = SETE[a.kind];
+    if (!s) return false;
+    const w = this.w;
+    if (a.state === SIPS || a.state === SKIMS) {
       a.timer -= DT;
+      a.thirst = Math.max(0, a.thirst - (1.25 * DT) / s.sorso);
+      if (a.state === SKIMS) w.go(a, a.x + Math.cos(a.dir) * 6, a.y + Math.sin(a.dir) * 6, 0.5, VERT[a.kind].walk);
       if (a.timer > 0) return true;
-      a.thirst = 0;
       a.timer = 0;
+      a.tx = a.x;
+      a.ty = a.y;
       a.state = 'esplora';
       return false;
     }
-    a.thirst = Math.min(1.3, a.thirst + (DT / 130) * (1 + Math.max(0, w.hereTemp - 18) * 0.06));
-    if (a.thirst > 0.4 && w.snowAt(a.x, a.y) > 0.25) a.thirst = 0.1;
-    if (a.thirst > 1) a.energy -= DT / 900;
-    const label = 'va a bere';
-    if (a.state !== label) {
-      // Se l'acqua è lontana conviene muoversi prima.
-      if (a.thirst < (w.scale > 1 ? 0.62 : 0.8) || a.energy < 0.3) return false;
-      a.state = label;
-      [a.tx, a.ty] = w.drink(a.x, a.y);
+    if (a.state !== TO_WATER) {
+      if (a.thirst < 0.35 || (a.thirst < 1 && (a.energy < 0.3 || (w.tick + a.id) % 10))) return false;
+      const { d, level } = w.basin(a.x, a.y);
+      const near = (d < level + 0.35 && level > 0.35) || w.acqua.stream[w.cell(a.x, a.y)] < 8;
+      // All'alba e al tramonto si va all'abbeverata; chi passa accanto all'acqua ne approfitta.
+      const dusk = (w.hour > 4.5 && w.hour < 8) || (w.hour > 17 && w.hour < 20.5);
+      if (a.thirst < (near ? 0.4 : dusk ? 0.52 : 0.72)) return false;
+      this.toWater(a);
     }
-    const d = this.move(a, a.tx, a.ty, 0, VERT[a.kind].walk * 1.3);
-    const dir = Math.atan2(a.ty - a.y, a.tx - a.x);
-    if (d < 2 || w.isWater(a.x + Math.cos(dir) * 2.6, a.y + Math.sin(dir) * 2.6)) {
-      a.state = 'beve';
+    a.timer -= DT;
+    if (a.timer <= 0) this.toWater(a);
+    const v = VERT[a.kind];
+    if (a.kind === 'rondine') {
+      const d = w.go(a, a.tx, a.ty, dist(a.tx - a.x, a.ty - a.y) > 16 ? 9 : 0.5, v.walk);
+      if (a.z < 1.6 && w.isWater(a.x, a.y)) {
+        a.state = SKIMS;
+        a.timer = s.sorso;
+        w.noteOnce('beve-rondine', YEAR, `La rondine ${a.name} beve senza posarsi: sfiora lo stagno a becco aperto e riprende quota.`, 'nota');
+      } else if (d < 1.5) this.toWater(a);
+      return true;
+    }
+    const d = this.move(a, a.tx, a.ty, 0, v.walk * (v.bird ? 1.6 : a.thirst > 0.95 || dist(a.tx - a.x, a.ty - a.y) > 50 ? 1.8 : 1.35));
+    const flies = ANIMALS[a.kind].flies;
+    if (d < 9 && (w.tick + a.id) % 5 === 0 && this.taken(a)) {
+      this.toWater(a);
+      return true;
+    }
+    if (flies && a.z > 1) return true;
+    // In riva ci si ferma appena l'acqua è a portata di muso.
+    const dir = d < 1.2 || (!flies && w.isWater(a.x + Math.cos(a.dir) * 2.6, a.y + Math.sin(a.dir) * 2.6)) ? w.edge(a.x, a.y, a.dir) : null;
+    if (dir !== null && this.taken(a, a.x, a.y, 4)) this.toWater(a);
+    else if (dir !== null) {
+      a.state = SIPS;
       a.dir = dir;
-      a.timer = 5;
+      a.timer = s.sorso * (0.5 + 0.6 * Math.min(1.2, a.thirst));
       a.moving = false;
-    }
+    } else if (d < 0.6) this.toWater(a);
+    return true;
+  }
+  private toWater(a: Animal): void {
+    a.state = TO_WATER;
+    a.target = 0;
+    [a.tx, a.ty] = this.w.beach(a.x, a.y);
+    a.timer = 60;
+  }
+  /** Se nel posto scelto per bere c'è già qualcuno. */
+  private taken(a: Animal, x = a.tx, y = a.ty, r = 5.5): boolean {
+    let full = false;
+    this.w.around(x, y, r, (b) => {
+      if (b !== a && isBeast(b) && b.z < 1.5 && !hidden(b) && (b.state === SIPS || (b.state === TO_WATER && b.id < a.id))) full = true;
+    });
+    return full;
+  }
+
+  /** Chi si ritrova troppo vicino a un suo simile se ne scosta. Madri e figli si sopportano, gli innamorati anche. Vero se cambia strada. */
+  private elbow(a: Animal & { kind: Beast }): boolean {
+    const w = this.w;
+    if ((w.tick + a.id) % 15) return false;
+    const r = (SPACE[a.kind] ?? 0) * (a.kind === 'capriolo' && w.season === 3 ? 0.6 : 1);
+    if (!r) return false;
+    let vx = 0;
+    let vy = 0;
+    w.around(a.x, a.y, r, (b, d) => {
+      if (b === a || b.kind !== a.kind || hidden(b) || a.partner === b.id || a.crush === b.id || b.crush === a.id) return;
+      if (d > r * 0.45 && (b.motherId === a.id || a.motherId === b.id || (a.motherId && a.motherId === b.motherId && !mature(a)))) return;
+      // Esattamente sovrapposti: ognuno prende la sua direzione.
+      const [ux, uy] = d > 0.1 ? [(a.x - b.x) / d, (a.y - b.y) / d] : [Math.cos(a.id * 2.4), Math.sin(a.id * 2.4)];
+      vx += ux * (1.05 - d / r);
+      vy += uy * (1.05 - d / r);
+    });
+    const l = Math.hypot(vx, vy);
+    if (l < 0.12) return false;
+    const h = Math.atan2(vy, vx) + w.rng.gauss() * 0.5;
+    [a.tx, a.ty] = w.flat(Math.min(W - 14, Math.max(14, a.x + Math.cos(h) * r * 0.9)), Math.min(H - 14, Math.max(14, a.y + Math.sin(h) * r * 0.9)), 8);
+    a.timer = 5;
+    return true;
+  }
+
+  /** Chi passa l'inverno sotto terra si avvia in tempo: più è lontano dalla tana, prima parte. */
+  private turnsBack(a: Animal & { kind: Beast }): boolean {
+    const w = this.w;
+    const v = VERT[a.kind];
+    const den = this.denById.get(a.home);
+    const d = den ? dist(den.x - a.x, den.y - a.y) : 0;
+    if (d < 25) return false;
+    // Tra giri attorno alle pareti e guadi la strada vera è circa il doppio.
+    const early = Math.min(0.16, (d * 2.2) / (v.walk * 1.9) / YEAR);
+    if (!inWindow((w.yearPhase + early) % 1, v.sleeps!)) return false;
+    this.goHome(a, HOME[a.kind].sleep, v.walk * 1.9);
     return true;
   }
 
@@ -736,8 +964,8 @@ export class Fauna {
     a.energy -= DT / (v.drain * 25);
     if (a.energy <= 0) return w.kill(a, 'fame');
     a.cargo = 0;
-    // In salita e nella neve la strada è lunga: l'orso allunga il passo per arrivare prima del gelo.
-    if (!this.goHome(a, 'in letargo', a.kind === 'orso' ? VERT.orso.walk * 1.9 : undefined)) return;
+    // In salita e nella neve la strada è lunga: ognuno allunga il passo per arrivare prima del gelo.
+    if (!this.goHome(a, 'in letargo', a.kind === 'pipistrello' ? undefined : v.walk * 1.9)) return;
     if (w.tick % 100 === a.id % 100) a.ticks = 0;
     if (a.kind === 'orso') {
       // Partorisce nel sonno e allatta senza svegliarsi.
@@ -765,7 +993,7 @@ export class Fauna {
     if (a.age + DT < v.wean) return;
     // Cresciuto: se il territorio è pieno parte, altrimenti resta.
     const n = this.numbers.get(a.kind) ?? 0;
-    if (w.rng.chance(1 - 1 / (1 + (n / this.cap(a.kind)) ** 3))) {
+    if (w.rng.chance(1 - 1 / (1 + (n / this.cap(a.kind)) ** 5))) {
       a.dead = true;
       a.state = 'partito';
       return;
@@ -942,6 +1170,8 @@ export class Fauna {
     // Chi si è messo a correre al fischio non si ferma a metà strada.
     const warned = a.kind === 'marmotta' && !foe && a.home > 0 && w.time - whistle.t < (running ? 10 : 2.5) && dist(whistle.x - a.x, whistle.y - a.y) < 50;
     if (!foe && !warned) return this.recover(a, cover);
+    // Chi l'ha già seminato e corre verso il folto non ricomincia da capo per un'ombra lontana.
+    if (foe && a.state === 'corre al riparo' && foe.target !== a.id && dist(foe.x - a.x, foe.y - a.y) > foes.near) return this.recover(a, cover);
     if (foe && !running && a.state !== STILL && a.state !== HIDING) {
       this.warn(a, foe);
       w.mente.sight(w, a, foe);
@@ -953,7 +1183,9 @@ export class Fauna {
       }
     }
     const hunted = foe?.target === a.id;
-    if (foe && !running && FREEZES.has(a.kind) && !hunted && cover > 0.3 && near > foes.near * 0.42) {
+    // Se chi lo spaventa non se ne va, dopo un po' i nervi cedono.
+    const snaps = a.state === STILL && a.fear > 0.98 && w.rng.chance(0.06 * DT);
+    if (foe && !running && !snaps && FREEZES.has(a.kind) && !hunted && cover > 0.3 && near > foes.near * 0.42) {
       a.state = STILL;
       a.fear = Math.min(1, a.fear + DT * 0.2);
       a.timer = 3;
@@ -1023,12 +1255,12 @@ export class Fauna {
         const h = (i / 8) * Math.PI * 2;
         const [x, y] = [a.x + Math.cos(h) * 16, a.y + Math.sin(h) * 16];
         if (!w.inside(x, y, 8)) continue;
-        const s = w.terra.rock[w.cell(x, y)] * 1.6 + w.terra.height[w.cell(x, y)] * 1.2 + Math.cos(h - Math.atan2(a.y - foe.y, a.x - foe.x));
+        const s = -0.7 * Math.max(0, w.steep(x, y) - 1.5) + w.terra.rock[w.cell(x, y)] * 1.6 + w.terra.height[w.cell(x, y)] * 1.2 + Math.cos(h - Math.atan2(a.y - foe.y, a.x - foe.x));
         if (s <= top) continue;
         top = s;
         to = h;
       }
-      if (w.terra.rock[w.cell(a.x, a.y)] > CLIFF && near > 5) {
+      if (w.terra.rock[w.cell(a.x, a.y)] > CLIFF && near > 5 && w.steep(a.x, a.y) < 1.9) {
         a.state = 'al sicuro sulla parete';
         w.noteOnce('parete', YEAR, `Il camoscio ${a.name} è salito sulla roccia nuda, e il lupo si è fermato sotto.`, 'nota');
         return true;
@@ -1164,8 +1396,10 @@ export class Fauna {
       }
     }
     if (mate && near > 13) {
-      a.tx = mate.x + w.rng.gauss() * 5;
-      a.ty = mate.y + w.rng.gauss() * 4;
+      // Ognuno si mette da un lato diverso: un branco è largo, non un mucchio.
+      const h = a.id * 2.4 + w.rng.gauss() * 0.5;
+      const r = (SPACE[a.kind] ?? 7) * w.rng.range(0.8, 1.5);
+      [a.tx, a.ty] = w.flat(mate.x + Math.cos(h) * r, mate.y + Math.sin(h) * r, 9);
       a.timer = 7;
     } else if (a.kind === 'capriolo' && a.band > 2) w.noteOnce('branco-inverno', YEAR, 'D’inverno i caprioli, di solito solitari, si radunano: con più occhi si può brucare più tranquilli.', 'nota');
   }
@@ -1281,6 +1515,8 @@ export class Fauna {
   /** Un ricordo riaffiora, e a volte cambia ciò che l'animale sta per fare. */
   private relive(a: Animal & { kind: Beast }): void {
     const w = this.w;
+    // Chi ha sete non si lascia distrarre.
+    if (a.state === TO_WATER || a.state === SIPS || a.state === SKIMS) return;
     const m = w.mente.surface(w, a);
     if (!m) {
       this.search(a);
@@ -1555,8 +1791,8 @@ export class Fauna {
       }
     }
     if (!den) {
-      if (a.energy < 0.55) return this.hunt(a, false);
-      return this.perch(a, 'spia i nidi degli altri');
+      if (a.energy < (a.state === SPIES ? 0.5 : 0.62)) return this.hunt(a, false);
+      return this.perch(a, SPIES);
     }
     a.state = 'spia un nido';
     const d = dist(den.x - a.x, den.y - a.y);
@@ -1670,13 +1906,17 @@ export class Fauna {
     const v = VERT[a.kind];
     const mine = RANK[a.kind]!;
     const boss = near < 14 && a.energy > 0.12 && this.bossed(a, c, mine);
-    const side = a.id % 2 ? 1 : -1;
-    const off = boss ? 9 + (a.id % 3) * 2 : 1.6;
-    if (this.move(a, c.x + side * off, c.y + (a.id % 3) - 0.6, 0, v.walk * 1.4) > 1) {
+    // Ognuno ha il suo lato della carcassa, e chi aspetta fa cerchio più in là.
+    const h = a.id * 2.4;
+    const off = boss ? 10 + (a.id % 3) * 2.5 : VERT[a.kind].bird ? 2 : 3.4;
+    const [gx, gy] = [c.x + Math.cos(h) * off, c.y + Math.sin(h) * off];
+    const stays = (a.state === 'mangia una carcassa' || a.state === 'aspetta il suo turno') && dist(gx - a.x, gy - a.y) < 2;
+    if (!stays && this.move(a, gx, gy, 0, v.walk * 1.4) > 1) {
       a.state = a.kind === 'corvo' ? 'ha visto una carcassa' : 'fiuta una carcassa';
       return true;
     }
     a.moving = false;
+    a.dir = Math.atan2(c.y - a.y, c.x - a.x);
     if (boss) {
       a.state = 'aspetta il suo turno';
       return true;
@@ -1774,7 +2014,7 @@ export class Fauna {
       }
       w.noteOnce('grufola', YEAR, `Il cinghiale ${a.name} rivolta la terra col grugno. Sembra un danno, ma nelle zolle smosse germoglieranno semi che dormivano da anni.`, 'nota');
     }
-    this.gather(a);
+    if (!this.elbow(a)) this.gather(a);
     w.wander(a, VERT.cinghiale.walk * 0.55, 0);
   }
 
@@ -1789,7 +2029,10 @@ export class Fauna {
       if (!t) return false;
       a.perch = t.id;
     }
-    if (w.go(a, t.x + ((a.id % 7) - 3) * 1.1, t.y + 1.5 + (a.id % 4), 0, VERT[a.kind].walk) > 1.5) {
+    // Le ghiande sono sparse sotto tutta la chioma.
+    const h = a.id * 2.4;
+    const crown = (4 + (a.id % 5) * 1.3) * t.s;
+    if (w.go(a, t.x + Math.cos(h) * crown, t.y + Math.sin(h) * crown, 0, VERT[a.kind].walk) > 1.5) {
       a.state = 'segue l’odore delle ghiande';
       return true;
     }
@@ -1807,11 +2050,27 @@ export class Fauna {
     const w = this.w;
     const mouse = a.kind === 'topo';
     if (mouse && !a.target && w.yearPhase > 0.5 && this.acorns(a, 26, 0.05)) return;
+    // Se la strada è chiusa quella pianta non vale più niente: per un po' si bruca quel che c'è sotto il muso.
+    const stuck = a.giro > 0 && w.time < a.giro + 12;
+    if (stuck) a.target = 0;
     let p = w.plant(a.target);
-    if (!p) {
+    if (!p && !stuck) {
       // Il topo cerca corolle sfiorite, piene di semi; la lepre foglie, e trifoglio più di tutto.
+      // Una pianta accanto a un compagno è già sua: così non finiscono tutti in fila sullo stesso cespo.
+      let peers: Animal[] | undefined;
+      const mine = (o: Plant): boolean => {
+        if (!peers) {
+          const list: Animal[] = (peers = []);
+          w.around(a.x, a.y, 34, (b) => {
+            if (b !== a && b.kind === a.kind && !hidden(b) && b.motherId !== a.id) list.push(b);
+          });
+        }
+        const gap = Math.min(10, SPACE[a.kind] ?? 6);
+        if (w.steep(o.x, o.y) > w.ledge(a.kind)) return false;
+        return !peers.some((b) => b.target === o.id || (Math.abs(b.x - o.x) < gap && Math.abs(b.y - o.y) < gap));
+      };
       p = w.bestPlant(a, mouse ? 20 : 26, (o, d) =>
-        mouse ? (o.size > 0.5 && o.bloom < 0.12 ? 1 / (3 + d) : 0) : o.size > 0.45 ? ((o.sp === 3 ? 3 : 1) * o.size) / (6 + d) : 0) ?? undefined;
+        mouse ? (o.size > 0.5 && o.bloom < 0.12 && mine(o) ? 1 / (3 + d) : 0) : o.size > 0.45 && mine(o) ? ((o.sp === 3 ? 3 : 1) * o.size) / (6 + d) : 0) ?? undefined;
       a.target = p ? p.id : 0;
       a.timer = 4;
     }
@@ -1826,11 +2085,13 @@ export class Fauna {
       // Dove l'erba è già rasata si mangia poco; chi ha paura alza spesso la testa.
       const calm = (0.86 + 0.14 * a.genes.bold) * (1 - 0.35 * a.fear * (1 - 0.08 * Math.min(6, a.band)));
       a.energy = Math.min(1, a.energy + 0.0125 * DT * (mouse ? (w.season === 3 ? LEAN.topo : 1) : w.paura.crop(a.x, a.y, 0.004 * v2(a.kind)) * calm));
-      this.gather(a);
+      if (!this.elbow(a)) this.gather(a);
       if (mouse) this.bury(a);
       return w.wander(a, VERT[a.kind].walk * 0.7, 0);
     }
-    if (w.go(a, p.x + 0.8, p.y + 0.4, 0, VERT[a.kind].walk) > 0.8) {
+    // Ci si ferma con il muso sulla pianta, arrivando da dove si è.
+    const reach = mouse ? 0.7 : a.kind === 'capriolo' || a.kind === 'camoscio' ? 2.4 : 1.4;
+    if (dist(p.x - a.x, p.y - a.y) > reach && w.go(a, p.x, p.y, 0, VERT[a.kind].walk) > reach) {
       a.state = mouse ? 'segue l’odore dei semi' : a.kind === 'lepre' ? 'saltella verso una pianta' : 'si avvicina a una pianta';
       return;
     }
@@ -2157,8 +2418,9 @@ export class Fauna {
       a.tx = Math.min(W - 45, Math.max(45, den.x + w.rng.gauss() * 130));
       a.ty = Math.min(H - 45, Math.max(45, den.y + w.rng.gauss() * 80));
     }
-    const t = w.time * 0.36 * (a.id % 2 ? 1 : -1) + a.id;
-    w.go(a, a.tx + Math.cos(t) * 32, a.ty + Math.sin(t) * 26, 25, VERT.aquila.walk);
+    // Cerchi larghi, una ventina di secondi l'uno, salendo e calando piano con l'aria.
+    const t = w.time * 0.31 * (a.id % 2 ? 1 : -1) + a.id;
+    w.go(a, a.tx + Math.cos(t) * 36, a.ty + Math.sin(t) * 33, 26 + 6 * Math.sin(w.time * 0.07 + a.id), VERT.aquila.walk);
   }
 
   /** Vola basso e a zigzag sopra il prato e sull'acqua. */
@@ -2211,7 +2473,9 @@ export class Fauna {
     }
     if (a.kind === 'corvo' && this.groom(a)) return;
     if (this.play(a)) return;
-    this.gather(a);
+    // Troppo vicino a un altro non ci si riposa.
+    if (this.elbow(a)) a.stay = Math.min(a.stay, 0);
+    else this.gather(a);
     if (VERT[a.kind].bird && a.kind !== 'cicogna') {
       const sings = w.season < 2 && !a.female;
       if (sings && a.kind === 'cuculo') return this.perch(a, 'canta: cu-cù');
@@ -2219,6 +2483,12 @@ export class Fauna {
       return this.perch(a, a.kind === 'allocco' ? 'ascolta il buio' : a.kind === 'corvo' ? 'gracchia' : a.kind === 'picchio' && sings ? 'tambura sul tronco' : sings && a.kind === 'cinciallegra' ? 'canta' : 'si guarda intorno');
     }
     a.stay -= DT;
+    // Su una parete nessuno si mette comodo: prima si cerca un ripiano.
+    if (a.stay > 0 && (w.tick + a.id) % 10 === 0 && w.steep(a.x, a.y) > w.ledge(a.kind)) {
+      a.stay = 0;
+      [a.tx, a.ty] = w.flat(a.x, a.y, 24);
+      a.timer = 8;
+    }
     if (a.stay > 0) {
       a.state = IDLE[a.kind] ?? 'si ferma ad ascoltare';
       return;
@@ -2236,6 +2506,13 @@ export class Fauna {
   }
 }
 
+/** Quando va incontro a un maschio che la cerca. */
+const MEETS = 'risponde a un richiamo';
+/** Quanti censimenti di fila sotto il minimo prima che arrivi un vagabondo. */
+const WAIT = 160;
+const SPIES = 'spia i nidi degli altri';
+/** Cosa fa chi non ha niente da fare. */
+const LAZY = new RegExp(`^(gironzola|si ferma ad ascoltare|si guarda intorno|gracchia|canta|tambura|volteggia sull|vola a zigzag|gioca|ulula|${SPIES}|${Object.values(IDLE).join('|')})`);
 /** Sopra questa quota di roccia nuda un lupo non sale. */
 const CLIFF = 0.5;
 const UP = 'al sicuro su un tronco';

@@ -9,10 +9,6 @@ export type Richiesta =
   | { cosa: 'apri'; turno: number; code: string; saved: Saved | null }
   | { cosa: 'passi'; n: number; vecchio?: ArrayBuffer }
   | { cosa: 'segui'; id: number }
-  | { cosa: 'pioggia' | 'siccita' }
-  | { cosa: 'semina'; di: number; x: number; y: number }
-  | { cosa: 'spruzza'; x: number; y: number }
-  | { cosa: 'libera'; chi: 'coccinella' | 'farfalla' | 'vespa'; x: number; y: number }
   | { cosa: 'salva'; di: number; meta: Meta }
   | { cosa: 'esporta'; di: number };
 export type Risposta =
@@ -54,23 +50,6 @@ ctx.onmessage = ({ data: r }) => {
     }
     case 'segui':
       cronista.segui = r.id;
-      break;
-    case 'pioggia':
-      w.makeRain();
-      break;
-    case 'siccita':
-      w.makeDrought();
-      break;
-    case 'semina': {
-      const esito = w.sow(r.x, r.y);
-      ctx.postMessage({ cosa: 'esito', di: r.di, esito });
-      break;
-    }
-    case 'spruzza':
-      w.spray(r.x, r.y);
-      break;
-    case 'libera':
-      w.release(r.chi, r.x, r.y);
       break;
     case 'salva': {
       // La copia si fa appena l'archivio è pronto, tutta in una volta: il prato non può cambiare a metà.

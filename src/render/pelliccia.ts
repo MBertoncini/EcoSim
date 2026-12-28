@@ -1,4 +1,5 @@
-import type { Kind } from '../sim/species.ts';
+import type { Beast, Kind } from '../sim/species.ts';
+import { CARCASSE, ventre } from './carcasse.ts';
 import { ALTRI, forma, haForma } from './forme3d.ts';
 import { OSSA, PASSO_V, type Modello } from './pelle3d.ts';
 import { SPECIE, lunghezza } from './specie3d.ts';
@@ -15,17 +16,20 @@ float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 float fb(vec3 p){return n3(p)*.55+n3(p*2.1+7.)*.3+n3(p*4.3+3.)*.15;}`;
 
 const VS = `${TESTA_300}layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec3 aC;layout(location=3)in vec2 aF;layout(location=4)in vec3 aT;layout(location=5)in vec4 aI;layout(location=6)in vec4 aW;
-uniform vec4 uB[${OSSA * 3}];uniform vec3 uAt;uniform float uUnit,uShell,uBlink,uAvanti,uSopra;uniform vec2 uGira;uniform mat4 uPV;uniform vec3 uVerso;
+uniform vec4 uB[${OSSA * 3}];uniform vec3 uAt;uniform float uUnit,uShell,uBlink,uAvanti,uSopra;uniform vec2 uGira;uniform mat4 uPV;uniform vec3 uVerso;uniform float uApre;uniform vec4 uPiano;
 ${LUCE_VERTICI}
 out vec3 vR,vN,vC,vT,vP;out vec2 vF;out float vSnow,vZ;
 void main(){vec4 r0=vec4(0),r1=vec4(0),r2=vec4(0);
  for(int i=0;i<4;i++){int k=int(aI[i])*3;r0+=uB[k]*aW[i];r1+=uB[k+1]*aW[i];r2+=uB[k+2]*aW[i];}
  vec3 q=aP;if(aF.y>.5&&aF.y<1.5)q-=aN*aF.x*uBlink;
+ if(aF.y>3.2&&aF.y<3.4)q-=aN*aF.x*smoothstep(.05,.8,uApre);
  vec4 p4=vec4(q,1);vec3 p=vec3(dot(r0,p4),dot(r1,p4),dot(r2,p4));
  vN=normalize(vec3(dot(r0.xyz,aN),dot(r1.xyz,aN),dot(r2.xyz,aN)));vT=vec3(dot(r0.xyz,aT),dot(r1.xyz,aT),dot(r2.xyz,aT));
  vR=aP;vC=aC;vF=aF;
  if(aF.y>3.5)vT=aT;
  if(uShell>0.&&aF.y<.5){float l=aF.x,h=uShell;p+=vN*l*h*(1.-.5*h)*.9+vT*l*h*(.35+.85*h)+vec3(0,0,-1)*l*h*h*.2;}
+ // Le ossa rimaste sole si abbattono sul terreno.
+ p-=uPiano.xyz*dot(p,uPiano.xyz)*uPiano.w;
  mat2 g=mat2(uGira.x,uGira.y,-uGira.y,uGira.x);p.xy=g*p.xy;vN.xy=g*vN.xy;if(aF.y<3.5)vT.xy=g*vT.xy;
  vZ=p.z*uUnit;vP=vec3(uAt.x+p.x*uUnit,uAt.z+vZ,uAt.y-p.y*uUnit);
  gl_Position=uPV*vec4(vP,1.);
@@ -36,19 +40,29 @@ void main(){vec4 r0=vec4(0),r1=vec4(0),r2=vec4(0);
 
 const FS = `${TESTA_300}
 in vec3 vR,vN,vC,vT,vP;in vec2 vF;in float vSnow,vZ;out vec4 o;
-uniform vec3 uL,uTint,E;uniform vec3 uVela;uniform float uShell,uDet,uPx,uAlpha,uEmis,uStripe,uLustro,uSquame,uAcqua,uInSole;${LUCE_VIVI}${NOISE}
+uniform vec3 uL,uTint,E;uniform vec3 uVela;uniform float uShell,uDet,uPx,uAlpha,uEmis,uStripe,uLustro,uSquame,uAcqua,uInSole,uApre,uLunga;uniform vec4 uBuco;${LUCE_VIVI}${NOISE}
 vec3 day(vec3 c,vec3 n){
- c=mix(c,vec3(.95,.97,1.),vSnow*.3*smoothstep(.35,.95,n.z)*step(uEmis,.01));
+ c=mix(c,vec3(.95,.97,1.),vSnow*.3*smoothstep(.35,.95,n.z)*step(uEmis,.3));
  // Sott'acqua i colori si spengono nel verde.
  c=mix(c,vec3(.19,.30,.25)*(.6+.4*dot(c,vec3(.4))),uAcqua);
  // I disegni hanno già il loro chiaroscuro: qui prendono il colore della luce, dal sole e dal cielo.
  c=pigmento(c);float d=dot(n,uL);
  vec3 l=c*(uSoleC*(.30+.62*smoothstep(-.35,.8,d))*uInSole+mix(uTerraC,uVolta,n.z*.4+.6)*1.12);
  l+=c*uSoleC*pow(1.-max(dot(n,E),0.),3.)*max(dot(-E,uL),0.)*uInSole*.8;
- return uEmis>0.?mix(l,c*1.15,uEmis):aria(l,vP);}
+ if(uEmis>.3)return mix(l,c*1.15,uEmis);
+ // Di notte l'occhio si abitua: chi è vivo si stacca dal buio, con un filo di luna sul bordo.
+ return aria(l+(c*vec3(.72,.88,1.12)+vec3(.05,.07,.11)*pow(1.-max(dot(n,E),0.),2.5))*uEmis,vP);}
 void main(){
  if(uAlpha<.99&&hash(gl_FragCoord.xy*.731)>uAlpha)discard;
- vec3 n=normalize(vN);
+ vec3 n=normalize(vN);float orlo=0.,dentro=0.;
+ if(uApre>0.){
+  // La pelle si apre dal ventre verso fuori, con un bordo irregolare: testa, dorso e zampe restano per ultimi.
+  if(vF.y<3.5&&(vF.y<2.5||vF.y>3.05)){vec3 q=(vR-uBuco.xyz)*uLunga;q.xz=clamp(q.xz,vec2(-.5,-9.),vec2(9.,.3));q*=vec3(1.,1.7,q.z>0.?2.1:1.35);float e=length(q)+(fb(vR*uLunga*11.)-.5)*.24-uBuco.w;
+   if(vF.y>3.05){if(e>.09&&uApre<.97)discard;}else if(e<0.)discard;else orlo=smoothstep(.055,0.,e);if(vF.y<.5&&!gl_FrontFacing){dentro=1.;n=-n;}}
+  // Le penne cadono una alla volta; qualcuna resta attaccata all'osso.
+  if(vF.y>3.5){if(hash(vec2(floor(vT.x)*7.3,vR.y>0.?3.1:9.7))<smoothstep(.35,1.,uApre)*.8)discard;}
+  else if(vF.y>3.2&&fb(vR*uLunga*17.)<smoothstep(.55,.98,uApre)*.95)discard;
+ }
  if(vF.y>.5&&vF.y<2.5){if(uShell>0.)discard;float s=max(dot(n,normalize(uL+E)),0.);
   o=vec4(vF.y<1.5?day(vC,n)+(uSoleC*.3*uInSole+uVolta*.5)*(vec3(.85)*smoothstep(.93,.965,s)+vec3(.25,.17,.1)*max(-n.z*.5+.3,0.)*.6):day(vC+vec3(.4)*pow(s,18.),n),1);return;}
  if(vF.y>3.5){
@@ -80,6 +94,7 @@ void main(){
  // I cinghialetti nascono a strisce.
  if(uStripe>0.){float b=sin(vR.z*62.+sin(vR.x*7.)*.5);base=mix(base,mix(vec3(.34,.23,.15),vec3(.80,.64,.42),smoothstep(.0,.5,b)),uStripe*smoothstep(.62,.5,vR.x)*smoothstep(.36,.46,vR.z));}
  if(vF.y<.5)base*=uTint;
+ if(uApre>0.){base=mix(base,mix(vec3(.30,.13,.10),vec3(.34,.24,.17),uApre),max(orlo*.8,dentro));if(vF.y>3.2)base=mix(base,vec3(.25,.15,.11),uApre*.7);}
  // Squame: file sfalsate, ognuna col suo bordo.
  if(uSquame>0.&&vF.y<3.5){vec2 g=vec2(vR.x,atan(vR.y,vR.z*1.4+.02)*.09)*uDet*vec2(1.5,2.2)*.55/max(uSquame*.6,.4);g.y+=.5*mod(floor(g.x),2.);vec2 e=fract(g)-.5;
   float k=smoothstep(.1,.5,length(e+vec2(.18,0.)));k=mix(k,.45,smoothstep(.3,.9,fwidth(g.x)));base*=mix(1.1,.80,k);}
@@ -120,6 +135,8 @@ export interface Manto {
   sole: number;
   /** Di quanto ruotarlo in pianta: nelle lenti si gira con chi guarda. */
   gira: number;
+  /** Una carcassa: quanto è consumata, da che lato è il cielo, e quanto le ossa si sono abbattute sul piano del terreno. */
+  resti?: { apre: number; lato: number; piano: [number, number, number, number] };
 }
 interface Pezzo {
   vao: WebGLVertexArrayObject;
@@ -135,11 +152,17 @@ export interface Programma {
   u: Record<string, WebGLUniformLocation | null>;
 }
 
+const FERMO: [number, number, number, number] = [0, 0, 1, 0];
+/** Raggio dell'apertura, in lunghezze del corpo: prima ventre e torace, solo alla fine testa e piedi. */
+const apertura = (a: number): number => (a < 0.75 ? 0.02 + a * 0.76 : 0.59 + (a - 0.75) * 4.4);
+
 export class Pelliccia {
   private pieno: Programma;
   private ombra: Programma;
   private vicini = new Map<Kind, Pezzo>();
   private lontani = new Map<Kind, Pezzo>();
+  /** Ossa e carne, fitte e rade. */
+  private resti = new Map<string, Pezzo>();
   private distanza = 100;
   /** Quanti corpi e quanti gusci nell'ultimo fotogramma: serve a misurare. */
   conta = { corpi: 0, gusci: 0 };
@@ -149,7 +172,7 @@ export class Pelliccia {
     this.ombra = make(VS, FS_OMBRA);
     try {
       const fucina = new Worker(new URL('./fucina.ts', import.meta.url), { type: 'module' });
-      let mancano = TUTTI.length * 2;
+      let mancano = (TUTTI.length + CARCASSE.length) * 2;
       fucina.onmessage = (e: MessageEvent<Modello>) => {
         this.carica(e.data);
         if (!--mancano) fucina.terminate();
@@ -180,7 +203,14 @@ export class Pelliccia {
       o += n;
     });
     gl.bindVertexArray(null);
-    (m.fine ? this.vicini : this.lontani).set(m.kind, { vao, tutto: s.indici.length, nudo: s.nudo });
+    const pezzo = { vao, tutto: s.indici.length, nudo: s.nudo };
+    if (m.resti) this.resti.set(m.kind + (m.fine ? '+' : ''), pezzo);
+    else (m.fine ? this.vicini : this.lontani).set(m.kind, pezzo);
+  }
+
+  private stendi(u: Programma['u'], m: Manto): void {
+    this.gl.uniform1f(u.uApre, m.resti?.apre ?? 0);
+    this.gl.uniform4f(u.uPiano, ...(m.resti?.piano ?? FERMO));
   }
 
   /** Ciò che vale per tutto il fotogramma. `occhio` è il verso da cui si guarda, con y a nord e z in alto. */
@@ -214,14 +244,16 @@ export class Pelliccia {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     for (const m of corpi) {
-      const pezzo = this.lontani.get(m.kind);
+      const spolpato = (m.resti?.apre ?? 0) > 0.6 ? this.resti.get(m.kind) : undefined;
+      const pezzo = spolpato ?? this.lontani.get(m.kind);
       if (!pezzo || m.above || (m.acqua ?? 0) > 0 || m.alpha < 0.5 || m.unit * m.px < 26) continue;
       gl.bindVertexArray(pezzo.vao);
       gl.uniform4fv(u['uB[0]'], m.bones);
       gl.uniform3f(u.uAt, m.x, m.y, m.z);
       gl.uniform1f(u.uUnit, m.unit);
       gl.uniform1f(u.uBlink, 0);
-      gl.drawElements(gl.TRIANGLES, m.horns ? pezzo.tutto : pezzo.nudo, gl.UNSIGNED_INT, 0);
+      this.stendi(u, m);
+      gl.drawElements(gl.TRIANGLES, (spolpato ? m.resti!.apre < 0.9 : m.horns) ? pezzo.tutto : pezzo.nudo, gl.UNSIGNED_INT, 0);
     }
     gl.bindVertexArray(null);
   }
@@ -257,26 +289,46 @@ export class Pelliccia {
     gl.uniform1f(u.uEmis, m.glow);
     gl.uniform1f(u.uStripe, m.stripe);
     gl.uniform1f(u.uSopra, m.above ? 1 : 0);
-    gl.uniform1f(u.uAvanti, m.above ? 0.09 : (m.acqua ?? 0) > 0 ? 2.5 : Math.min(1.4, 0.35 + this.distanza * 0.004));
+    gl.uniform1f(u.uAvanti, m.above ? 0.09 : (m.acqua ?? 0) > 0 ? 2.5 : Math.min(1.4, 0.35 + this.distanza * 0.004) + (m.resti ? 1.1 : 0));
     gl.uniform1f(u.uInSole, m.sole);
     gl.uniform2f(u.uGira, Math.cos(m.gira), -Math.sin(m.gira));
     gl.uniform1f(u.uUnit, m.unit);
     gl.uniform1f(u.uDet, det);
     gl.uniform1f(u.uPx, scala);
     gl.uniform1f(u.uShell, 0);
+    this.stendi(u, m);
+    const sotto = m.resti && m.resti.apre > 0 ? ((px > 110 && this.resti.get(`${m.kind}+`)) || this.resti.get(m.kind)) : undefined;
+    // Finché ossa e carne non sono pronte la pelle resta intera.
+    const apre = sotto ? m.resti!.apre : 0;
+    gl.uniform1f(u.uApre, apre);
+    if (sotto) {
+      const [vx, vy, vz] = ventre(m.kind as Beast);
+      gl.uniform4f(u.uBuco, vx, vy * m.resti!.lato, vz, apertura(apre));
+      gl.uniform1f(u.uLunga, 1 / len);
+    }
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(true);
     gl.depthFunc(gl.LEQUAL);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const quanti = m.horns ? pezzo.tutto : pezzo.nudo;
-    gl.drawElements(gl.TRIANGLES, quanti, gl.UNSIGNED_INT, 0);
+    // Sparita la pelle restano corna, becchi e unghie, che nel modello stanno in fondo.
+    const spoglio = apre > 0.97;
+    const da = spoglio ? pezzo.nudo : 0;
+    if (quanti > da) gl.drawElements(gl.TRIANGLES, quanti - da, gl.UNSIGNED_INT, da * 4);
     gl.enable(gl.CULL_FACE);
-    for (let i = 1; i <= n; i++) {
+    if (!spoglio) for (let i = 1; i <= n; i++) {
       gl.uniform1f(u.uShell, i / n);
       gl.drawElements(gl.TRIANGLES, pezzo.nudo, gl.UNSIGNED_INT, 0);
     }
     gl.disable(gl.CULL_FACE);
+    if (sotto) {
+      gl.bindVertexArray(sotto.vao);
+      gl.uniform1f(u.uShell, 0);
+      gl.uniform1f(u.uLustro, 0);
+      gl.uniform1f(u.uSquame, 0);
+      gl.drawElements(gl.TRIANGLES, spoglio ? sotto.nudo : sotto.tutto, gl.UNSIGNED_INT, 0);
+    }
     this.conta.corpi++;
     this.conta.gusci += n;
   }

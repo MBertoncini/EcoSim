@@ -141,27 +141,6 @@ export class Ponte {
   segui(id: number): void {
     this.tell({ cosa: 'segui', id });
   }
-  private order(r: Richiesta): void {
-    this.tell(r);
-    this.steps(0);
-  }
-  pioggia(): void {
-    this.order({ cosa: 'pioggia' });
-  }
-  siccita(): void {
-    this.order({ cosa: 'siccita' });
-  }
-  spruzza(x: number, y: number): void {
-    this.order({ cosa: 'spruzza', x, y });
-  }
-  libera(chi: 'coccinella' | 'farfalla' | 'vespa', x: number, y: number): void {
-    this.order({ cosa: 'libera', chi, x, y });
-  }
-  semina(x: number, y: number): Promise<boolean> {
-    const done = this.ask<boolean>((di) => ({ cosa: 'semina', di, x, y }));
-    this.steps(0);
-    return done;
-  }
   /** Salva dall'altro core: il disegno non si ferma. */
   salva(meta: Meta): Promise<void> {
     return this.ask((di) => ({ cosa: 'salva', di, meta }));
@@ -171,7 +150,8 @@ export class Ponte {
   }
   /** Porta avanti il prato di `secs` secondi e aspetta che la copia lo raggiunga. */
   async salta(secs: number): Promise<void> {
-    this.steps(Math.round(secs / DT));
+    // A tratti brevi: in una notizia sola un migratore potrebbe partire e tornare, e la copia non saprebbe più dove metterlo.
+    for (let n = Math.round(secs / DT); n > 0; n -= 300) this.steps(Math.min(300, n));
     const mine = this.turno;
     while (this.ahead > 0 && mine === this.turno && !this.broken) {
       await new Promise((r) => setTimeout(r, 5));

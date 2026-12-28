@@ -3,18 +3,20 @@ import '@fontsource/im-fell-english/latin-400-italic.css';
 import '@fontsource/alegreya-sans/latin-500.css';
 import '@fontsource/alegreya-sans/latin-700.css';
 import './ui/style.css';
+import { Operatore } from './render/operatore.ts';
 import { SIZE, Renderer } from './render/renderer.ts';
 import { isBeast } from './sim/fauna.ts';
-import { ANIMALS } from './sim/species.ts';
+import { ANIMALS, type Beast } from './sim/species.ts';
 import { BUSHES } from './sim/frutti.ts';
 import { H, W, World, YEAR, hidden, measure, type Animal, type Nest, type Plant, type Tree } from './sim/world.ts';
 import { SAVE, restore } from './sim/memoria.ts';
+import type { Storia } from './sim/cronaca.ts';
 import { Ponte } from './sim/ponte.ts';
 import { Archivio, Turno, fromFile, type Meta } from './ui/archivio.ts';
 import { season } from './ui/raccolta.ts';
 import { Ambience } from './ui/audio.ts';
 import { KILLERS, place } from './ui/parole.ts';
-import { Hud, stageOf, type Tool } from './ui/hud.ts';
+import { Hud, stageOf } from './ui/hud.ts';
 import { Nuvole } from './ui/ricordi.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#prato')!;
@@ -34,6 +36,9 @@ const codeFromUrl = (): string => {
     return '';
   }
 };
+
+/** Quanto avvicinarsi per vedere bene un vertebrato: un topo da vicino, un orso da più lontano. */
+const ritratto = (a: Animal & { kind: Beast }): number => Math.min(38, Math.max(15, 270 / SIZE[a.kind]));
 
 /** Dentro il nido sono una folla: si guarda il nido, non il singolo. */
 const COLONY = new Set(['ape', 'fuco', 'regina', 'formica']);
@@ -78,7 +83,8 @@ async function start(): Promise<void> {
   });
   let speed = 1;
   let lastSpeed = 1;
-  let tool: Tool = 'osserva';
+  let clock = 0;
+  const operatore = new Operatore();
   let animal: Animal | undefined;
   let plant: Plant | undefined;
   let nest: Nest | undefined;
@@ -101,6 +107,7 @@ async function start(): Promise<void> {
   /** La regia: la telecamera sceglie da sola cosa guardare. */
   let regia = false;
   let shot = { key: '', from: 0 };
+  let giro = 0;
   const direct = (v: boolean): void => {
     regia = v;
     shot = { key: '', from: -99 };
@@ -111,15 +118,82 @@ async function start(): Promise<void> {
     const current = scenes.find((s) => s.key === shot.key);
     const age = now - shot.from;
     // Una scena si guarda per intero, ma dopo un po' si cambia; una più importante la interrompe.
-    const best = scenes.filter((s) => s.key !== shot.key).sort((a, b) => b.weight - a.weight)[0];
-    if (age < 5 || (current && age < 22 && !(best && best.weight > current.weight + 2)) || (!current && age < 9) || (!best && age < 14)) return;
-    const extra = best ? undefined : world.animals.filter((a) => isBeast(a) && !hidden(a) && a.moving);
-    const a = best ? world.animal(best.id) : extra![Math.floor(Math.random() * extra!.length)];
+    // Ciò che capita a chi è in una storia vale di più: è lui che si vuole rivedere.
+    const storie = world.cronaca.storie.filter((s) => s.fine < 0);
+    const di = (id: number): Storia | undefined => storie.find((s) => s.chi.includes(id));
+    const peso = (s: { id: number; weight: number }): number => s.weight + (di(s.id) ? 3 : 0);
+    const best = scenes.filter((s) => s.key !== shot.key).sort((a, b) => peso(b) - peso(a))[0];
+    if (age < 5 || (current && age < 22 && !(best && peso(best) > peso(current) + 2)) || (!current && age < 9) || (!best && age < 14)) return;
+    // Quando non succede niente si torna dai protagonisti, a turno; se dormono tutti, da chi è in giro.
+    const svegli = best ? [] : storie.filter((s) => {
+      const e = world.animal(s.eroe);
+      return e && !hidden(e) && e.id !== animal?.id;
+    });
+    const storia = svegli[giro++ % (svegli.length || 1)];
+    const extra = best || storia ? [] : world.animals.filter((a) => isBeast(a) && !hidden(a) && a.moving);
+    const a = best ? world.animal(best.id) : storia ? world.animal(storia.eroe) : extra[Math.floor(Math.random() * extra.length)];
     if (!a) return;
     shot = { key: best?.key ?? '', from: now };
     select(a);
-    goal.zoom = a && isBeast(a) ? Math.min(26, Math.max(11, 150 / SIZE[a.kind])) : 26;
-    if (best) hud.toast(best.text);
+    goal.zoom = a && isBeast(a) ? ritratto(a) * 0.8 : 26;
+    if (best) hud.voce.dice({ text: best.text, capo: di(best.id)?.titolo, peso: 1 });
+    else if (storia) hud.voce.dice({ text: storia.capitoli[storia.capitoli.length - 1].text, capo: storia.titolo, peso: 1 });
+  };
+
+  /** Dov'è arrivato chi legge: l'ultima riga di ogni storia, i nessi e gli anni già raccontati. */
+  let letto = { storie: new Map<number, string>(), nessi: 0, anno: 0 };
+  let daPresentare = false;
+  let appenaNato = false;
+  const segna = (): void => {
+    const { storie, nessi, annate } = world.cronaca;
+    letto = { storie: new Map(storie.map((s) => [s.id, s.capitoli[s.capitoli.length - 1]?.text ?? ''])), nessi: nessi[nessi.length - 1]?.t ?? -1, anno: annate[annate.length - 1]?.anno ?? 0 };
+  };
+  const racconta = (ora: number): void => {
+    const { storie, nessi, annate } = world.cronaca;
+    if (daPresentare) {
+      const s = world.cronaca.principale;
+      const e = s && world.animal(s.eroe);
+      if (s && e) {
+        daPresentare = false;
+        segna();
+        const ultima = annate[annate.length - 1];
+        const nuovo = appenaNato;
+        hud.invito.mostra({
+          kind: e.kind, nome: e.name, titolo: nuovo ? `Questa è la storia di ${e.name}` : `Bentornato da ${e.name}`,
+          testo: nuovo ? `${s.capitoli[0].text} Nessuno sa come andrà a finire.` : `${s.capitoli[s.capitoli.length - 1].text}${ultima ? ` L’ultimo anno raccontato è stato «${ultima.titolo}».` : ''}`,
+          segui: () => vaiA(s),
+        });
+      }
+    }
+    for (const s of storie) {
+      const c = s.capitoli[s.capitoli.length - 1];
+      if (!c || letto.storie.get(s.id) === c.text) continue;
+      const nuova = !letto.storie.has(s.id);
+      letto.storie.set(s.id, c.text);
+      // Il resoconto di stagione si legge nelle storie: a voce si dicono solo i fatti.
+      if (c.tone === 'stagione' && !/partit/.test(c.text)) continue;
+      hud.voce.dice({ capo: nuova ? `Comincia una storia: ${s.titolo}` : s.titolo, text: c.text, peso: c.tone === 'nascita' || c.tone === 'morte' ? 4 : 3, vai: () => (s.fine < 0 && world.animal(s.eroe) ? vaiA(s) : visit(c.x, c.y, 13)) });
+    }
+    for (const n of nessi) {
+      if (n.t <= letto.nessi) continue;
+      letto.nessi = n.t;
+      hud.voce.dice({ capo: 'Una cosa tira l’altra', text: n.text, peso: 5, vai: () => hud.cronache.mostra('Anni') });
+    }
+    for (const a of annate) {
+      if (a.anno <= letto.anno) continue;
+      letto.anno = a.anno;
+      hud.voce.dice({ capo: `Si è chiuso l’anno ${a.anno}`, text: `${a.titolo}. ${a.righe[0]?.text ?? ''}`, peso: 6, vai: () => hud.cronache.mostra('Anni') });
+    }
+    if (!hud.invito.aperto) hud.voce.passa(ora);
+  };
+  /** Dal protagonista di una storia, o dove è finita. */
+  const vaiA = (s: Storia): void => {
+    const a = world.animal(s.eroe);
+    const c = s.capitoli[s.capitoli.length - 1];
+    direct(false);
+    if (!a) return visit(c.x, c.y, 13);
+    select(a);
+    visit(a.x, a.y, isBeast(a) ? ritratto(a) : 28);
   };
 
   let hud!: Hud;
@@ -133,6 +207,11 @@ async function start(): Promise<void> {
     renderer.xray = false;
     hud.setXray(false);
     hud.meadows.setWorld(world);
+    segna();
+    daPresentare = true;
+    appenaNato = nuovo;
+    hud.voce.tace();
+    hud.invito.chiudi();
     // Si apre su tutto il prato, poi ci si avvicina: all'alveare, o a dove si era rimasti.
     cam.x = W / 2;
     cam.y = H / 2;
@@ -180,8 +259,8 @@ async function start(): Promise<void> {
   const open = async (code: string): Promise<void> => {
     const mine = ++opening;
     if (world && world.code !== code) await save();
-    let why = store ? '' : 'Questo browser non permette di salvare: usa un file';
-    if (!(await turn.take(code))) why = 'Aperto anche in un’altra scheda: qui non si salva';
+    let why = store ? '' : 'Su questo computer il prato non si può salvare: usa un file';
+    if (!(await turn.take(code))) why = 'Questo prato è già aperto in un’altra finestra: qui non si salva';
     let w: World | undefined;
     let past = false;
     let view: Meta['view'] | undefined;
@@ -212,7 +291,7 @@ async function start(): Promise<void> {
     if (world.code !== w.code) await save();
     const free = await turn.take(w.code);
     if (mine !== opening) return;
-    blocked = !store ? 'Questo browser non permette di salvare: usa un file' : free ? '' : 'Aperto anche in un’altra scheda: qui non si salva';
+    blocked = !store ? 'Su questo computer il prato non si può salvare: usa un file' : free ? '' : 'Questo prato è già aperto in un’altra finestra: qui non si salva';
     savedTick = -1;
     show(w, nuovo);
     await save();
@@ -261,21 +340,12 @@ async function start(): Promise<void> {
     speed = v;
     hud.setSpeed(v);
   };
-  const setTool = (t: Tool): void => {
-    tool = t;
-    canvas.classList.toggle('arma', t !== 'osserva');
-    hud.setTool(t);
-  };
-
   const xray = (): boolean => {
     renderer.xray = !renderer.xray;
     hud.setXray(renderer.xray);
     return renderer.xray;
   };
   hud = new Hud(root, renderer.atlas, {
-    tool: setTool,
-    rain: () => ponte.pioggia(),
-    drought: () => ponte.siccita(),
     speed: setSpeed,
     sound: () => sound.toggle(),
     meadows: {
@@ -314,9 +384,10 @@ async function start(): Promise<void> {
       const a = world.animal(id);
       if (!a) return hud.toast('Non c’è più');
       select(a);
-      visit(a.x, a.y, isBeast(a) ? 16 : 30);
+      visit(a.x, a.y, isBeast(a) ? ritratto(a) : 30);
     },
     xray,
+    storia: (s) => vaiA(s),
     layer: (l) => {
       renderer.layer = l;
     },
@@ -326,7 +397,7 @@ async function start(): Promise<void> {
       const a = at.id ? world.animal(at.id) : undefined;
       if (a && !a.dead) {
         select(a);
-        return visit(a.x, a.y, isBeast(a) ? 14 : 28);
+        return visit(a.x, a.y, isBeast(a) ? ritratto(a) : 28);
       }
       select();
       visit(at.x, at.y, 13);
@@ -345,7 +416,7 @@ async function start(): Promise<void> {
         const a = list[Math.floor(Math.random() * list.length)];
         if (!a) return hud.toast(animal?.ill?.of === of ? 'Non ci sono altri malati' : 'Nessuno ne soffre, adesso');
         select(a);
-        return visit(a.x, a.y, isBeast(a) ? 16 : 30);
+        return visit(a.x, a.y, isBeast(a) ? ritratto(a) : 30);
       }
       if (key === 'covata' || key === 'covata_formica') {
         const list = world.nests.filter((n) => n.type === (key === 'covata' ? 'alveare' : 'formicaio'));
@@ -360,7 +431,7 @@ async function start(): Promise<void> {
         const a = list[Math.floor(Math.random() * list.length)];
         if (!a) return hud.toast(animal && stageOf(animal) === key ? 'Non se ne vedono altri' : 'Ora non se ne vedono');
         select(a);
-        visit(a.x, a.y, isBeast(a) || a.home ? 16 : 30);
+        visit(a.x, a.y, isBeast(a) ? ritratto(a) : a.home ? 16 : 30);
         return;
       }
       const list = key === 'afidi' ? [...world.plants].sort((a, b) => b.aphids - a.aphids).slice(0, 5) : world.plants.filter((p) => p.bloom > 0.5);
@@ -372,8 +443,10 @@ async function start(): Promise<void> {
   });
   const clouds = new Nuvole((c, kind, hue) => kind !== 'uovo' && hud.figure(c, kind, hue));
   root.before(clouds.canvas);
+  hud.vero = (p) => renderer.ritratto(p);
+  renderer.suRitratto = () => hud.asciutti();
+  hud.asciutti();
   setSpeed(1);
-  setTool('osserva');
   await open(codeFromUrl() || (await store?.list().catch(() => []))?.[0]?.code || freshCode());
   window.addEventListener('hashchange', () => {
     const c = codeFromUrl();
@@ -422,6 +495,7 @@ async function start(): Promise<void> {
   };
   /** Gira attorno al punto che si guarda, e alza o abbassa lo sguardo. */
   const ruota = (giro: number, alza: number): void => {
+    operatore.tocca(clock);
     goal.giro += giro;
     goal.alza = Math.min(1.1, Math.max(-0.55, goal.alza + alza));
   };
@@ -470,6 +544,14 @@ async function start(): Promise<void> {
       // Più clic sulla stessa tana passano da un abitante all'altro.
       return select(world.animal(l.ids[(l.ids.indexOf(animal?.id ?? 0) + 1) % l.ids.length]));
     }
+    // I segnalini di chi è troppo lontano per vedersi: un clic e ci si avvicina.
+    const segno = clouds.segni.find((s) => Math.hypot(s.x - sx, s.y - sy) < s.r + 3);
+    const lontano = segno && world.animal(segno.id);
+    if (lontano) {
+      select(lontano);
+      goal.zoom = isBeast(lontano) ? ritratto(lontano) : 22;
+      return;
+    }
     let best: Animal | undefined;
     let bd = 26;
     for (const a of world.animals) {
@@ -484,7 +566,7 @@ async function start(): Promise<void> {
     }
     if (best) {
       select(best);
-      const zoom = isBeast(best) ? 13 : 22;
+      const zoom = isBeast(best) ? ritratto(best) : 22;
       if (goal.zoom < zoom) goal.zoom = zoom;
       return;
     }
@@ -504,21 +586,6 @@ async function start(): Promise<void> {
     }
     if (!flower) describe(sx, sy);
     select(undefined, flower);
-  };
-
-  const act = (sx: number, sy: number): void => {
-    const [x, y] = renderer.toWorld(sx, sy);
-    if (tool === 'osserva') return pick(sx, sy);
-    if (!world.inside(x, y, 6)) return hud.toast('Qui finisce il prato: scegli un punto più interno');
-    if (tool === 'semina') {
-      void ponte.semina(x, y).then((ok) => ok || hud.toast('Qui non attecchisce nulla: troppo fitto o troppa acqua'));
-    } else if (tool === 'pesticida') {
-      ponte.spruzza(x, y);
-      setTool('osserva');
-    } else {
-      ponte.libera(tool, x, y);
-      setTool('osserva');
-    }
   };
 
   const pointers = new Map<number, { x: number; y: number }>();
@@ -559,9 +626,10 @@ async function start(): Promise<void> {
   const up = (e: PointerEvent): void => {
     if (!pointers.delete(e.pointerId)) return;
     canvas.classList.remove('trascina');
-    if (e.type === 'pointerup' && travel <= 5 && pointers.size === 0 && !gira) act(e.clientX, e.clientY);
+    if (e.type === 'pointerup' && travel <= 5 && pointers.size === 0 && !gira) pick(e.clientX, e.clientY);
   };
   canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointerdown', () => hud.invito.chiudi());
   canvas.addEventListener('pointercancel', up);
   canvas.addEventListener(
     'wheel',
@@ -587,7 +655,9 @@ async function start(): Promise<void> {
       m: () => hud.nextLayer(),
       e: () => void hud.book.toggle(),
       p: () => hud.meadows.toggle(),
-      Escape: () => (hud.meadows.open ? hud.meadows.toggle(false) : hud.book.open ? void hud.book.toggle(false) : tool !== 'osserva' ? setTool('osserva') : select()),
+      c: () => hud.cronache.toggle(),
+      f: () => (daScattare = { testo: animal ? `${animal.name}, ${ANIMALS[animal.kind].name.toLowerCase()}: ${animal.state}` : `Il prato, ${season(world.time).toLowerCase()}`, who: animal?.id ?? 0, mio: true }),
+      Escape: () => (hud.invito.aperto ? hud.invito.chiudi() : hud.meadows.open ? hud.meadows.toggle(false) : hud.book.open ? void hud.book.toggle(false) : hud.cronache.open ? hud.cronache.toggle(false) : select()),
       ArrowLeft: () => slide(-90, 0),
       ArrowRight: () => slide(90, 0),
       ArrowUp: () => slide(0, -90),
@@ -595,6 +665,7 @@ async function start(): Promise<void> {
       q: () => ruota(-Math.PI / 8, 0),
       w: () => ruota(Math.PI / 8, 0),
       n: () => {
+        operatore.tocca(clock);
         // Al nord per la via più corta.
         goal.giro = Math.round(goal.giro / (2 * Math.PI)) * 2 * Math.PI;
         goal.alza = 0;
@@ -612,8 +683,9 @@ async function start(): Promise<void> {
   // --------------------------------------------------------------- ciclo
 
   let last = performance.now();
-  let clock = 0;
   let uiTimer = 0;
+  let vedere = 0;
+  let daScattare: { testo: string; who: number; mio: boolean } | null = null;
   const frame = (t: number): void => {
     requestAnimationFrame(frame);
     // Dopo un avvio lento il primo fotogramma può portare un orario precedente a `last`.
@@ -644,6 +716,7 @@ async function start(): Promise<void> {
       // Sui telefoni il cartellino occupa il basso: l'insetto sta più in alto.
       if (renderer.width <= 760) goal.y += (renderer.height * 0.14) / goal.zoom / 0.6;
     }
+    operatore.segui(animal && isBeast(animal) && goal.zoom > 7 ? animal : undefined, goal, clock, dt);
     clampGoal();
     const e = 1 - Math.exp(-dt * (animal ? 4.5 : 3.6));
     cam.zoom *= Math.pow(goal.zoom / cam.zoom, e);
@@ -653,14 +726,29 @@ async function start(): Promise<void> {
     const g = 1 - Math.exp(-dt * 9);
     cam.giro += (goal.giro - cam.giro) * g;
     cam.alza += (goal.alza - cam.alza) * g;
+    renderer.senzaCerchio = !!daScattare;
     renderer.draw(world, k, clock);
     clouds.draw(world, renderer, k, clock);
+    if (daScattare) {
+      // Subito dopo il disegno: più tardi il quadro non è più sulla tela.
+      hud.album.scatta(world, canvas, daScattare.testo, daScattare.who, daScattare.mio);
+      if (daScattare.mio) hud.toast('Istantanea conservata nelle Cronache');
+      daScattare = null;
+    }
 
     uiTimer -= dt;
     if (uiTimer <= 0) {
       uiTimer = 0.2;
       const { width: vw, height: vh } = renderer;
       hud.update(world, animal, plant, nest, [[0, 0], [vw, 0], [vw, vh], [0, vh]].map(([x, y]) => renderer.toWorld(x, y)));
+      racconta(clock);
+      vedere -= 0.2;
+      if (vedere <= 0) {
+        vedere = 0.6;
+        for (const { kind, gesto } of hud.album.osserva(world, renderer)) if (!gesto) hud.toast(`Nuovo nell’album: ${ANIMALS[kind].name.toLowerCase()}. Ne hai visti ${hud.album.quanti} su ${hud.album.specie.length}`);
+        const m = hud.album.momento(world, renderer, clock);
+        if (m) daScattare = { ...m, mio: false };
+      }
       let bees = 0;
       if (sound.on) for (const a of world.animals) if (a.kind === 'ape' && a.moving && Math.hypot(a.x - cam.x, a.y - cam.y) < 700 / cam.zoom) bees++;
       const owls = sound.on && world.light < 0.4 ? world.animals.filter((a) => a.kind === 'allocco' && !hidden(a)).length : 0;
@@ -683,6 +771,6 @@ start().catch((err: unknown) => {
   console.error(err);
   const msg = document.createElement('div');
   msg.className = 'avviso';
-  msg.textContent = 'Il prato ha bisogno di WebGL 2, che questo browser non offre. Prova ad aggiornarlo o ad attivare l’accelerazione grafica.';
+  msg.textContent = 'Il prato ha bisogno di WebGL 2, che qui non si trova. Prova ad aggiornare i driver della scheda grafica.';
   document.body.append(msg);
 });

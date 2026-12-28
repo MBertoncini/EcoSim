@@ -615,10 +615,13 @@ function strider(w: World, a: Animal, cold: boolean): void {
   }
   a.energy = Math.min(1, a.energy + (0.0062 * w.here - 1 / 300) * DT);
   if (a.energy <= 0) return w.kill(a, 'fame');
-  if (!w.isWater(a.x, a.y)) {
+  // Rientrato di un soffio non ricomincia subito a pattinare: sul bordo andrebbe avanti e indietro.
+  if (!w.isWater(a.x, a.y) || (a.state === 'torna sull’acqua' && !w.isWater(a.x + Math.cos(a.dir) * 3, a.y + Math.sin(a.dir) * 3))) {
     a.state = 'torna sull’acqua';
     const [x, y] = w.drink(a.x, a.y);
     w.go(a, x, y, 0, 2.4);
+    [a.tx, a.ty] = [a.x, a.y];
+    a.timer = 0;
     return;
   }
   if (a.sire) {
@@ -643,7 +646,7 @@ function strider(w: World, a: Animal, cold: boolean): void {
     a.timer = w.rng.range(0.6, 2.6);
     const h = a.dir + w.rng.gauss() * 1.2;
     const [x, y] = [a.x + Math.cos(h) * 4.5, a.y + Math.sin(h) * 3.5];
-    if (w.isWater(x, y)) [a.tx, a.ty] = [x, y];
+    if (w.isWater(x, y) && w.isWater(x + Math.cos(h) * 1.5, y + Math.sin(h) * 1.5) && w.isWater((x + a.x) / 2, (y + a.y) / 2)) [a.tx, a.ty] = [x, y];
     else a.dir += 1.9;
   }
   // Uno scatto, poi scivola.

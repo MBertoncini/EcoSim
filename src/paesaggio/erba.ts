@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Rng } from '../sim/rng.ts';
+import { CALPESTIO } from './calpestio.ts';
 import { LUCE, RUMORE, type Luce } from './luce.ts';
 import { SUOLO } from './terreno.ts';
 
@@ -7,7 +8,7 @@ import { SUOLO } from './terreno.ts';
 
 const COMUNE = `
 ${RUMORE}
-uniform sampler2D uA,uB,uQ,uSuolo,uMonti,uMappe;uniform vec2 uMondo,uCentro;uniform float uTempo,uLato,uRaso;uniform vec3 uBestie[4],uFuoco;
+uniform sampler2D uA,uB,uQ,uSuolo,uMonti,uMappe;uniform vec2 uMondo,uCentro;uniform float uTempo,uLato,uRaso,uVicino;uniform vec3 uFuoco;${CALPESTIO}
 /** Quanto si piega l'erba, e dove: il vento passa a onde. */
 vec2 vento(vec2 w){float r=noise(w*.018-vec2(uTempo*.42,uTempo*.12));float t=sin(uTempo*2.1+w.x*.5+w.y*.3)*.16;return vec2(.95,.3)*(smoothstep(.25,.85,r)*.8+t);}
 float cresce(vec2 u,vec4 a,vec4 b,vec4 s){
@@ -37,21 +38,30 @@ void main(){
  h*=1.12;
 #endif
  // Attorno a ciò che si guarda da vicino l'erba si abbassa, o nasconderebbe gli insetti.
- h*=mix(1.,uFuoco.z,smoothstep(uRaso,uRaso*.4,length(w-uFuoco.xy)));
+ h*=mix(1.,uFuoco.z,smoothstep(uRaso*1.35,uRaso*.15,length(w-uFuoco.xy)));
+ // Davanti all'obiettivo non deve crescere niente. Conta la radice, non il singolo vertice:
+ // un filo tagliato a metà si stirerebbe da un capo all'altro dello schermo.
+ float suolo=texture2D(uQ,u).r,occhio=-(viewMatrix*vec4(w.x,suolo,w.y,1.)).z;
+ h*=smoothstep(uVicino,uVicino*2.1,occhio);
+ if(k<.02||occhio<uVicino){gl_Position=vec4(2.,2.,2.,1.);vP=vC=vec3(0.);vH=vS=0.;return;}
  float c=cos(iR.x),q=sin(iR.x);vec3 p=position;p.xz=mat2(c,q,-q,c)*p.xz;
- float t=p.y;p.xz*=(.85+.5*iR.z)*(k>.02?1.:0.);p.y*=h*k;
- vec2 v=vento(w)*t*t*h*.55;
- // L'erba si apre al passaggio degli animali.
- for(int i=0;i<4;i++){vec2 d=w-uBestie[i].xy;float vic=smoothstep(uBestie[i].z,0.,length(d));v+=normalize(d+1e-3)*vic*t*.7;p.y*=1.-.35*vic;}
- vec3 o=vec3(w.x+p.x+v.x,texture2D(uQ,u).r-.12+p.y-dot(v,v)*.10,w.y+p.z+v.y);
+ float t=p.y;p.xz*=(.85+.5*iR.z);p.y*=h*k;
+ // L'erba cede ai corpi: ogni filo si piega senza allungarsi, e sotto il peso si corica dalla sua parte.
+ vec4 cal=calpesta(w+p.xz);float alto=max(p.y,.02),giu=clamp(cal.z,0.,1.);
+ vec2 v=vento(w)*t*t*h*.55*(1.-.8*giu);
+ vec2 s2=cal.xy*pow(t,1.3)+normalize(p.xz+vec2(q,c)*.2)*giu*alto*.55;float sl=length(s2),sm=min(sl,alto*.94);
+ p.xz+=s2*(sm/max(sl,1e-3));p.y=alto*sqrt(1.-sm*sm/(alto*alto))*(1.-.8*giu);
+ vec3 o=vec3(w.x+p.x+v.x,suolo-.12+p.y-dot(v,v)*.10,w.y+p.z+v.y);
  vP=o;vH=t;vS=texture2D(uMonti,u).r;
  vec3 base=prato(w,a,b);
  float tinta=iR.w;vec3 punta=base*mix(vec3(1.25,1.32,1.0),vec3(1.75,1.45,.85),smoothstep(.45,1.,tinta))+vec3(.05,.045,.0);
  punta=mix(punta,vec3(.66,.52,.22),step(.93,tinta)*.7);
- vC=mix(base*.62,punta,t);vC=mix(vC,vec3(.80,.84,.89),smoothstep(.1,.5,neve)*(.35+.65*t));
- gl_Position=projectionMatrix*viewMatrix*vec4(o,1.);
- // Davanti all'obiettivo non deve crescere niente.
- if(k<.02||gl_Position.w<9.)gl_Position=vec4(2.,2.,2.,1.);}`;
+ vC=mix(base*.62,punta,t);
+ // I fili coricati mostrano il fianco: chiari se si guarda nel loro verso, scuri di contro.
+ float verso=dot(cal.xy,normalize(w-cameraPosition.xz)),mossa=min(length(cal.xy),1.);
+ vC*=(1.+clamp(verso,-1.,1.)*.42*t)*(1.-.26*mossa*(1.-t))*(1.-.45*giu);
+ vC=mix(vC,vec3(.80,.84,.89),smoothstep(.1,.5,neve)*(.35+.65*t));
+ gl_Position=projectionMatrix*viewMatrix*vec4(o,1.);}`;
 const FS = `
 precision highp float;varying vec3 vP,vC;varying float vH,vS;${RUMORE}${LUCE}
 void main(){
@@ -65,15 +75,15 @@ void main(){
 export class Erba {
   readonly gruppo = new THREE.Group();
   private centri: { u: THREE.IUniform<THREE.Vector2>; avanti: number }[] = [];
-  /** Chi sposta l'erba: dove sta e quanto è largo. */
-  readonly bestie = Array.from({ length: 4 }, () => new THREE.Vector3(-1e4, 0, 1));
   /** Punto che si guarda, e quanto vi resta alta l'erba. */
   readonly fuoco = new THREE.Vector3(0, 0, 1);
   readonly raso = { value: 1 };
+  /** Più vicino di così all'obiettivo l'erba non cresce. */
+  private vicino = { value: 9 };
 
   constructor(luce: Luce) {
     const { carte } = luce;
-    const base = { ...luce.u, uA: { value: carte.a }, uB: { value: carte.b }, uQ: { value: carte.quota }, uMappe: { value: carte.mappe }, uBestie: { value: this.bestie }, uFuoco: { value: this.fuoco }, uRaso: this.raso };
+    const base = { ...luce.u, uA: { value: carte.a }, uB: { value: carte.b }, uQ: { value: carte.quota }, uMappe: { value: carte.mappe }, uFuoco: { value: this.fuoco }, uRaso: this.raso, uVicino: this.vicino };
     const r = new Rng(77);
     // Ogni ciuffo sono pochi fili: vicino hanno un nodo e si curvano, lontano sono triangoli.
     const ciuffo = (fili: number, largo: number, filo: number, nodo: boolean): THREE.InstancedBufferGeometry => {
@@ -134,6 +144,7 @@ export class Erba {
     const via = Math.hypot(cam.position.x - meta.x, cam.position.z - meta.z);
     // Da molto in alto i fili sono più sottili di un punto: basta il colore del suolo.
     const lontano = cam.position.distanceTo(meta);
+    this.vicino.value = Math.min(17, Math.max(9, lontano * 0.04));
     this.gruppo.children.forEach((m, i) => (m.visible = lontano < [420, 900, 130][i]));
     for (const { u, avanti } of this.centri) {
       const k = Math.min(avanti, via + avanti * 0.4) / l;

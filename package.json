@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "prova:lunga": "node scripts/lunga.mjs",
     "typecheck": "tsc --noEmit",
     "pubblica": "npm run build && node scripts/pubblica.mjs",
     "bilancio": "node --experimental-strip-types --no-warnings scripts/bilancio.ts",

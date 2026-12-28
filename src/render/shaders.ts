@@ -1,3 +1,4 @@
+import { CALPESTIO } from '../paesaggio/calpestio.ts';
 import { LUCE, NEVE, RUMORE } from '../paesaggio/luce.ts';
 
 /** Quanto è "schiacciato" ciò che sta steso a terra nei disegni: sono fatti per una vista obliqua. */
@@ -35,7 +36,7 @@ void posa(vec3 a,vec2 l,float avanti){
  gl_Position=c;}
 `;
 
-export const SPRITE_VS = `${VERTICE}
+export const SPRITE_VS = `${VERTICE}${CALPESTIO}
 layout(location=0) in vec2 aCorner;
 layout(location=1) in vec4 iA; // x y z cella
 layout(location=2) in vec4 iB; // w h ax ay
@@ -50,7 +51,16 @@ void main(){
   float sway=(sin(uTempo*1.7+iA.x*.33+iA.y*.21)*.45+sin(uTempo*3.1+iA.x*.9)*.16+gust*1.2)*uVento;
   float bend=iC.y*sway*pow(max(h,0.),1.45)*.05;
   // Chi viene dopo nell'elenco sta un filo più avanti: i petali sul gambo, il cuore sui petali.
-  posa(iA.xyz,l+vec2(bend,0.),(uModo>.5?1.2:.55)+float(gl_InstanceID&255)*.004);
+  vec3 a=iA.xyz;vec2 giu=vec2(bend,0.);
+  // Chi ha uno stelo si piega contro i corpi: la corolla va dove va la cima del gambo.
+  if(iC.y>.2&&uModo<.5){
+    vec4 k=calpesta(iA.xy);float q=max(iC.z>.5?h:iA.z,0.),tetto=9.*(1.-k.w);
+    float cede=smoothstep(.2,.6,iC.y),basso=smoothstep(0.,.25,k.w)*smoothstep(tetto-.6,tetto+2.,iC.z>.5?iB.y:iA.z);
+    vec2 v=k.xy*pow(min(q/2.4,2.2),1.2);v+=normalize(k.xy+vec2(sin(iA.x*9.),cos(iA.y*7.))*.15)*basso*q*.6;
+    float lung=length(v);v*=cede*min(1.,q*.9/max(lung,.01));lung=min(lung,q*.9)*cede;
+    a.xy+=v;giu.y=(sqrt(max(q*q-lung*lung,0.))-q)-q*.55*clamp(k.z,0.,1.)*cede;
+  }
+  posa(a,l+giu,(uModo>.5?1.2:.55)+float(gl_InstanceID&255)*.004);
   if(iC.z>2.5) gl_Position=vec4(iA.xy+l*uScala,0,1);
   // Da 2000 in su le figure stanno sul secondo foglio, che ha otto caselle per lato.
   vSheet=step(1999.5,iA.w);

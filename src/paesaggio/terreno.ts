@@ -72,15 +72,22 @@ void main(){
 #endif
  vec2 giu=normalize(n.xz+1e-4);
  // Roccia: strati, facce calde al sole e lilla in ombra.
- float vena=fbm(vec2(vP.y*.055+fbm(w*.02)*2.,dot(w,vec2(-giu.y,giu.x))*.012));
- float col=setola(w,giu,16.);
- vec3 pietra=mix(vec3(.40,.34,.32),vec3(.60,.52,.45),smoothstep(.3,.7,vena));
- pietra=mix(pietra,vec3(.36,.33,.42),smoothstep(.45,.75,col)*.6);pietra=mix(pietra,vec3(.64,.47,.33),smoothstep(.62,.8,fbm(w*.03+9.))*.5);
+ float vena=fbm(w*.035+vP.y*vec2(.05,.028)+fbm(w*.02)*1.4);
+ float col=fbm(w*.13+vP.y*vec2(.09,.13));
+ vec3 pietra=mix(vec3(.35,.34,.35),vec3(.57,.54,.50),smoothstep(.3,.7,vena));
+ pietra=mix(pietra,vec3(.36,.33,.42),smoothstep(.45,.75,col)*.6);pietra=mix(pietra,vec3(.60,.50,.40),smoothstep(.62,.8,fbm(w*.03+9.))*.4);
  float quotaR=smoothstep(170.,330.,vP.y);
  float roccia=smoothstep(.72,1.15,ripido+(r0-.5)*.9+quotaR*.42);
  roccia=max(roccia,smoothstep(.45,.75,a.b+(r0-.5)*.5));
  roccia=max(roccia,b.b*smoothstep(.52,.66,fbm(w*.06+70.))*.8);
  roccia*=1.-.75*smoothstep(.2,.7,a.a);
+ // La pietra si rompe in blocchi: ogni blocco ha il suo grigio, e tra l'uno e l'altro c'è una fessura.
+ float sasso=0.;
+ if(roccia>.05&&vicino>.02){// In tre dimensioni: su una parete i blocchi non si allungano verso il basso.
+  vec3 q=vP*vec3(.085,.12,.10)+(r0-.5)*1.1;vec3 g0=floor(q-.5);float a1=9.,a2=9.,id=0.;
+  for(int k=0;k<8;k++){vec3 g=g0+vec3(float(k&1),float((k>>1)&1),float(k>>2));vec2 h2=g.xz+g.y*vec2(7.1,3.7);vec3 p=g+.5+(vec3(hash(h2),hash(h2+17.3),hash(h2+31.7))-.5)*.7-q;float d=dot(p,p);if(d<a1){a2=a1;a1=d;id=hash(h2+5.1);}else if(d<a2)a2=d;}
+  sasso=smoothstep(.0,.09,sqrt(a2)-sqrt(a1));// Le fessure si interrompono e si perdono: è roccia spaccata, non un lastricato.
+  float rotta=smoothstep(.42,.62,noise(w*.045+vP.y*.06+40.));pietra*=mix(1.,(.86+.26*id)*mix(1.,mix(.72,1.,sasso),rotta),vicino);}
  c=mix(c,pietra,roccia);
  n=normalize(n+vec3(r0-rx,0.,r0-rz)*mix(.55,1.7,roccia));
  // Neve: si posa dove non è troppo ripido, e scivola nei canaloni.
@@ -89,7 +96,7 @@ void main(){
  neve*=smoothstep(1.95,1.1,ripido+(col-.5)*.8);
  c=mix(c,vec3(.86,.88,.93),neve);
  // Ogni macchia ha una tinta un po' sua, come colore steso a colpi.
- float colpo=setola(w*mix(.12,.5,vicino),mix(vec2(.8,.6),giu,roccia),3.);
+ float colpo=setola(w*mix(.12,.5,vicino),vec2(.8,.6),mix(3.,1.1,roccia));
  c*=.80+.40*colpo;c=mix(c,c*vec3(1.16,.98,.78),smoothstep(.55,.8,noise(w*.09+3.))*.5*(1.-neve));
 #ifndef FUORI
  float vera=ombraVicina(vP+n*1.2,.0012);
@@ -126,7 +133,7 @@ void main(){
   vec3 t=uMappa==1?mix(vec3(.90,.76,.42),vec3(.36,.012,.03),k):uMappa==2?mix(vec3(.82,.56,.20),vec3(.015,.16,.035),k):uMappa==3?mix(vec3(.86,.78,.62),vec3(.12,.02,.19),k):mix(vec3(.82,.76,.58),vec3(.12,.035,.01),k);
   float f=dot(o,vec3(.33));o=t*mix(.55,clamp(f*2.2,.5,1.15),.45);}
 #endif
- gl_FragColor=vec4(aria(o,vP),0.);}`;
+ gl_FragColor=vec4(aria(o,vP),.4*roccia*vicino);}`;
 
 const CIELO_VS = 'uniform vec3 uOcchio;varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*viewMatrix*vec4(uOcchio+position*50.,1.);gl_Position=vec4(p.xy,p.w*.999999,p.w);}';
 

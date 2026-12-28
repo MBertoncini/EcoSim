@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { H, W, type World } from '../sim/world.ts';
 import { Alberi, type Sguardo } from './alberi.ts';
+import { Calpestio } from './calpestio.ts';
 import { Cronometro } from './cronometro.ts';
 import { Erba } from './erba.ts';
 import { Carte, Luce } from './luce.ts';
@@ -36,6 +37,8 @@ export class Paesaggio implements Sguardo {
   readonly r: THREE.WebGLRenderer;
   readonly luce: Luce;
   readonly pittura: Pittura;
+  /** Dove i corpi hanno piegato l'erba. */
+  readonly calpestio: Calpestio;
   readonly cam = new THREE.PerspectiveCamera(FOV, 1, 2, 9000);
   rl!: Rilievo;
   terreno!: Terreno;
@@ -71,6 +74,7 @@ export class Paesaggio implements Sguardo {
     this.r.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.r.info.autoReset = false;
     this.luce = new Luce(this.r);
+    this.calpestio = new Calpestio(this.r, this.luce);
     this.pittura = new Pittura(this.luce);
     this.orologio = new Cronometro(this.gl);
     this.vivi.frustumCulled = false;
@@ -87,6 +91,7 @@ export class Paesaggio implements Sguardo {
     const carte = this.rl ? this.luce.carte : null;
     this.rl = w.rilievo;
     this.luce.terra(new Carte(w, this.rl));
+    this.calpestio.azzera();
     this.terreno = new Terreno(this.luce, this.rl);
     this.alberi = new Alberi(w, this.rl, this.luce, this.terreno.comuni.uTaglio);
     this.erba = new Erba(this.luce);
@@ -204,6 +209,7 @@ export class Paesaggio implements Sguardo {
     this.tane.aggiorna(this, this.punto);
     erba.gruppo.visible = !mappa;
     erba.aggiorna(cam, meta);
+    this.calpestio.vai(meta, cam.getWorldDirection(new THREE.Vector3()), this.via, !mappa);
     for (const o of buio.children) o.visible = (o.userData.di as THREE.Mesh).visible;
     // Le ombre precise coprono ciò che si guarda: poco e fini da vicino, tanto e larghe da lontano.
     const largo = limita(this.via * 1.15, 90, 900);

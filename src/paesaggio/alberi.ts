@@ -155,7 +155,8 @@ void main(){
  // iC: quante foglie, quanto sono dorate, quanto è velato, quanto è vecchio o secco.
  vC=vec4(iC.yzw,neveA(iA.y/${ALTO}.));
  float c=cos(iB.x),s=sin(iB.x);mat3 R=mat3(c,0.,-s,0.,1.,0.,s,0.,c);
- vec3 p=R*position*iA.w;p.xz*=iB.w;vec3 w=iA.xyz+p;
+ // Un tronco caduto segue il pendio: iC.x, oltre il 10, dice quanto sale.
+ vec3 p=position;if(iC.x>5.)p.y+=(iC.x-10.)*p.x;p=R*p*iA.w;p.xz*=iB.w;vec3 w=iA.xyz+p;
  // Il vento: la chioma ondeggia tutta, ogni ciuffo trema per conto suo.
  float raffica=sin(uTempo*.7+iA.x*.02+iA.z*.013)*.5+.5;
  float alto=max(p.y,0.)/${ALBERO}.;
@@ -218,9 +219,11 @@ const FS_ROCCIA = `
 precision highp float;varying vec3 vP,vN;varying vec2 vB;varying float vNeve;uniform float uTaglio;${RUMORE}${LUCE}
 void main(){if(vP.y<uTaglio)discard;
  vec3 f=normalize(cross(dFdx(vP),dFdy(vP)));if(dot(f,vN)<0.)f=-f;vec3 n=normalize(mix(vN,f,.55));
- float r=fbm(vP.xz*.35+vP.y*.4);vec3 c=mix(vec3(.31,.28,.29),vec3(.56,.50,.44),r+.15*vB.y);c=mix(c,vec3(.74,.72,.66),vB.x*.8);
+ float r=fbm(vP.xz*.35+vP.y*.4);vec3 c=mix(vec3(.27,.275,.30),vec3(.53,.52,.50),r+.15*vB.y);
+ // Licheni: macchie chiare e ocra, dove il sasso è vecchio.
+ float li=noise(vP.xz*1.7+vP.y*1.3+vB.y*20.);c=mix(c,vec3(.62,.63,.54),smoothstep(.66,.74,li)*.55);c=mix(c,vec3(.58,.42,.17),smoothstep(.70,.76,noise(vP.zx*1.3+31.))*.45);c=mix(c,vec3(.74,.72,.66),vB.x*.8);
  c=mix(c,vec3(.19,.24,.075),smoothstep(.45,.85,n.y+(r-.5)*.9)*.65*(1.-vB.x));c=mix(c,vec3(.84,.87,.92),smoothstep(.15,.7,vNeve)*smoothstep(.2,.7,n.y+(r-.5)*.8));
- vec3 o=illumina(c,n,suoloA(vP).z*ombraVicina(vP+n*.5,.0015),.55+.45*n.y);gl_FragColor=vec4(aria(o,vP),.15);}`;
+ vec3 o=illumina(c,n,suoloA(vP).z*ombraVicina(vP+n*.5,.0015),.55+.45*n.y);gl_FragColor=vec4(aria(o,vP),.45);}`;
 
 /** Quote, raggi e piega dei tronchi, come li disegnano `latifoglia` e `conifera`: quercia, betulla, abete, ginepro. */
 const FUSTI = [
@@ -325,6 +328,12 @@ export class Alberi {
   /** Il bosco oltre il margine, che nessuno abita. */
   private lontani: Pianta[] = [];
   private sassi: Pianta[] = [];
+  /** I sassi grossi, casella per casella: chi si disegna non ci deve entrare. */
+  private massi = new Map<number, Pianta[]>();
+  massiVicino(x: number, y: number, f: (p: Pianta) => void): void {
+    const [i, j] = [Math.floor(x / 16), Math.floor(y / 16)];
+    for (let v = j - 1; v <= j + 1; v++) for (let u = i - 1; u <= i + 1; u++) this.massi.get(v * 1000 + u)?.forEach(f);
+  }
   private aspetti = new Map<number, Pianta['b']>();
   private quote = new Map<number, number>();
   private materiali: THREE.Material[] = [];
@@ -395,13 +404,23 @@ export class Alberi {
       const riva = w.pond[k] > 0.93 && w.pond[k] < 1.16;
       const f = Math.max(st > -1.5 && st < 3 ? 0.5 : 0, riva ? 0.3 : 0, w.terra.rock[k] * 0.3, w.terra.height[k] > 0.22 ? 0.05 : 0.004);
       if (!r.chance(f)) continue;
-      const s = (0.7 + 4.6 * r.next() ** 3.2) * (w.terra.rock[k] > 0.4 ? 1.7 : 1);
-      e.push({ x, y, z: rl.z(x, y) + s * 0.12, s, b: [r.range(0, 6.28), w.acqua.karst[k], r.next(), r.range(0.55, 0.95)], c: INTERO });
+      const ripido = Math.hypot(...rl.pendio(x, y));
+      const s = (0.7 + 3.4 * r.next() ** 3.2) * (w.terra.rock[k] > 0.4 ? 1.5 : 1);
+      // Sulle pareti i sassi rotolano via; dove restano, affondano nel pendio.
+      if (ripido > 1.15) continue;
+      e.push({ x, y, z: rl.z(x, y) + s * (0.12 - 0.45 * ripido), s, b: [r.range(0, 6.28), w.acqua.karst[k], r.next(), r.range(0.55, 0.95)], c: INTERO });
     }
     const m = new THREE.ShaderMaterial({ uniforms: { ...luce.u, uTaglio: taglio }, vertexShader: VS_ROCCIA, fragmentShader: FS_ROCCIA, side: THREE.DoubleSide });
     this.materiali.push(m);
     const o = new THREE.ShaderMaterial({ uniforms: { uNevi: luce.u.uNevi, uStagione: luce.u.uStagione }, vertexShader: VS_ROCCIA, fragmentShader: 'void main(){gl_FragColor=vec4(gl_FragCoord.z);}', side: THREE.DoubleSide });
-    for (const p of e) this.sassi.push(p);
+    for (const p of e) {
+      this.sassi.push(p);
+      if (p.s < 1.1) continue;
+      const k = Math.floor(p.y / 16) * 1000 + Math.floor(p.x / 16);
+      const l = this.massi.get(k);
+      if (l) l.push(p);
+      else this.massi.set(k, [p]);
+    }
     return new Bosco([g], e.length, m, o);
   }
 
@@ -466,7 +485,12 @@ export class Alberi {
       const b = this.aspetto(t.id, t.sp);
       if (t.state === 'tronco') {
         const eta = Math.min(1, t.t / (YEAR * 1.8));
-        if (tronchi++ < 60) boschi[5].metti(true, t.x, t.y, z - 1.6 * eta ** 3, 36 * t.s, [b[0], t.sp === 1 ? 1 : 4, b[2], 1], 1, 0, 0, eta);
+        if (tronchi++ < 60) {
+          const [l, dx, dy] = [36 * t.s, Math.cos(b[0]), -Math.sin(b[0])];
+          const [p, q] = [this.rl.sopra(t.x + dx * l * 0.42, t.y + dy * l * 0.42), this.rl.sopra(t.x - dx * l * 0.42, t.y - dy * l * 0.42)];
+          // Appoggiato alle due estremità, o al dosso che ha sotto.
+          boschi[5].metti(true, t.x, t.y, Math.max(z, (p + q) / 2) - 1.6 * eta ** 3, l, [b[0], t.sp === 1 ? 1 : 4, b[2], 1], 10 + (p - q) / (l * 0.84), 0, 0, eta);
+        }
         continue;
       }
       const secco = t.state === 'secco';

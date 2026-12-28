@@ -1,4 +1,5 @@
 import { parentPort, workerData } from 'node:worker_threads';
+import { VERT, type Beast } from '../src/sim/species.ts';
 import { DT, World, YEAR } from '../src/sim/world.ts';
 import { run } from './helpers.ts';
 
@@ -22,6 +23,31 @@ const jobs = {
     run(w, 2 * YEAR);
     const { eaten, alive, n } = w.stirpe.mismatch;
     return { eaten: eaten / n, alive: alive / n };
+  },
+  lungo(code: string): string[] {
+    const w = new World(code);
+    const guai: string[] = [];
+    const anni: Record<string, number[]> = {};
+    for (let anno = 0; anno < 12; anno++) {
+      // La media dell'anno: a fine inverno molti sono pochi, e i migratori sono altrove.
+      const somma: Record<string, number> = {};
+      let n = 0;
+      run(w, YEAR, (c) => {
+        n++;
+        for (const k of Object.keys(VERT)) somma[k] = (somma[k] ?? 0) + c[k as Beast];
+        for (const a of w.fauna.away) somma[a.kind]++;
+      });
+      for (const k in somma) (anni[k] ??= []).push(somma[k] / n);
+    }
+    const media = (l: number[]): number => l.reduce((a, b) => a + b, 0) / l.length;
+    for (const [k, l] of Object.entries(anni)) {
+      const [prima, dopo] = [media(l.slice(1, 4)), media(l.slice(-3))];
+      if (Math.min(...l) < 1) guai.push(`${code}: ${k} assente (${l.map((v) => v.toFixed(0)).join(' ')})`);
+      else if (dopo < prima * 0.3) guai.push(`${code}: ${k} in declino (${l.map((v) => v.toFixed(0)).join(' ')})`);
+    }
+    // Chi arriva da fuori è un aiuto, non un respiratore.
+    if (w.fauna.arrivals > 12 || w.fauna.outsiders > 12 * 9) guai.push(`${code}: troppi arrivi, ${w.fauna.arrivals} + ${w.fauna.outsiders}`);
+    return guai;
   },
   transumanza(code: string) {
     const w = new World(code);

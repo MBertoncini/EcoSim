@@ -1,6 +1,6 @@
 # EcoSim
 
-Un prato vivo in un programma per Windows, con la sua foresta, le montagne, una terra arida, un altopiano carsico, il lago e i suoi torrenti. Fiori, insetti e vertebrati nascono, si cercano, si mangiano ed evolvono, disegnati come una tavola naturalistica che ha preso vita.
+Un prato vivo in un programma per Windows, con la sua foresta, le montagne, una terra arida, un altopiano carsico, il lago e i suoi torrenti. Fiori, insetti e vertebrati nascono, si cercano, si mangiano ed evolvono, disegnati come una tavola naturalistica che ha preso vita. Si guarda soltanto: chi osserva non può aggiungere né togliere nulla.
 
 Ogni immagine e ogni suono è generato dal codice: nel progetto non ci sono file grafici né audio.
 
@@ -26,6 +26,8 @@ npm run programma
 
 Il paesaggio è in tre dimensioni e dipinto a olio: luce, ombre e cielo seguono l’ora, il tempo e la stagione. Se la scheda video fatica, il gioco riduce da solo la definizione della scena per restare fluido; le scritte restano nitide.
 
+L’erba cede ai corpi che la attraversano, zampa per zampa, resta schiacciata sotto chi si corica e si rialza piano dietro chi è passato. Chi muore si accascia e resta lì con il suo volume, dalla carcassa allo scheletro.
+
 `npm run misura` apre il gioco, visita sei viste e scrive per ognuna quanto lavorano scheda video e processore e quanti fotogrammi al secondo ne escono, a definizione piena. `npx electron . --misura --misure=2560x1440` sceglie la misura della finestra.
 
 ## Comandi
@@ -39,15 +41,29 @@ Il paesaggio è in tre dimensioni e dipinto a olio: luce, ombre e cielo seguono 
 | Lasciare che la telecamera scelga da sola cosa guardare | `D`, o «Regia» |
 | Vedere sul terreno paura, erba, zecche e sentieri | `M`, o i nomi sotto la mappa |
 | Andare a vedere un fatto in corso o già successo | clicca su «Adesso» o su una voce del diario |
+| Aprire le cronache: storie, anni, album, istantanee | `C` |
+| Tenere un’istantanea di ciò che si vede | `F` |
 | Aprire il quaderno dell'evoluzione | `E` |
 | Salvare, riaprire o cominciare un prato | `P` |
 | Sapere ambiente, quota e temperatura di un posto | clicca sul terreno libero |
 | Conoscere e seguire un animale | clicca su di lui, o sulla sua specie nel censimento |
 | Pausa e velocità | `spazio`, `1`, `2`, `3` |
 | Nascondere l'interfaccia | `H` |
-| Annullare | `Esc` |
+| Lasciare chi si segue | `Esc` |
 
-Il codice del prato è nell'indirizzo (`#salvia-miele`): chi apre lo stesso link parte dallo stesso mondo. Il link porta sempre al primo giorno: interventi e anni trascorsi non ne fanno parte.
+Il codice del prato è nell'indirizzo (`#salvia-miele`): chi apre lo stesso link parte dallo stesso mondo. Il link porta sempre al primo giorno: gli anni trascorsi non ne fanno parte.
+
+## Le storie
+
+Il prato si racconta da solo. Chi narra osserva e basta: non sceglie al posto degli animali e non cambia nulla.
+
+- **Protagonisti**: in ogni momento segue una o due vite, a partire da quella che un prato nuovo presenta all’apertura. Quando il protagonista muore la storia passa a un figlio, e finisce quando della famiglia non resta nessuno.
+- **Crisi e ritorni**: se di una specie restano uno o due esemplari se ne racconta la fine, con le cause degli ultimi due anni, o il ritorno.
+- **Rivali**: due maschi o due branchi che si battono più di una volta.
+- **Una cosa tira l’altra**: alla fine di ogni stagione confronta il prato con un anno prima, e quando un cambiamento ne spiega un altro lo dice con i numeri. Se calano i lupi e salgono i caprioli, un paio d’anni dopo ci sono meno alberi giovani.
+- **Anni**: alla fine di ognuno, un titolo e poche righe di bilancio.
+
+Le novità compaiono in basso, una alla volta, e un clic porta sul posto. La regia preferisce chi è in una storia. In «Cronache» (`C`) si rilegge tutto; ci sono anche l’**album**, con le specie che hai visto davvero sullo schermo e ciò che facevano, e le **istantanee**: duelli e cacce si conservano da soli, e di ognuna si legge che ne è stato di chi c’è dentro. Album e istantanee valgono per tutti i tuoi prati e restano su questo computer.
 
 ## Il clima vero
 
@@ -69,7 +85,7 @@ I dati stanno nel progetto e non serve la rete. Vengono da [Open-Meteo](https://
 
 ## Salvataggio
 
-Il prato si salva da solo, ogni mezzo minuto e quando chiudi il gioco, e al ritorno riprende esattamente da lì. Il tempo non scorre mentre è chiuso. «Prati» (`P`) elenca quelli salvati e permette di esportarne uno in un file `.ecosim` per conservarlo o portarlo su un altro computer. Se lo stesso prato è aperto in due schede, si salva solo la prima.
+Il prato si salva da solo, ogni mezzo minuto e quando chiudi il gioco, e al ritorno riprende esattamente da lì. Il tempo non scorre mentre è chiuso. «Prati» (`P`) elenca quelli salvati e permette di esportarne uno in un file `.ecosim` per conservarlo o portarlo su un altro computer. Se lo stesso prato è aperto in due finestre, si salva solo la prima.
 
 ## Chi vive nel prato
 
@@ -108,7 +124,7 @@ Il prato si salva da solo, ogni mezzo minuto e quando chiudi il gioco, e al rito
 - **Pettirossi**: nidificano bassi, tra i cespugli. Seguono i cinghiali per prendere ciò che la terra smossa scopre.
 - **Cuculi**: non fanno il nido. La femmina scambia un uovo di pettirosso o cinciallegra con il suo; il piccolo nasce prima e spinge fuori gli altri.
 - **Cavallette**: saltano via quando qualcosa si avvicina e aprono ali azzurre. Al gelo muoiono tutte: restano le uova, sotto terra, fino a primavera.
-- **Calabrone asiatico** (*Vespa velutina*): arriva solo se lo introduci tu, e staziona davanti agli alveari.
+- **Calabrone asiatico** (*Vespa velutina*): vive solo nei prati salvati in cui era già arrivato, e staziona davanti agli alveari.
 
 Il maschio cerca e corteggia, la femmina sceglie: preferisce chi è in forze, grande e agile. I piccoli ereditano i geni di entrambi i genitori, tranne i fuchi, che hanno solo la madre. Il censimento mostra ogni stadio di vita, e nel diario «Chi mangia chi» conta le catture osservate.
 
@@ -174,7 +190,7 @@ Ogni vertebrato ha i suoi ricordi: inseguimenti, pasti, scorte sepolte, duelli, 
 - **Il guado**: chi cammina attraversa i corsi d’acqua più lentamente. In piena passano solo caprioli, camosci, lupi e orsi, gli altri aspettano sulla sponda.
 - **Il fiume sotterraneo**: un ramo del torrente sparisce in un inghiottitoio. L’acqua riempie la falda e riemerge più a valle, alla risorgiva, che scorre anche quando non piove.
 - **Il lago temporaneo**: quando la falda è piena l’acqua risale sull’altopiano e il prato torna lago; quando cala si svuota e sul fondo rispuntano i fiori.
-- **La sete**: caprioli, volpi, lupi e orsi vanno a bere all’acqua più vicina, e lì prede e predatori si incontrano. Con la neve non serve.
+- **La sete**: mammiferi e uccelli vanno a bere, ognuno in un punto suo della riva, e lì prede e predatori si incontrano. Il caldo e la corsa la fanno crescere, erba e bacche la calmano. Le rondini bevono in volo; a topi e rettili basta l’acqua che c’è nel cibo. Con la neve non serve. La scheda di ogni animale dice quanta sete ha.
 - **Le alghe** crescono con luce e tepore e tingono l’acqua di verde. Le tengono a bada scardole e larve, che a loro volta finiscono a lucci e trote: chi caccia in cima decide il colore del lago.
 - Un clic su acqua, grotte e doline racconta che cosa sono e in che stato si trovano.
 
@@ -245,13 +261,20 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/sim/forme.ts`: varietà e specie nuove, riconosciute osservando le popolazioni
 - `src/sim/ostacoli.ts`: quanto spazio occupano i corpi, come si gira attorno ai tronchi e agli altri
 - `src/sim/operaio.ts`, `ponte.ts`, `specchio.ts`: il prato vive in un thread a parte, su un altro core; a chi disegna arriva una copia aggiornata a ogni tratto, così un passo lento non ferma l'immagine
+- `src/sim/volo.ts`: come l’aquila sale in cerchio nelle correnti calde
+- `src/paesaggio/calpestio.ts`: l’erba che si piega al passaggio degli animali
+- `src/render/carcasse.ts`: carcasse e scheletri
 - `src/paesaggio/`: il paesaggio dipinto in tre dimensioni, con Three.js: terreno e acqua (`terreno.ts`), alberi, erba, luce, ore e meteo (`luce.ts`), le pennellate su tutta la scena (`pittura.ts`); `misura.ts` è la prova di `npm run misura`
 - `src/render/`: WebGL 2, shader e figure disegnate a codice, posate sul paesaggio
 - `src/render/specie3d.ts`, `pelle3d.ts`, `moto3d.ts`, `pelliccia.ts`: i mammiferi in tre dimensioni, dalle misure dello scheletro al pelo; le pelli si costruiscono all’avvio in un thread a parte (`fucina.ts`)
 - `src/render/forme3d.ts`, `vivi3d.ts`, `gesti.ts`: uccelli, rettili, rane, pesci e insetti in tre dimensioni, con penne, squame e ali trasparenti, e le loro pose; le uova e chi è troppo lontano restano figure piatte
+- `src/sim/cronaca.ts`: chi racconta: protagonisti, crisi, rivali, cause e conseguenze, bilanci degli anni
+- `src/render/operatore.ts`, `ritratti.ts`: chi muove la telecamera attorno a chi si segue, e i ritratti dipinti dai corpi veri
+- `src/ui/cronache.ts`, `album.ts`, `voce.ts`, `invito.ts`: il libro del prato, ciò che si è visto, le frasi in basso e il benvenuto
 - `src/sim/memoria.ts`: lo stato completo di un mondo, casualità compresa; se una modifica rende illeggibili i vecchi salvataggi va aumentato `SAVE`
 - `src/ui/`: interfaccia, suoni e archivio; `ricordi.ts` disegna le scenette
-- `tests/`: dodici mondi simulati per quattro anni e tre con un clima vero, più territorio, acqua, pesci, specie dei monti e delle grotte, interventi, ereditarietà, cicli vitali, vertebrati, inverno, migrazioni, paesaggio, consanguineità, evoluzione, adattamento, memoria degli animali, ostacoli e corpi in tre dimensioni, salvataggio (`npm test`)
+- `tests/`: dodici mondi simulati per quattro anni e tre con un clima vero, più territorio, acqua, pesci, specie dei monti e delle grotte, ereditarietà, cicli vitali, vertebrati, inverno, migrazioni, paesaggio, consanguineità, evoluzione, adattamento, memoria degli animali, ostacoli e corpi in tre dimensioni, salvataggio (`npm test`)
+- `scripts/lunga.mjs`: dodici anni su tre mondi, per i declini lenti che quattro anni non mostrano (`npm run prova:lunga`, una decina di minuti)
 - `scripts/bilancio.ts`: andamento delle popolazioni da terminale (`npm run bilancio -- 5 alfa beta`)
 - `scripts/memoria.ts`: quanto rende il gene della memoria rispetto a quello neutro (`npm run memoria -- 3 4`: anni e numero di prati)
 - `legacy/`: la prima versione in Python e pygame, del 2025

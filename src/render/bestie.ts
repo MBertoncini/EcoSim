@@ -395,44 +395,6 @@ function dead(at: At): void {
       wash(c, '#e8c08a', 'rgba(110,55,10,.3)', 0.8, 2);
     }
   });
-  at(B.carcass, (c, r) => {
-    for (const [x, y, dx] of [[150, 398, -78], [186, 404, -70], [330, 400, 70], [366, 398, 84]] as const) {
-      shape(c, [x - 14, y - 16], [x + dx * 0.5, y - 14, x + dx * 0.8, y + 6, x + dx, y + 20], [x + dx + 4, y + 30, x + dx - 6, y + 32, x + dx - 10, y + 28], [x + dx * 0.6, y + 16, x + 6, y + 14, x + 14, y - 4]);
-      wash(c, '#6f4527', 'rgba(50,20,5,.4)', 0.8, 2.4);
-    }
-    shape(c, [60, 400], [80, 330, 180, 316, 280, 330], [360, 338, 400, 352, 440, 368], [470, 378, 480, 396, 458, 404], [380, 414, 160, 420, 60, 400]);
-    wash(c, '#94643f', 'rgba(60,25,5,.4)', 0.85, 3);
-    fur(c, r, 260, [62, 320, 470, 414], Math.PI, 18, ['rgba(80,40,15,.4)', 'rgba(215,160,110,.35)']);
-    // Testa abbandonata, con l'orecchio.
-    shape(c, [408, 356], [414, 334, 402, 318, 390, 308], [384, 326, 386, 346, 396, 360]);
-    wash(c, '#7c4c2b', 'rgba(50,20,5,.35)', 0.8, 3);
-    nose(c, 470, 392, 7, 6);
-    shape(c, [170, 388], [176, 342, 250, 336, 300, 352], [300, 380, 250, 400, 170, 388]);
-    wash(c, '#8d3a30', 'rgba(60,10,5,.4)', 0.6, 2.4);
-  });
-  at(B.bones, (c) => {
-    c.lineCap = 'round';
-    for (const [w, col] of [[17, 'rgba(60,45,30,.75)'], [11, '#ece3cf']] as const) {
-      c.strokeStyle = col;
-      c.lineWidth = w;
-      c.beginPath();
-      c.moveTo(80, 372);
-      c.bezierCurveTo(160, 340, 270, 344, 360, 372);
-      for (let i = 0; i < 7; i++) {
-        const x = 150 + i * 26;
-        c.moveTo(x, 354);
-        c.quadraticCurveTo(x - 26, 380, x + 2, 414);
-      }
-      c.moveTo(80, 372);
-      c.lineTo(40, 412);
-      c.stroke();
-    }
-    shape(c, [360, 372], [380, 340, 420, 344, 440, 366], [470, 376, 486, 392, 480, 404], [440, 412, 390, 410, 360, 372]);
-    wash(c, '#ece3cf', 'rgba(120,95,60,.35)', 0.85, 3);
-    blob(c, 412, 372, 9, 9);
-    c.fillStyle = '#33271d';
-    c.fill();
-  });
 }
 
 export function drawBeasts(at: At): void {
