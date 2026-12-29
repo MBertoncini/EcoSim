@@ -1474,7 +1474,7 @@ export class Renderer {
     this.coats.push({
       px, sole: 1, gira: this.lens ? this.cam.giro : 0,
       kind, x, y, z: z + this.paesaggio.rl.sopra(x, y) - giu, pelo: giu > 0.08 ? this.paesaggio.rl.sopra(x, y) : undefined, unit: wish.unita, bones: nuova || !m.ossa ? (m.ossa = body.posa(wish)) : m.ossa, tint: this.tone ?? WHITE, alpha, lid: altro ? (m.act === 'dorme' || m.pose[C.dead] > 0.5 || (m.t * 0.27 + a.id * 0.37) % 1 < 0.04 ? 1 : 0) : sat(m.get(C.lid)), horns: antlers,
-      ferite: a.ferite,
+      ferite: a.ferite, specchio: m.specchio,
       stripe: kind === 'cinghiale' ? smooth(0.55, 0.35, a.age / VERT.cinghiale.adult) : 0, above: b === this.top, glow: this.lens ? 0.5 : 0.28 * this.notte,
     });
     b.spans.push({ at: b.n, from: -1, to: -1, fur: this.coats.length - 1 });
@@ -1488,7 +1488,7 @@ export class Renderer {
       if (soffia) this.zolle.alza('fiato', 9 * this.dt * this.gelo, x + nx * u, y - ny * u, z + nz * u, 0.2, verso, 2.2, size / 12);
     }
     if (m.prey) {
-      const [nx, ny, nz] = body.muso;
+      const [nx, ny, nz] = body instanceof Corpo3D ? body.bocca : body.muso;
       const { dx, su } = this;
       const [ox, oy, oz] = [nx * wish.unita, nz * wish.unita, -ny * wish.unita];
       const place: Placing = { x, y, z, ux: nx * dx.x - ny * dx.z < 0 ? -1 : 1, uy: 1, cx: 0, gy: 0, tint: WHITE, alpha, fine: true };

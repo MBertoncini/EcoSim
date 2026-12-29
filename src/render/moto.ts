@@ -1,5 +1,7 @@
 import { ANIMALS, VERT, type Beast } from '../sim/species.ts';
 import type { Animal } from '../sim/world.ts';
+import { postureCapriolo, rumina } from './capriolo.ts';
+import { postureLepre } from './lepre.ts';
 import { SPECIE, lunghezza } from './specie3d.ts';
 import type { Corpo3D } from './moto3d.ts';
 import type { Vivente } from './vivi3d.ts';
@@ -22,7 +24,7 @@ export type Act =
   | 'accoppia' | 'corteggia' | 'dorme' | 'ulula' | 'gratta' | 'gela' | 'ansima' | 'carica' | 'gioca' | 'sentinella' | 'sgranocchia'
   | 'canta' | 'tambura' | 'affonda' | 'batte' | 'zampa' | 'morta' | 'manca' | 'toglie' | 'sole' | 'attende' | 'pesca'
   | 'azzanna' | 'dimena' | 'voltata' | 'cede' | 'lecca' | 'cura'
-  | 'orecchio' | 'stira' | 'pulisce' | 'lava' | 'rotola' | 'ritto' | 'liscia';
+  | 'orecchio' | 'stira' | 'pulisce' | 'lava' | 'rotola' | 'ritto' | 'liscia' | 'rumina';
 
 const ACTS: [RegExp, Act][] = [
   [/^azzanna/, 'azzanna'],
@@ -161,6 +163,8 @@ export class Moto {
   since = 0;
   shot: Shot | '' = '';
   shotT = 0;
+  /** Quanto è aperto il pelo bianco della groppa di un capriolo in allarme, 0..1. */
+  specchio = 0;
   /** Visibile, 0..1: entra ed esce dalle tane senza sparire di colpo. */
   seen = 0;
   /** Ultimo fotogramma in cui è stato disegnato. */
@@ -217,11 +221,12 @@ export class Moto {
     this.since += dt;
     if (this.shot && (this.shotT += dt) > LASTS[this.shot]) this.shot = '';
     if (this.preyT > 0 && (this.preyT -= dt) <= 0) this.prey = null;
-    const act = actOf(a.state);
+    let act = actOf(a.state);
+    if (act === 'dorme' && rumina(this)) act = 'rumina';
     if (act !== this.act) {
       if (act === 'manca') this.play('inciampo');
       // Chi si sveglia da fermo si stira prima di fare altro.
-      if (this.act === 'dorme' && this.since > 6 && !a.moving && act !== 'fugge') this.play('risveglio');
+      if ((this.act === 'dorme' || this.act === 'rumina') && this.since > 6 && !a.moving && act !== 'fugge' && act !== 'rumina' && act !== 'dorme') this.play('risveglio');
       this.act = act;
       this.since = 0;
     }
@@ -274,8 +279,19 @@ export class Moto {
       quick = this.speed / u / Math.sqrt(9.8 * s.spina[2][1]);
       s1 = ora === 0 ? 0.74 : 0.62;
       s2 = (this.act === 'fugge' || this.act === 'insegue' ? 0.85 : 1.3) * (ora === 2 ? 0.88 : 1);
+      // Il capriolo che scappa non trotta: due passi e parte a balzi.
+      if (kind === 'capriolo' && (this.act === 'fugge' || this.act === 'insegue')) {
+        s1 = ora === 0 ? 0.3 : 0.24;
+        s2 = ora === 2 ? 0.34 : 0.42;
+      }
+      if (kind === 'lupo') {
+        // Il lupo viaggia al trotto appena può, e quando insegue o scappa si butta al galoppo.
+        s1 = ora === 0 ? 0.46 : 0.38;
+        if (this.act === 'fugge' || this.act === 'insegue') s2 = ora === 2 ? 0.52 : 0.6;
+      }
     }
-    const g = hops ? 3 : quick < s1 ? 0 : quick < s2 ? 1 : 2;
+    // La lepre va a piccoli balzi finché può, poi si allunga al galoppo.
+    const g = hops && !(kind === 'lepre' && quick > (ora === 2 ? 0.46 : 0.56)) ? 3 : quick < s1 && kind !== 'lepre' ? 0 : quick < s2 && kind !== 'lepre' ? 1 : 2;
     for (let i = 0; i < 4; i++) this.gait[i] += ((i === g ? 1 : 0) - this.gait[i]) * k;
     // In appoggio il piede arretra di quanto avanza il corpo: passo × quota d'appoggio = ampiezza in GAITS.
     const stride = size * (PASSO[kind] ?? 1) * (0.375 * this.gait[0] + 0.54 * this.gait[1] + 0.84 * this.gait[2] + 0.84 * this.gait[3]);
@@ -310,6 +326,12 @@ export class Moto {
   }
 }
 
+/** L'ululato: prende fiato, tiene la nota, la lascia. 0..1. */
+export function fiatoUlulo(m: Moto): number {
+  const c = (m.t * 0.17 + m.a.id * 0.13) % 1;
+  return sat(c * 6) * sat((0.82 - c) * 7);
+}
+
 /** Le abitudini di posa di una specie, in radianti e frazioni. */
 export interface Habit {
   /** Collo, testa e allungo quando il muso è a terra; e quanto si abbassa davanti. */
@@ -336,6 +358,19 @@ export function posture(m: Moto, h: Habit, kind: Beast): void {
   w[C.neck] = idle * (glance(id, t * 0.45) * 0.13 + 0.04) - go * fast * 0.34;
   w[C.head] = idle * glance(id + 5, t * 0.6) * 0.12 + go * fast * 0.2;
   w[C.tail] = h.tail + drift(id, t * 0.9) * 0.16 - fast * go * (h.tail + 0.05);
+  if (kind === 'lupo') {
+    // In viaggio il lupo porta la testa bassa, in linea con la schiena, e guarda avanti; la coda penzola.
+    const viaggio = go * (m.gait[0] * 0.75 + m.gait[1]);
+    w[C.neck] -= 0.64 * viaggio;
+    w[C.head] += 0.24 * viaggio;
+    w[C.tail] -= 0.3 * viaggio;
+  }
+  if (kind === 'orso') {
+    // L'orso cammina con il muso sotto la linea delle spalle.
+    const viaggio = go * (m.gait[0] + m.gait[1] + 0.5 * m.gait[2]);
+    w[C.neck] -= 0.36 * viaggio;
+    w[C.head] += 0.1 * viaggio;
+  }
   w[C.sit] = h.sits * idle;
   w[C.lid] = (t * 0.27 + id * 0.37) % 1 < 0.04 ? 1 : 0;
   const down = (k: number): void => {
@@ -530,12 +565,14 @@ export function posture(m: Moto, h: Habit, kind: Beast): void {
     case 'ritto':
       // L'orso si alza per capire che cosa porta il vento.
       w[C.sit] = 0;
-      w[C.pitch] = 1.12;
+      w[C.pitch] = 1.27;
       w[C.rear] = 1;
       w[C.neck] = -0.35 + glance(id, t * 0.5) * 0.2;
       w[C.head] = -0.1;
-      q[C.head] = Math.sin(t * 7) * 0.04;
-      q[C.pitch] = Math.sin(t * 1.1) * 0.03;
+      // Il muso sale a cercare l'odore, il corpo si bilancia sulle zampe di dietro.
+      w[C.head] = 0.05 + 0.22 * drift(id + 6, t * 0.45);
+      q[C.head] = Math.sin(t * 7) * 0.025;
+      q[C.pitch] = Math.sin(t * 1.1) * 0.03 + Math.sin(t * 0.47 + id) * 0.025;
       break;
     case 'beve':
       down(0.97);
@@ -619,12 +656,12 @@ export function posture(m: Moto, h: Habit, kind: Beast): void {
       break;
     case 'ulula': {
       // Prende fiato, poi il muso sale e resta al cielo.
-      const c = (t * 0.17 + id * 0.13) % 1;
-      const up = sat(c * 6) * sat((0.82 - c) * 7);
+      const up = fiatoUlulo(m);
       w[C.neck] = -0.1 + up * 0.72;
       w[C.head] = up * (0.62 + Math.sin(t * 6) * 0.03);
       w[C.reach] = up * 0.18;
-      w[C.sit] = 0.85;
+      // Metà del branco ulula in piedi.
+      w[C.sit] = kind === 'lupo' && id % 2 ? 0 : 0.85;
       w[C.lid] = up > 0.4 ? 0.9 : 0;
       break;
     }
@@ -686,6 +723,8 @@ export function posture(m: Moto, h: Habit, kind: Beast): void {
     default:
       break;
   }
+  if (kind === 'capriolo') postureCapriolo(m, h);
+  if (kind === 'lepre') postureLepre(m, h);
   if (m.shot === 'morso') {
     // Scuote la preda.
     const k = m.blow('morso');

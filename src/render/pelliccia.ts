@@ -16,7 +16,7 @@ float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 float fb(vec3 p){return n3(p)*.55+n3(p*2.1+7.)*.3+n3(p*4.3+3.)*.15;}`;
 
 const VS = `${TESTA_300}layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec3 aC;layout(location=3)in vec2 aF;layout(location=4)in vec3 aT;layout(location=5)in vec4 aI;layout(location=6)in vec4 aW;
-uniform vec4 uB[${OSSA * 3}];uniform vec3 uAt;uniform float uUnit,uShell,uBlink,uAvanti,uSopra;uniform vec2 uGira;uniform mat4 uPV;uniform vec3 uVerso;uniform float uApre;uniform vec4 uPiano;
+uniform vec4 uB[${OSSA * 3}];uniform vec3 uAt;uniform float uUnit,uShell,uBlink,uAvanti,uSopra;uniform vec2 uGira;uniform mat4 uPV;uniform vec3 uVerso;uniform float uApre,uSpecchio;uniform vec4 uPiano;
 ${LUCE_VERTICI}
 out vec3 vR,vN,vC,vT,vP;out vec2 vF;out float vSnow,vZ;
 void main(){vec4 r0=vec4(0),r1=vec4(0),r2=vec4(0);
@@ -27,7 +27,7 @@ void main(){vec4 r0=vec4(0),r1=vec4(0),r2=vec4(0);
  vN=normalize(vec3(dot(r0.xyz,aN),dot(r1.xyz,aN),dot(r2.xyz,aN)));vT=vec3(dot(r0.xyz,aT),dot(r1.xyz,aT),dot(r2.xyz,aT));
  vR=aP;vC=aC;vF=aF;
  if(aF.y>3.5)vT=aT;
- if(uShell>0.&&aF.y<.5){float l=aF.x,h=uShell;p+=vN*l*h*(1.-.5*h)*.9+vT*l*h*(.35+.85*h)+vec3(0,0,-1)*l*h*h*.2;}
+ if(uShell>0.&&aF.y<.5){float l=aF.x*(1.+1.7*uSpecchio*smoothstep(-.42,-.46,aP.x)*smoothstep(.6,.76,aC.b)),h=uShell;p+=vN*l*h*(1.-.5*h)*.9+vT*l*h*(.35+.85*h)+vec3(0,0,-1)*l*h*h*.2;}
  // Le ossa rimaste sole si abbattono sul terreno.
  p-=uPiano.xyz*dot(p,uPiano.xyz)*uPiano.w;
  mat2 g=mat2(uGira.x,uGira.y,-uGira.y,uGira.x);p.xy=g*p.xy;vN.xy=g*vN.xy;if(aF.y<3.5)vT.xy=g*vT.xy;
@@ -69,7 +69,7 @@ void main(){
   else if(vF.y>3.2&&fb(vR*uLunga*17.)<smoothstep(.55,.98,uApre)*.95)discard;
  }
  if(vF.y>.5&&vF.y<2.5){if(uShell>0.)discard;float s=max(dot(n,normalize(uL+E)),0.);
-  o=vec4(vF.y<1.5?day(vC,n)+(uSoleC*.3*uInSole+uVolta*.5)*(vec3(.85)*smoothstep(.93,.965,s)+vec3(.25,.17,.1)*max(-n.z*.5+.3,0.)*.6):day(vC+vec3(.4)*pow(s,18.),n),1);return;}
+  o=vec4(vF.y<1.5?day(vC,n)+(uSoleC*.3*uInSole+uVolta*.5)*(vec3(.85)*(vF.y>1.3?0.:vF.y>1.1?smoothstep(.978,.988,s):smoothstep(.93,.965,s))+vec3(.25,.17,.1)*max(-n.z*.5+.3,0.)*.6):day(vC+vec3(.4)*pow(s,18.),n),1);return;}
  if(vF.y>3.5){
   // Penne, membrane, elitre: due facce, sempre rivolte a chi guarda.
   if(uShell>0.)discard;bool sotto=dot(n,E)<0.;if(sotto)n=-n;
@@ -127,6 +127,8 @@ export interface Manto {
   alpha: number;
   /** Palpebre chiuse, 0..1. */
   lid: number;
+  /** Il pelo bianco della groppa aperto a ventaglio, 0..1: solo il capriolo. */
+  specchio?: number;
   /** Con palchi, corna o zanne. */
   horns: boolean;
   stripe: number;
@@ -303,6 +305,7 @@ export class Pelliccia {
     gl.uniform1f(u.uAlpha, m.alpha);
     gl.uniform1f(u.uEmis, m.glow);
     gl.uniform1f(u.uStripe, m.stripe);
+    gl.uniform1f(u.uSpecchio, m.specchio ?? 0);
     gl.uniform1f(u.uFerite, m.ferite ?? 0);
     gl.uniform1f(u.uLunga, 1 / len);
     gl.uniform1f(u.uSopra, m.above ? 1 : 0);

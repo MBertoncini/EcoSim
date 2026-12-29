@@ -9,7 +9,7 @@ import { World, hidden, type Animal, type Tree } from '../src/sim/world.ts';
 
 const KINDS = Object.keys(SPECIE) as Beast[];
 const beast = (kind: Beast, x: number, y: number, id = 1): Animal =>
-  ({ id, kind, x, y, z: 0, px: x, py: y, pz: 0, dir: 0, age: 1e3, state: 'gironzola', moving: true, target: 0, partner: 0, rival: 0, meals: 0, fear: 0, female: id % 2 === 0, ill: null, genes: { size: 1, speed: 1, sense: 1, cold: 1, dry: 1, hue: 0 } }) as unknown as Animal;
+  ({ id, kind, x, y, z: 0, px: x, py: y, pz: 0, dir: 0, age: 1e3, state: 'gironzola', moving: true, target: 0, partner: 0, rival: 0, meals: 0, fear: 0, breath: 1, ferite: 0, energy: 0.6, female: id % 2 === 0, ill: null, genes: { size: 1, speed: 1, sense: 1, cold: 1, dry: 1, hue: 0 } }) as unknown as Animal;
 /** Un prato vuoto con gli alberi e gli animali che si vogliono. */
 const field = (trees: Tree[], animals: Animal[] = []): World =>
   ({ trees, animals, inside: () => true, isWater: () => false, treesNear: (x: number, y: number, r: number, fn: (t: Tree, d: number) => void) => trees.forEach((t) => Math.hypot(t.x - x, t.y - y) < r && fn(t, Math.hypot(t.x - x, t.y - y))) }) as unknown as World;

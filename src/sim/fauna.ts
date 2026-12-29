@@ -1,7 +1,7 @@
 import { EGGS, ANIMALS, SIZE, VERT, type Beast, type Kind } from './species.ts';
 import { girth, isFish } from './pesci.ts';
 import { DT, H, SINGERS, W, YEAR, dist, hidden, hueDist, mature, type Animal, type Corpse, type Plant, type Tree, type World } from './world.ts';
-import { FREEZES, HIDING, STILL, WIND } from './paura.ts';
+import { CREEP, FREEZES, HIDING, STILL, WIND } from './paura.ts';
 import { BERRY } from './frutti.ts';
 import { AZZANNA, ACCERCHIA, Lotta, assalito, braccio, grossa } from './lotta.ts';
 import { vivo, type Fatto, type Impegno, type Ricordo } from './mente.ts';
@@ -111,6 +111,19 @@ const DREADS: Partial<Record<Beast, Set<Beast>>> = {
 const FEARED = new Set<Beast>(['lupo', 'orso', 'volpe']);
 /** Fin dove arriva quel disagio, rispetto alla distanza a cui si scappa. */
 const LARGO = 2.3;
+/** Chi ha occhi buoni e vede un lupo o una volpe venire proprio verso di sé non aspetta: scappa da molto più lontano. */
+const VEDETTE = new Set<Beast>(['capriolo', 'camoscio', 'cinghiale', 'lepre', 'marmotta', 'volpe']);
+const PUNTATO = 2.6;
+/** Una volta in corsa non si ferma finché chi lo insegue non è lontano davvero. */
+const INSEGUITO = 4;
+/**
+ * L'agguato. `lontano`: oltre, la preda non si allarma e ci si avvicina al trotto. `scatto`: da qui in giù, se non c'è
+ * più niente dietro cui stare, si parte di corsa. `addosso`: fin dove si può strisciare, se si è coperti.
+ */
+const AGGUATO: Partial<Record<Beast, { lontano: number; scatto: number; addosso: number }>> = {
+  lupo: { lontano: 120, scatto: 55, addosso: 17 },
+  volpe: { lontano: 75, scatto: 28, addosso: 10 },
+};
 /** Chi beve, e quanto spesso. Agli altri, topi e rettili, basta l'acqua che c'è nel cibo. */
 interface Sete {
   /** Secondi perché chi è sazio d'acqua diventi assetato, al fresco e a riposo. */
@@ -1279,36 +1292,46 @@ export class Fauna {
     // Quasi sempre non c'è nessuno nemmeno a vederci benissimo: allora non serve guardare quanto è folto il posto.
     let far = range(0) * 1.35 + LEAP;
     let alone = true;
-    for (let c = 0; c < chase.length && alone; c++) alone = Math.abs(posts[chase[c] * 2] - ax) > far || Math.abs(posts[chase[c] * 2 + 1] - ay) > far;
+    for (let c = 0; c < chase.length && alone; c++) {
+      const r = hunters[chase[c]].target === a.id ? far * INSEGUITO : far;
+      alone = Math.abs(posts[chase[c] * 2] - ax) > r || Math.abs(posts[chase[c] * 2 + 1] - ay) > r;
+    }
     const cover = alone && !running && a.state !== 'corre al riparo' && a.kind !== 'marmotta' ? 0 : w.paura.cover(w, a.x, a.y);
     let near = range(cover);
+    // Il più minaccioso, non sempre il più vicino: chi punta lui conta come se fosse più vicino di quanto è.
+    let least = near;
     let foe: Animal | undefined;
     far = near * 1.35 + LEAP;
     if (!alone) for (const i of chase) {
+      const b = hunters[i];
+      const peso = b.target === a.id && VEDETTE.has(a.kind) && STALKS.has(b.kind as Beast) ? (running ? INSEGUITO : PUNTATO) : 1;
       // A inizio passo era lontano: nemmeno un balzo lo porta qui.
       const gx = posts[i * 2] - ax;
-      if (gx > far || gx < -far) continue;
+      if (gx > far * peso || gx < -far * peso) continue;
       const gy = posts[i * 2 + 1] - ay;
-      if (gy > far || gy < -far) continue;
-      const b = hunters[i];
+      if (gy > far * peso || gy < -far * peso) continue;
       // Prima il conto più economico: quasi tutti i cacciatori sono lontani.
       const dx = b.x - a.x;
-      const reach = running ? near : near * 1.35;
+      const reach = (running ? least : least * 1.35) * peso;
       if (dx > reach || dx < -reach) continue;
-      let d = dist(dx, b.y - a.y);
+      const d = dist(dx, b.y - a.y);
       if (d >= reach) continue;
       const k = b.kind as Beast;
       // Un'aquila posata non spaventa nessuno.
       if (b.dead || b.gone || (k === 'aquila' && !b.moving) || !(foes.of.includes(k) || (b.target === a.id && foes.sly.includes(k))) || hidden(b) || SLEEP.test(b.state)) continue;
-      // Chi striscia nell'erba alta si nota molto dopo.
-      if (!running && b.state === CREEP) d *= 1.25 + 1.3 * w.paura.cover(w, b.x, b.y);
       // Chi ha già incontrato una volpe la riconosce prima, e quella volpe prima ancora.
-      if (!running) d /= w.mente.knows(w, a, b);
-      if (d >= near) continue;
-      // Dietro un dosso, un tronco o la nebbia non lo si vede: restano le orecchie, che arrivano a metà strada.
-      if (!running && d > foes.near * 0.5 && !w.vista.vede(a, b)) continue;
+      const conta = d / peso / (running ? 1 : w.mente.knows(w, a, b));
+      if (conta >= least) continue;
+      if (!running) {
+        // Lontano si dà un'occhiata ogni mezzo secondo; vicino si sta sempre attenti.
+        if (d > foes.near * 1.4 && peso > 1 && (w.tick + a.id) % 5) continue;
+        // Dietro un dosso, un tronco o la nebbia non lo si vede: restano le orecchie, che arrivano a metà strada, e meno se striscia.
+        const passi = b.state === CREEP ? 1.25 + 1.3 * w.paura.cover(w, b.x, b.y) : 1;
+        if (d * passi > foes.near * 0.5 && !w.vista.vede(a, b)) continue;
+      }
+      least = conta;
       near = d;
-      far = near * 1.35 + LEAP;
+      far = least * 1.35 + LEAP;
       foe = b;
     }
     const whistle = this.alarm;
@@ -1451,9 +1474,8 @@ export class Fauna {
         const dx = b.x - a.x;
         if (dx > least || dx < -least || b === a || b.dead || b.gone || !dreads.has(b.kind as Beast) || hidden(b) || b.age < VERT[b.kind as Beast].wean) continue;
         let d = dist(dx, b.y - a.y);
-        // Chi dorme fa meno paura, chi striscia nell'erba non si vede: di quello si accorge la fuga, tardi.
+        // Chi dorme fa meno paura. Chi striscia coperto non si vede, e a quello pensa la vista.
         if (SLEEP.test(b.state)) d *= 2;
-        else if (b.state === CREEP) d *= 2.4;
         if (d >= least || (d > 14 && !w.vista.vede(a, b))) continue;
         least = d;
         foe = b;
@@ -2518,7 +2540,9 @@ export class Fauna {
     if (prey && isBeast(prey) && !v.bird && a.state !== LOST && (w.tick + a.id) % 5 === 0) {
       // Una preda ferma nel folto sparisce: resta solo il punto dove la si è vista.
       const d = dist(prey.x - a.x, prey.y - a.y);
-      const sparita = STALKS.has(a.kind) ? d > ACCANTO && !w.vista.vede(a, prey) : d > 3.5 && d > v.sight * a.genes.sense * 0.8 * w.paura.shows(w, a, prey);
+      // Chi le gira attorno al coperto non la vede nemmeno lui: la segue col naso.
+      const aNaso = (a.state === CREEP || a.state === SPOTS) && prey.state !== HIDING && prey.state !== STILL;
+      const sparita = STALKS.has(a.kind) ? d > ACCANTO && !aNaso && !w.vista.vede(a, prey) : d > 3.5 && d > v.sight * a.genes.sense * 0.8 * w.paura.shows(w, a, prey);
       if (sparita && !w.rng.chance(STALKS.has(a.kind) ? 0.5 : 0.25)) {
         a.tx = prey.x + w.rng.gauss() * 6;
         a.ty = prey.y + w.rng.gauss() * 5;
@@ -2536,7 +2560,6 @@ export class Fauna {
         prey = found;
         a.target = found.id;
         a.timer = a.kind === 'lupo' ? 20 : 9;
-        a.state = CREEP;
       } else {
         if (a.timer <= 0) a.state = 'esplora';
         else if (w.go(a, a.tx, a.ty, 0, dist(a.tx - a.x, a.ty - a.y) > 25 ? v.run * 0.5 : v.walk * 1.2) < 1.5) {
@@ -2626,9 +2649,11 @@ export class Fauna {
     }
     const d0 = dist(prey.x - a.x, prey.y - a.y);
     const cat = a.kind === 'volpe' || a.kind === 'lupo' || a.kind === 'biscia' || a.kind === 'vipera';
-    const stalking = cat && d0 > (a.kind === 'lupo' ? 17 : a.kind === 'biscia' || a.kind === 'vipera' ? 3 : 10) && prey.state !== 'fugge';
-    // Vista da lontano, prima si accorcia al trotto; solo quando è a tiro ci si acquatta.
-    const trotta = stalking && d0 > (a.kind === 'lupo' ? 70 : 45);
+    const piano = AGGUATO[a.kind];
+    // Contro chi ha occhi per vederlo, il lupo e la volpe strisciano solo dove sono coperti.
+    const passo = piano && isBeast(prey) ? this.agguato(a, prey, d0, piano) : cat && d0 > (piano?.addosso ?? 3) && prey.state !== 'fugge' ? CREEP : '';
+    const stalking = passo !== '';
+    const trotta = passo === SPOTS;
     // Il tempo di avvicinarsi non conta come inseguimento.
     if (stalking && STALKS.has(a.kind)) a.timer += DT * (trotta ? 0.85 : 0.6);
     a.state = trotta ? SPOTS : stalking ? CREEP : LABEL[a.kind] ?? 'punta una preda';
@@ -2640,7 +2665,8 @@ export class Fauna {
     // Una preda grande non cade al primo contatto: si comincia a mordere.
     if (a.kind === 'lupo' && isBeast(prey) && grossa(prey) && prey.z < 1.2 && d0 < (assalito(prey) ? 14 : braccio(a, prey, 0.6) + 0.8)) return this.lotta.assalta(w, a, prey);
     let [gx, gy] = [prey.x, prey.y];
-    if (a.kind === 'lupo' && d0 > 9 && d0 < 60) {
+    if (stalking && piano && isBeast(prey)) [gx, gy] = [a.tx, a.ty];
+    else if (a.kind === 'lupo' && d0 > 9 && d0 < 60) {
       // Il branco si apre a ventaglio: chi insegue spinge, gli altri tagliano la strada.
       const side = ((a.id % 3) - 1) * Math.min(0.75, d0 / 40);
       const h = Math.atan2(prey.y - a.y, prey.x - a.x) + side;
@@ -2686,6 +2712,45 @@ export class Fauna {
       a.timer = 4;
     }
   }
+  /**
+   * Come ci si avvicina a una preda che può voltarsi: di soppiatto solo dove lei non può vederlo, dietro un dosso, i tronchi,
+   * i cespugli, le canne, l'erba alta davvero. Allo scoperto non si striscia: da lontano si trotta cercando un riparo,
+   * da vicino si parte di corsa. Restituisce come muoversi, vuoto per l'inseguimento; la strada è in `tx`, `ty`.
+   */
+  private agguato(a: Animal & { kind: Beast }, prey: Animal & { kind: Beast }, d0: number, piano: { lontano: number; scatto: number; addosso: number }): string {
+    if (prey.state === 'fugge' || d0 <= piano.addosso || assalito(prey)) return '';
+    const gia = a.state === CREEP || a.state === SPOTS;
+    // Chi è già scattato non torna a strisciare a metà corsa.
+    if (a.state === LABEL[a.kind] && d0 < piano.scatto * 1.3) return '';
+    const w = this.w;
+    if (gia && (w.tick + a.id) % 5) return a.state;
+    // Un'ombra di sé stesso, bassa, per chiedersi: da laggiù mi vedrebbe?
+    const ombra: Animal = { ...a, state: CREEP, moving: true, z: 0 };
+    const coperto = !w.vista.vede(prey, ombra);
+    const verso = Math.atan2(prey.y - a.y, prey.x - a.x);
+    const lungo = Math.min(24, d0 * 0.4);
+    let top = -Infinity;
+    let riparo = false;
+    [a.tx, a.ty] = [prey.x, prey.y];
+    for (let i = 0; i < 7; i++) {
+      // Prima dritto, poi sempre più di lato.
+      const via = Math.ceil(i / 2) * (i % 2 ? 0.42 : -0.42);
+      const [x, y] = [a.x + Math.cos(verso + via) * lungo, a.y + Math.sin(verso + via) * lungo];
+      if (!w.inside(x, y, 9) || !w.firm(x, y)) continue;
+      ombra.x = x;
+      ombra.y = y;
+      const nascosto = !w.vista.vede(prey, ombra);
+      const s = Math.cos(via) + (nascosto ? 1.2 : 0) - 0.3 * Math.max(0, w.steep(x, y) - 0.8);
+      if (s <= top) continue;
+      top = s;
+      riparo = nascosto;
+      [a.tx, a.ty] = [x, y];
+    }
+    if (coperto && riparo) return d0 > piano.lontano ? SPOTS : CREEP;
+    // Il riparo finisce qui: se è a tiro si parte, altrimenti si va avanti a viso aperto.
+    return d0 < piano.scatto ? '' : SPOTS;
+  }
+
   /**
    * Chi passa con una preda sotto gli occhi non tira dritto: la caccia anche se non era uscito per quello.
    * Fa eccezione chi è sazio, chi non ha fiato e chi ha già una carcassa da finire.
@@ -3018,7 +3083,7 @@ const LAZY = new RegExp(`^(gironzola|si ferma ad ascoltare|si guarda intorno|gra
 /** Sopra questa quota di roccia nuda un lupo non sale. */
 const CLIFF = 0.5;
 const UP = 'al sicuro su un tronco';
-export const CREEP = 'si avvicina di soppiatto';
+export { CREEP };
 export const SPOTS = 'ha visto una preda e accorcia le distanze';
 const STANDS = 'si alza in piedi e affronta i lupi';
 /** Chi caccia a terra, con gli occhi e col naso, su tutto l'orizzonte. */

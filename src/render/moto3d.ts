@@ -1,6 +1,9 @@
 import type { Beast } from '../sim/species.ts';
 import { C, drift, glance, type Moto } from './moto.ts';
 import { OSSA, add, cross, dot, len, mad, mix, mul, norm, scheletro, sub, type Segmento } from './pelle3d.ts';
+import { LABBRO, LINGUA, MANDIBOLA, PUNTA, fuori as nelMuso } from './muso.ts';
+import { smorfia } from './smorfie.ts';
+import { zampaLepre } from './lepre.ts';
 import { SPECIE, lunghezza, type Specie, type V3 } from './specie3d.ts';
 
 /**
@@ -48,6 +51,80 @@ const ANDATURE = [
   { duty: 0.3, off: [0.45, 0.58, 0, 0.12], lift: 0.2, curl: 1.35 },
   { duty: 0.34, off: [0.5, 0.56, 0, 0.03], lift: 0.18, curl: 1.2 },
 ];
+type Andature = typeof ANDATURE;
+/** Come si porta una specie quando cammina, trotta e galoppa. */
+interface Portamento {
+  andature: Andature;
+  /** Quanto i piedi si avvicinano alla linea di mezzo, a ogni andatura. */
+  fila: number[];
+  /** Quanto si inarca la schiena al galoppo. */
+  schiena: number;
+  /** A che punto del passo salgono le spalle e la groppa, e di quanto al galoppo e a balzi. */
+  onda?: [number, number, number, number?];
+  /** Quanto è più lunga la falcata al galoppo. */
+  falcata?: number;
+  /** Al galoppo le zampe di dietro restano indietro e scalciano in alto, 0..1. */
+  scalcia?: number;
+  /** Quanto scorrono le scapole e quanto ruota il bacino. */
+  spalle: number;
+  anche: number;
+  /** Quanto rolla il corpo da una zampa all'altra, di quanto i piedi davanti si voltano in dentro, quanto ciondola la testa. */
+  dondola?: number;
+  dentro?: number;
+  ciondola?: number;
+  /** In discesa posa i piedi con prudenza: quanto li alza di meno a trenta gradi, 0..1. */
+  discesa?: number;
+}
+/**
+ * Il lupo è un trottatore: zampe quasi in fila, il piede di dietro nell'orma di quello davanti, schiena ferma.
+ * Al galoppo i piedi toccano in cerchio (dietro sin. e des., davanti des. e sin.) e la schiena si apre e si chiude come una molla.
+ */
+const PORTAMENTI: Partial<Record<Beast, Portamento>> = {
+  lupo: {
+    andature: [
+      { duty: 0.64, off: [0.22, 0.72, 0, 0.5], lift: 0.085, curl: 0.85 },
+      { duty: 0.44, off: [0.5, 1, 0, 0.5], lift: 0.13, curl: 1.15 },
+      { duty: 0.27, off: [0.6, 0.47, 0, 0.11], lift: 0.18, curl: 1.4 },
+      ANDATURE[3],
+    ],
+    fila: [0.42, 0.66, 0.5], schiena: 1.35, spalle: 1, anche: 1,
+  },
+  /**
+   * L'orso non trotta: quando ha fretta tiene la stessa sequenza del passo, più svelta, dietro e davanti dello stesso lato quasi insieme.
+   * Le spalle rollano una alla volta, la testa bassa dondola, i piedi davanti si posano girati in dentro.
+   */
+  orso: {
+    andature: [
+      { duty: 0.66, off: [0.21, 0.71, 0, 0.5], lift: 0.085, curl: 0.95 },
+      { duty: 0.52, off: [0.2, 0.7, 0, 0.5], lift: 0.11, curl: 1.15 },
+      { duty: 0.4, off: [0.48, 0.64, 0, 0.15], lift: 0.16, curl: 1.25 },
+      ANDATURE[3],
+    ],
+    fila: [0.3, 0.38, 0.35], schiena: 1.15, spalle: 1.35, anche: 1.5, dondola: 2.1, dentro: 0.4, ciondola: 0.12,
+  },
+  // Il capriolo cammina in punta di zoccoli alzando bene i ginocchi; quando scappa va a balzi tesi:
+  // i piedi di dietro spingono insieme e restano alti dietro la groppa mentre quelli davanti toccano.
+  capriolo: {
+    andature: [
+      { duty: 0.65, off: [0.24, 0.74, 0, 0.5], lift: 0.125, curl: 1.05 },
+      { duty: 0.42, off: [0.5, 1, 0, 0.5], lift: 0.19, curl: 1.3 },
+      { duty: 0.25, off: [0.46, 0.57, 0, 0.06], lift: 0.25, curl: 1.45 },
+      ANDATURE[3],
+    ],
+    fila: [0.35, 0.55, 0.35], schiena: 1.1, spalle: 0.9, anche: 0.8, scalcia: 1, onda: [0.98, 0.46, 0.085], discesa: 0.35,
+  },
+  // La lepre va a balzi: i piedi di dietro toccano insieme, davanti a dove erano quelli davanti, che si posano uno dopo l'altro.
+  // Quando la schiena si inarca la groppa è alta e il petto basso, poi il contrario.
+  lepre: {
+    andature: [
+      { duty: 0.62, off: [0.3, 0.72, 0, 0.06], lift: 0.12, curl: 0.8 },
+      { duty: 0.42, off: [0.52, 0.66, 0, 0.04], lift: 0.16, curl: 1 },
+      { duty: 0.3, off: [0.52, 0.65, 0, 0.07], lift: 0.27, curl: 1.45 },
+      { duty: 0.36, off: [0.54, 0.7, 0, 0.03], lift: 0.2, curl: 1.15 },
+    ],
+    fila: [0.2, 0.2, 0.55, 0.3], schiena: 2.3, spalle: 0.7, anche: 0.2, onda: [0.38, 0.76, 0.15, 0.1], falcata: 1.4,
+  },
+};
 interface Piede {
   x: number;
   y: number;
@@ -111,6 +188,8 @@ export class Corpo3D {
   readonly M = new Float32Array(OSSA * 12);
   /** La punta del muso, rispetto al punto a terra, in metri. */
   muso: V3 = [0, 0, 0];
+  /** Dove tiene ciò che ha tra i denti: chi non ha una bocca vera lo tiene sulla punta del muso. */
+  bocca: V3 = [0, 0, 0];
   /** Quota del terreno in un punto, in metri del modello (y a nord). Senza, il terreno è piatto. */
   terreno: ((x: number, y: number) => number) | null = null;
   private th = 0;
@@ -122,6 +201,8 @@ export class Corpo3D {
   private pronto = false;
   private piedi: Piede[] = [];
   private m = { ny: new Molla(), hy: new Molla(), gr: new Molla(), zs: new Molla(), zh: new Molla(), ro: new Molla(), eL: new Molla(), eR: new Molla(), su: new Molla() };
+  private f = { apre: new Molla(), ringhio: new Molla(), lingua: new Molla(), punta: new Molla(), lato: new Molla(), piega: new Molla(), alza: new Molla(), orecchie: [0, 1].map(() => ({ dietro: new Molla(), fuori: new Molla(), gira: new Molla(), cima: new Molla() })), naso: 0, storta: 0 };
+  private porta: Portamento | undefined;
   private coda = [0, 1, 2, 3].map(() => ({ y: new Molla(), p: new Molla() }));
   private bobS = 0;
   private bobH = 0;
@@ -144,6 +225,7 @@ export class Corpo3D {
 
   constructor(readonly kind: Beast, readonly moto: Moto) {
     this.s = SPECIE[kind]!;
+    this.porta = PORTAMENTI[kind];
     let b = scheletri.get(kind);
     if (!b) scheletri.set(kind, (b = scheletro(this.s)));
     this.B = b;
@@ -164,7 +246,7 @@ export class Corpo3D {
     const y = av ? A.yc : A.yp;
     const giu = Math.max(v[C.lie], av ? 0 : v[C.sit]);
     const dx = q[0] - s.spina[av ? 2 : 0][0] + giu * this.H * (av ? 0.22 : 0.3);
-    const dy = q[1] * (i % 2 ? -1 : 1) * (1 - 0.35 * this.moto.gait[2] + 0.55 * v[C.spread] + (av ? 0 : 0.5 * giu));
+    const dy = q[1] * (i % 2 ? -1 : 1) * (1 - (this.porta ? this.moto.go * this.porta.fila.reduce((t, k, j) => t + k * this.moto.gait[j], 0) : 0.35 * this.moto.gait[2]) + 0.55 * v[C.spread] + (av ? 0 : 0.5 * giu));
     const f = (av ? 0.5 : -0.5) * this.L * this.scorcio;
     const lx = Math.cos(this.psi) * f + Math.cos(y) * dx * this.scorcio - Math.sin(y) * dy;
     const ly = Math.sin(this.psi) * f + Math.sin(y) * dx * this.scorcio + Math.cos(y) * dy;
@@ -281,10 +363,11 @@ export class Corpo3D {
     // Quando ruota sul posto cammina lo stesso, a passettini.
     const corre = fermo ? 0 : Math.max(ve, Math.abs(om) * L * 0.5);
     const u = corre / Math.sqrt(9.8 * H);
-    const bl = (k: 'duty' | 'lift' | 'curl'): number => ANDATURE.reduce((t, a, i) => t + a[k] * g[i], 0);
+    const andature = this.porta?.andature ?? ANDATURE;
+    const bl = (k: 'duty' | 'lift' | 'curl'): number => andature.reduce((t, a, i) => t + a[k] * g[i], 0);
     const duty = bl('duty');
     // Al galoppo la falcata è lunga e raccolta, non un trotto veloce.
-    const passo = H * (0.72 + 1.5 * Math.pow(Math.min(u, 2.6), 0.9)) * (1 + 0.25 * g[2]);
+    const passo = H * (0.72 + 1.5 * Math.pow(Math.min(u, 2.6), 0.9)) * (1 + 0.25 * g[2]) * (1 + ((this.porta?.falcata ?? 1) - 1) * g[2]);
     const vivo = corre > 0.05 * H;
     // Quando il tempo corre le zampe non diventano un ventilatore: il piede in appoggio scivola un poco.
     const vuole = vivo ? corre / passo : 0;
@@ -293,7 +376,8 @@ export class Corpo3D {
     const dp = cad * dt;
     this.p += dp;
     const T = 1 / Math.max(cad, 0.2);
-    const alza = bl('lift') * H;
+    const scende = sat(-(Math.cos(this.psi) * this.gx + Math.sin(this.psi) * this.gy) / 0.577);
+    const alza = bl('lift') * H * (1 - (this.porta?.discesa ?? 0) * scende);
     let aria = 0;
     for (const f of this.piedi) if (f.s >= 0) aria++;
     this.piedi.forEach((f, i) => {
@@ -307,7 +391,7 @@ export class Corpo3D {
       }
       f.hx = hx;
       f.hy = hy;
-      const off = ANDATURE.reduce((t, a, j) => t + a.off[i] * g[j], 0);
+      const off = andature.reduce((t, a, j) => t + a.off[i] * g[j], 0);
       const q = this.p - off;
       const fr = frac(q);
       const cy = Math.floor(q);
@@ -324,10 +408,11 @@ export class Corpo3D {
         f.s += vivo ? Math.max(dp / (1 - duty), dt / 0.5) : dt / 0.3;
         const e = sat(f.s);
         const avanti = vivo ? (Math.min(duty * T * 0.5, 0.45) + (1 - e) * (1 - duty) * Math.min(T, 1)) * (1 - scivola) : 0;
-        const k2 = e * e * (3 - 2 * e) * 0.6 + e * 0.4;
+        const calcio = i < 2 ? 0 : (this.porta?.scalcia ?? 0) * go2(g);
+        const k2 = Math.pow(e * e * (3 - 2 * e) * 0.6 + e * 0.4, 1 + 0.7 * calcio);
         f.x = lerp(f.da[0], hx + f.vx * avanti, k2);
         f.y = lerp(f.da[1], hy + f.vy * avanti, k2);
-        f.z = (vivo ? alza : H * 0.05) * Math.pow(Math.sin(Math.PI * Math.pow(e, 0.82)), 1.15);
+        f.z = (vivo ? alza : H * 0.05) * (1 + 0.7 * calcio) * Math.pow(Math.sin(Math.PI * Math.pow(e, 0.82 - 0.26 * calcio)), 1.15);
         f.rt = (vivo ? bl('curl') * (i < 2 ? 0.85 : 0.5) : 0.35) * Math.sin(Math.PI * Math.pow(e, 0.7));
         if (f.s >= 1) {
           f.s = -1;
@@ -346,6 +431,15 @@ export class Corpo3D {
     const sal = g[2] + g[3] * 1.3;
     this.bobS = go * H * (g[0] * 0.012 * co(2, 0.12) - g[1] * 0.028 * co(2, -0.23) + sal * 0.055 * co(1, -0.78));
     this.bobH = go * H * (g[0] * 0.012 * co(2, 0.37) - g[1] * 0.028 * co(2, -0.23) + sal * 0.055 * co(1, -0.3));
+    const onda = this.porta?.onda;
+    if (onda) {
+      // Chi ha un'onda anche per i balzi si stacca da terra: in media sta più alto.
+      const k = onda[3] === undefined ? sal * onda[2] : g[2] * onda[2] + g[3] * onda[3];
+      const su = onda[3] === undefined ? 0 : 0.45;
+      const passi = onda[3] === undefined ? g[0] * 0.012 : 0;
+      this.bobS = go * H * (passi * co(2, 0.12) + k * (co(1, -onda[0]) + su));
+      this.bobH = go * H * (passi * co(2, 0.37) + k * (co(1, -onda[1]) + su));
+    }
     if (mo.a.ferite > 0.2) {
       // Zoppica: su una spalla non vuole caricare, e a ogni passo ci ricade sopra.
       const z = go * H * Math.min(0.8, mo.a.ferite) * (1 - 0.6 * g[2]);
@@ -354,8 +448,8 @@ export class Corpo3D {
     }
     m.zs.to(H * (0.16 * spinta - go * (0.015 * g[1] + 0.03 * sal)), 2.4, 0.5, dt);
     m.zh.to(H * (-0.2 * spinta + 0.025 * go * g[0] - go * (0.015 * g[1] + 0.035 * sal)), 2.4, 0.5, dt);
-    this.arco = go * H * (sal * 0.075 * co(1, -0.02) + g[1] * 0.006 * co(2, 0)) + Math.abs(b) * 0.02 * H;
-    m.ro.to(Math.max(-0.3, Math.min(0.3, -(ve * om) / 9.8 / Math.max(H, 0.3))) + go * g[0] * 0.03 * Math.sin(TAU * P) + (mo.shot === 'scrollata' ? 0.34 * mo.blow('scrollata') * Math.sin(mo.t * 34) : 0) + (mo.act === 'dimena' ? 0.2 * (1 - 0.6 * mo.a.ferite) * Math.sin(mo.t * 4.7 + mo.a.id) : 0), 2, 0.7, dt);
+    this.arco = go * H * (sal * 0.075 * (this.porta?.schiena ?? 1) * co(1, -0.02) + g[1] * 0.006 * co(2, 0)) + Math.abs(b) * 0.02 * H;
+    m.ro.to(Math.max(-0.3, Math.min(0.3, -(ve * om) / 9.8 / Math.max(H, 0.3))) + go * (g[0] + (this.porta?.dondola ? g[1] : 0)) * 0.03 * (this.porta?.dondola ?? 1) * Math.sin(TAU * P) + (mo.shot === 'scrollata' ? 0.34 * mo.blow('scrollata') * Math.sin(mo.t * 34) : 0) + (mo.act === 'dimena' ? 0.2 * (1 - 0.6 * mo.a.ferite) * Math.sin(mo.t * 4.7 + mo.a.id) : 0), 2, 0.7, dt);
 
     // Muso a terra: conta la posa voluta, non gli angoli, che cambiano da corpo a corpo.
     const seduto = v[C.sit] > 0.2 && mo.want[C.rear] > 0.5;
@@ -363,7 +457,7 @@ export class Corpo3D {
     m.gr.to(giu, 0.8, 0.9, dt);
     // Lo sguardo gira di lato: nella figura piatta non si poteva.
     const { a, t } = mo;
-    const ozio = (1 - go) * (1 - sat(m.gr.x)) * (mo.act === 'gela' || mo.act === 'pulisce' || mo.act === 'orecchio' || mo.act === 'rotola' || v[C.lie] > 0.5 || a.rival ? 0 : 1);
+    const ozio = (1 - go) * (1 - sat(m.gr.x)) * (mo.act === 'gela' || mo.act === 'pulisce' || mo.act === 'orecchio' || mo.act === 'rotola' || (v[C.lie] > 0.5 && mo.act !== 'rumina') || a.rival ? 0 : 1);
     const svolta = Math.max(-1.1, Math.min(1.1, err));
     const dorme = mo.act === 'dorme' || mo.act === 'cura' ? v[C.lie] : 0;
     // Chi tiene la presa strattona di lato; chi è preso si torce tutto.
@@ -371,13 +465,37 @@ export class Corpo3D {
     const torce = mo.act === 'dimena' || mo.act === 'voltata' ? Math.sin(t * 4.1 + a.id) * 0.6 * (1 - 0.6 * a.ferite) : 0;
     this.curva += (dorme - this.curva) * (1 - Math.exp(-dt * 2));
     // Chi si lecca il fianco o si gratta l'orecchio volta la testa da quella parte, e ce la tiene.
-    const volta = (mo.act === 'pulisce' ? 1.05 : mo.act === 'orecchio' ? -0.5 : 0) * (1 - go) * (Math.sin(a.id * 5.1 + Math.floor(mo.since / 6)) > 0 || mo.act === 'orecchio' ? 1 : -1);
+    const volta = (mo.act === 'pulisce' ? (this.kind === 'capriolo' ? 3.7 : 1.05) : mo.act === 'orecchio' ? -0.5 : 0) * (1 - go) * (Math.sin(a.id * 5.1 + Math.floor(mo.since / 6)) > 0 || mo.act === 'orecchio' ? 1 : -1);
     if (volta) this.curva += (volta - this.curva) * (1 - Math.exp(-dt * 1.5));
-    m.ny.to(svolta * 0.6 + ozio * glance(a.id, t * 0.45) * 0.65 + m.gr.x * (1 - dorme) * (strappo ? 0 : 0.35) * Math.sin(t * 0.7 + a.id) + strappo + torce + this.curva * this.lato * 1.05, 1.1, 0.8, dt);
+    const ciondola = go * (1 - g[2]) * (this.porta?.ciondola ?? 0) * Math.sin(TAU * (P - 0.1));
+    m.ny.to(ciondola + svolta * 0.6 + ozio * glance(a.id, t * 0.45) * 0.65 + m.gr.x * (1 - dorme) * (strappo ? 0 : 0.35) * Math.sin(t * 0.7 + a.id) + strappo + torce + this.curva * this.lato * 1.05, 1.1, 0.8, dt);
     m.hy.to(svolta * 0.35 + ozio * glance(a.id + 5, t * 0.6) * 0.55 + m.gr.x * (1 - dorme) * 0.2 * Math.sin(t * 1.9) + this.curva * this.lato * 0.75, 1.7, 0.75, dt);
     if (frac(t * 0.31 + a.id * 0.37) < dt * 0.31 && v[C.dead] < 0.1) (Math.sin(t * 91) > 0 ? m.eL : m.eR).v += 11;
     const indietro = (mo.act === 'fugge' || mo.act === 'insegue' ? 0.75 : mo.act === 'gela' || mo.act === 'striscia' || mo.act === 'carica' || mo.act === 'cozza' ? 0.6 : 0) + go * g[2] * 0.3;
     for (const e of [m.eL, m.eR]) e.to(-indietro - m.zs.v * 0.06 + v[C.dead] * -0.5, 3, 0.35, dt);
+    if (s.muso) {
+      const e = (s.muso.testa?.().smorfia ?? smorfia)(mo);
+      const { f } = this;
+      f.apre.to(e.apre, 5, 0.8, dt);
+      f.ringhio.to(e.ringhio, 3.5, 0.9, dt);
+      f.lingua.to(e.lingua, 5, 0.8, dt);
+      f.punta.to(e.punta, 4.5, 0.7, dt);
+      f.lato.to(e.lato, 2.5, 0.8, dt);
+      f.piega.to(e.piega, 1.3, 0.8, dt);
+      f.alza.to(e.alza, 1.6, 0.9, dt);
+      f.naso = e.naso ?? 0;
+      f.storta = e.storta ?? 0;
+      // Un gesto chiude gli occhi anche se la posa non lo sa.
+      if (e.occhi > 0.02) mo.quick[C.lid] = Math.max(mo.quick[C.lid], e.occhi);
+      f.orecchie.forEach((o, i) => {
+        const q = e.orecchie[i];
+        o.dietro.to(q.dietro, 3.6, 0.5, dt);
+        o.fuori.to(q.fuori, 3.2, 0.6, dt);
+        o.gira.to(q.gira, 3.4, 0.6, dt);
+        // La punta insegue la base e la supera: a ogni balzo l'orecchio frusta.
+        o.cima.to(o.dietro.x + m.zs.v * 0.5 + this.bobS * go * 6, 2.6, 0.28, dt);
+      });
+    }
     // Lo scoiattolo sul tronco si mette in verticale.
     const sale = this.kind === 'scoiattolo' && mo.z > 0.4 && Math.abs(mo.climb) > 0.8 ? Math.sign(mo.climb) * 1.3 : 0;
     m.su.to(sale, 1.8, 0.9, dt);
@@ -444,6 +562,10 @@ export class Corpo3D {
     const v = mo.pose;
     const get = (c: number): number => mo.get(c);
     const A = this.versi();
+    // Il bacino e le spalle girano in senso opposto: a ogni passo l'anca va incontro al piede che si posa.
+    const giraAnche = (this.porta?.anche ?? 0) * mo.go * sat(1 - v[C.lie]) * (1 - sat(v[C.dead])) * Math.min(1, mo.gait[0] + mo.gait[1]);
+    const bacino = A.yp - giraAnche * 0.07 * Math.cos(TAU * this.p);
+    const spalle = A.yc + giraAnche * 0.055 * (mo.gait[1] * Math.cos(TAU * this.p) - mo.gait[0] * Math.cos(TAU * (this.p - 0.22)));
     const ro = m.ro.x;
     const lat = (y: number): V3 => [-Math.sin(y) * Math.cos(ro), Math.cos(y) * Math.cos(ro), Math.sin(ro)];
     const lie = sat(v[C.lie]);
@@ -525,8 +647,8 @@ export class Corpo3D {
       const S2: V3 = [S2b[0], S2b[1], S2b[2] - calo];
       const pit = Math.atan2(S2[2] - S0[2] - (z0[2] - z0[0]), L * corto);
       const h = L * 0.33;
-      const a = mad(S0, ypr(A.yp, pit), h);
-      const b = mad(S2, ypr(A.yc, pit), -h);
+      const a = mad(S0, ypr(bacino, pit), h);
+      const b = mad(S2, ypr(spalle, pit), -h);
       const t = (s.spina[1][0] - s.spina[0][0]) / L;
       const c0 = mix(S0, a, t);
       const c1 = mix(a, b, t);
@@ -551,10 +673,10 @@ export class Corpo3D {
       const N2 = mad(N1, ypr(A.yc + m.ny.x * 0.9, p4), l4 * al);
       const [p5, l5] = pend(5, 0);
       const mento = mo.act === 'dorme' ? Math.max(-0.12, p4 - 0.2) : Math.max(p4 - PIEGA, Math.min(p4 + 0.25, lerp(nuca.capo, -0.12, alta) + pit * 0.6));
-      const inc = Math.max(p4 - 1.6, Math.min(p4 + 0.6, lerp(p5 + collo * 0.35, mento, gr) + capo));
+      const inc = Math.max(p4 - 1.6, Math.min(p4 + 0.6, lerp(p5 + collo * 0.35, mento, gr) + capo + (s.muso ? this.f.alza.x : 0)));
       const yh = A.yc + m.ny.x + m.hy.x;
       const N = mad(N2, ypr(yh, Math.max(-1.45, Math.min(1.35, inc))), l5 * w.testa);
-      dir = [A.yp, (A.yp + A.yc) / 2, A.yc, A.yc + m.ny.x * 0.5, A.yc + m.ny.x * 0.9, yh];
+      dir = [bacino, (bacino + spalle) / 2, A.yc, A.yc + m.ny.x * 0.5, A.yc + m.ny.x * 0.9, yh];
       q[0] = [S0, S1];
       q[1] = [S1, S2];
       q[2] = [S2, S3];
@@ -622,7 +744,12 @@ export class Corpo3D {
       const o = i * 12;
       return [0, 4, 8].map((r) => M[o + r] * p[0] + M[o + r + 1] * p[1] + M[o + r + 2] * p[2] + M[o + r + 3]) as V3;
     };
-    for (let i = 0; i < 6; i++) met(i, q[i][0], q[i][1], lat(dir[i]), i === 5 ? w.testa : 1);
+    const testaLa = ((): V3 => {
+      const la = lat(dir[5]);
+      const k = s.muso ? this.f.piega.x * vivo : 0;
+      return Math.abs(k) < 1e-3 ? la : norm(add(mul(la, Math.cos(k)), mul(cross(norm(sub(q[5][1], q[5][0])), la), Math.sin(k))));
+    })();
+    for (let i = 0; i < 6; i++) met(i, q[i][0], q[i][1], i === 5 ? testaLa : lat(dir[i]), i === 5 ? w.testa : 1);
     let a = punto(0, B[6][0]);
     const raso = s.codaR[2] * 0.7;
     this.coda.forEach((k, i) => {
@@ -634,6 +761,27 @@ export class Corpo3D {
       a = b;
     });
 
+    const hd = norm(sub(q[5][1], q[5][0]));
+    const orecchio = (i: number): { a: V3; d: V3; cima: V3; la: V3 } => {
+      const r = B[26 + i];
+      const a2 = punto(5, r[0]);
+      const su = norm(sub(punto(5, r[1]), a2));
+      const o = this.f.orecchie[i];
+      const lato = i ? -1 : 1;
+      // Il fremito di sempre si somma al gesto.
+      const freme = Math.max(-0.5, Math.min(0.5, m[i ? 'eR' : 'eL'].v * 0.02));
+      const g = -lato * o.gira.x;
+      if (!s.orecchio.molli) {
+        const d = norm(add(mad(su, hd, -o.dietro.x + freme), mul(testaLa, lato * o.fuori.x)));
+        return { a: a2, d, cima: d, la: norm(add(mul(testaLa, Math.cos(g)), mul(cross(testaLa, d), Math.sin(g)))) };
+      }
+      // Un orecchio lungo ruota sulla base, da davanti agli occhi fino a stendersi sul dorso.
+      const via = norm(mad(mul(hd, -1), su, dot(hd, su)));
+      const verso = (k: number): V3 => norm(add(add(mul(su, Math.cos(k)), mul(via, Math.sin(k))), mul(testaLa, lato * o.fuori.x)));
+      const k = o.dietro.x - freme;
+      const d = verso(k);
+      return { a: a2, d, cima: verso(k + Math.max(-0.55, Math.min(0.55, (o.cima.x - o.dietro.x) * 0.8)) + 0.07), la: norm(add(mul(testaLa, Math.cos(g)), mul(cross(testaLa, d), Math.sin(g)))) };
+    };
     const rear = sat(v[C.rear]) * (alza > 0.15 ? sat(alza * 2.5) : 0);
     const kick = sat(get(C.kick));
     const zampa = sat(v[C.zampa]);
@@ -641,14 +789,22 @@ export class Corpo3D {
       const j = 10 + i * 4;
       const av = i < 2;
       const R = [B[j][0], B[j + 1][0], B[j + 2][0], B[j + 3][0]];
-      const an = punto(av ? 1 : 0, R[0]);
-      const y = av ? A.yc : A.yp;
+      let an = punto(av ? 1 : 0, R[0]);
+      const y = av ? spalle : bacino;
       const la = lat(y);
       const fw: V3 = [Math.cos(y), Math.sin(y), 0];
       const l1 = len(sub(R[1], R[0]));
       const l2 = len(sub(R[2], R[1]));
-      const piega = -1.25 * Math.max(lie, av ? 0 : sit);
-      let roll = lerp(f.roll, piega, Math.max(lie, av ? 0 : sit));
+      // Il piede lungo della lepre arriva a terra prima, e ci sta tutto anche quando si alza in piedi.
+      const pianta = this.kind === 'lepre' ? Math.max(sit, rear) : sit;
+      const piega = (this.kind === 'lepre' && !av ? -0.27 : -1.25) * Math.max(lie, av ? 0 : pianta);
+      if (av && this.porta) {
+        // La scapola non è legata alla colonna: scorre avanti e indietro con il piede e sporge quando porta il peso.
+        const e = Math.max(-0.6, Math.min(0.6, ((f.x - f.hx) * fw[0] + (f.y - f.hy) * fw[1]) / H));
+        const k = this.porta.spalle * mo.go * vivo * (1 - lie);
+        an = add(mad(an, fw, e * 0.14 * H * k), [0, 0, H * k * (0.03 * Math.max(0, 1 - (e / 0.3) ** 2) * (f.s < 0 ? 1 : Math.max(0, 1 - f.s * 4)) - 0.1 * Math.min(0.2, f.z / H))]);
+      }
+      let roll = lerp(f.roll, piega, Math.max(lie, av ? 0 : pianta));
       let P: V3 = [f.x, f.y, this.terreno ? (this.terreno(f.x, f.y) - base) * vivo : 0];
       if (this.R) P = add(this.dentro(sub(P, [this.x, this.y, 0])), [this.x, this.y, 0]);
       const [ppx, ppy, ppz] = P;
@@ -657,27 +813,45 @@ export class Corpo3D {
         // Le zampe davanti alzate: raccolte al petto, a pugni, o che raspano il terreno.
         const l = l1 + l2;
         const colpo = Math.sin(mo.t * (rear > 0.3 ? 11 : 6) + i * Math.PI) * kick;
-        const alta = mad(mad(an, fw, l * (0.42 + 0.3 * colpo)), [0, 0, 1], -l * (0.62 - 0.25 * colpo));
+        // Chi sta ritto ad annusare le lascia pendere, molli.
+        const molle = mo.act === 'ritto';
+        const alta = mad(mad(an, fw, l * (molle ? 0.2 + 0.03 * Math.sin(mo.t * 1.7 + i) : 0.42 + 0.3 * colpo)), [0, 0, 1], -l * (molle ? 0.93 : 0.62 - 0.25 * colpo));
         const raspa: V3 = add(P, [fw[0] * colpo * H * 0.14, fw[1] * colpo * H * 0.14, Math.max(0, colpo) * H * 0.12]);
         P = mix(mix(P, raspa, i === 0 || kind2(this.kind) ? kick * (1 - rear) : 0), alta, rear);
         roll = lerp(roll, 0.7, rear);
+      }
+      const mano = av && this.kind === 'lepre' ? zampaLepre(mo, i, (u2, v2, w2) => punto(5, nelMuso(s.muso!, u2, v2, w2)), (k, t) => ((o) => mad(o.a, o.d, s.orecchio.h * t))(orecchio(k))) : null;
+      if (mano) {
+        // Il piede arriva dove serve con la pianta, e il polso si piega.
+        P = mix(P, sub(mano.p, [0, 0, R[3][2]]), mano.k);
+        roll = lerp(roll, -0.35, mano.k);
       }
       if (zampa > 0.02 && i === 3) {
         // Il piede arriva dietro l'orecchio e gratta.
         const l = l1 + l2;
         const su = mad(mad(an, fw, l * (0.78 + 0.1 * Math.sin(mo.t * 27))), [0, 0, 1], l * (0.22 + 0.12 * Math.cos(mo.t * 27)));
-        P = mix(P, mad(su, la, -s.ant[0][1] * 1.7), zampa);
-        roll = lerp(roll, 0.5, zampa);
+        if (this.kind === 'lepre') {
+          // Il piede lungo sale di fianco alla spalla con le dita in su, e gratta alla base dell'orecchio.
+          const o = orecchio(1);
+          const c = mad(mad(o.a, o.d, s.orecchio.h * (0.1 + 0.12 * Math.sin(mo.t * 27))), la, -s.ant[0][1] * (0.9 + 0.25 * Math.cos(mo.t * 27)));
+          P = mix(P, sub(c, mul(fw, s.piede)), zampa);
+          roll = lerp(roll, -0.95, zampa);
+        } else {
+          P = mix(P, mad(su, la, -s.ant[0][1] * 1.7), zampa);
+          roll = lerp(roll, 0.5, zampa);
+        }
       }
       if (dead > 0) {
         P = mix(P, this.distesa(i, P, fw, la), dead);
         roll = lerp(roll, 0.3, dead);
       }
       // L'osso del piede segue la gamba: quando resta indietro il tallone si alza in avanti, quando si allunga il tallone sta dietro.
-      const libero = (1 - Math.max(lie, av ? rear : sit)) * vivo;
+      const libero = (1 - Math.max(lie, av ? rear : pianta)) * vivo;
       const verso = Math.atan2(dot(sub(P, an), fw), Math.max(0.2 * (l1 + l2), an[2] - P[2])) - Math.atan2(R[3][0] - R[0][0], R[0][2] - R[3][2]);
       // Dietro, nella spinta, il garretto si apre: la gamba si distende verso il piede.
       roll -= Math.max(-0.75, Math.min(0.75, verso)) * (av || verso > 0 ? 0.9 : 1.75) * libero;
+      // Il piede lungo della lepre non si rovescia mai oltre la linea della gamba.
+      if (!av && this.kind === 'lepre') roll = Math.min(roll, lerp(roll, 1.3, libero));
       const vv = sub(R[2], R[3]);
       const T: V3 = [P[0], P[1], P[2] + R[3][2] + Math.sin(sat(roll)) * s.piede * 0.55];
       const tallone = (r: number): V3 => {
@@ -728,16 +902,29 @@ export class Corpo3D {
       met(j + 1, E, K, la);
       met(j + 2, K, T2, la);
       const pr = -Math.max(0, roll) * 0.75 + (this.terreno ? Math.atan((suolo(ppx + fw[0] * 0.05, ppy + fw[1] * 0.05) - ppz) / 0.05) : 0);
-      met(j + 3, T2, add(T2, [fw[0] * Math.cos(pr) * s.piede, fw[1] * Math.cos(pr) * s.piede, Math.sin(pr) * s.piede]), la);
+      // Il piede dell'orso guarda in dentro, e si raddrizza un poco quando è per aria.
+      const volta = av && this.porta?.dentro ? this.porta.dentro * vivo * (f.s < 0 ? 1 : 0.6 + 0.4 * Math.abs(1 - 2 * sat(f.s))) * (i % 2 ? 1 : -1) : 0;
+      const pf2 = volta ? add(mul(fw, Math.cos(volta)), mul(norm([la[0], la[1], 0]), Math.sin(volta))) : fw;
+      met(j + 3, T2, add(T2, [pf2[0] * Math.cos(pr) * s.piede, pf2[1] * Math.cos(pr) * s.piede, Math.sin(pr) * s.piede]), volta ? cross([0, 0, 1], pf2) : la);
     });
-    const hd = norm(sub(q[5][1], q[5][0]));
     for (let i = 0; i < 2; i++) {
       const r = B[26 + i];
       const a2 = punto(5, r[0]);
       const b2 = punto(5, r[1]);
       const e = (i ? m.eR : m.eL).x;
+      if (s.muso) {
+        const o = orecchio(i);
+        met(26 + i, o.a, mad(o.a, o.d, s.orecchio.h), o.la, w.testa);
+        if (s.orecchio.molli) {
+          const mezzo = punto(26 + i, B[32 + i][0]);
+          met(32 + i, mezzo, mad(mezzo, o.cima, s.orecchio.h * 0.55), o.la, w.testa);
+        }
+        continue;
+      }
       met(26 + i, a2, mad(a2, norm(mad(sub(b2, a2), hd, e * s.orecchio.h)), s.orecchio.h), lat(dir[5]), w.testa);
     }
+    this.apreBocca(vivo);
+    let presa = s.muso ? punto(MANDIBOLA, nelMuso(s.muso, ...((p): [number, number, number] => [p[0], 0, p[1]])(s.muso.testa?.().presa ?? [0.235, -0.018]))) : q[5][1];
     let naso = q[5][1];
     // Da qui il corpo si muove tutto insieme: cade su un fianco, oppure sale lungo un tronco.
     const rotola = sat(v[C.roll]) * vivo;
@@ -757,7 +944,7 @@ export class Corpo3D {
         return add(add(mul(e, cs), mul(cross(asse, e), sn)), mul(asse, dot(asse, e) * (1 - cs)));
       });
       const ruota = (p: V3): V3 => add(mul(R3[0], p[0]), add(mul(R3[1], p[1]), mul(R3[2], p[2])));
-      for (let i = 0; i < OSSA; i++) {
+      for (let i = 0; i < B.length; i++) {
         const o = i * 12;
         for (let k = 0; k < 4; k++) {
           const p: V3 = [M[o + k], M[o + 4 + k], M[o + 8 + k]];
@@ -768,9 +955,10 @@ export class Corpo3D {
         }
       }
       naso = add(add(ruota(sub(naso, c)), c), giu);
+      presa = add(add(ruota(sub(presa, c)), c), giu);
     }
     // Il punto a terra è l'origine: la posizione nel mondo la aggiunge chi disegna.
-    for (let i = 0; i < OSSA; i++) {
+    for (let i = 0; i < B.length; i++) {
       M[i * 12 + 3] -= this.x;
       M[i * 12 + 7] -= this.y;
     }
@@ -780,9 +968,10 @@ export class Corpo3D {
       inclina(M, ((t(this.x + e, this.y) - t(this.x - e, this.y)) / (2 * e)) * dead, ((t(this.x, this.y + e) - t(this.x, this.y - e)) / (2 * e)) * dead);
     }
     this.muso = sub(naso, [this.x, this.y, 0]);
+    this.bocca = sub(presa, [this.x, this.y, 0]);
     if (this.R) {
       // Oltre una certa pendenza il corpo intero si volta verso la parete.
-      for (let i = 0; i < OSSA; i++) for (let k = 0; k < 4; k++) {
+      for (let i = 0; i < B.length; i++) for (let k = 0; k < 4; k++) {
         const o = i * 12 + k;
         const p = this.fuori([M[o], M[o + 4], M[o + 8]]);
         M[o] = p[0];
@@ -790,12 +979,56 @@ export class Corpo3D {
         M[o + 8] = p[2];
       }
       this.muso = this.fuori(this.muso);
+      this.bocca = this.fuori(this.bocca);
     }
     return M;
+  }
+
+  /** Mandibola, labbro e lingua: ossa figlie della testa, che girano attorno al loro perno a riposo. */
+  private apreBocca(vivo: number): void {
+    const { M } = this;
+    const { muso } = this.s;
+    if (!muso) return;
+    const [c, , s] = muso.avanti;
+    /** `giu` abbassa la punta, `lato` la porta a sinistra; poi allunga e sposta, lungo il muso. */
+    const figlia = (osso: number, madre: number, u: number, w: number, giu: number, lato = 0, lungo = 1, sposta: [number, number] = [0, 0]): void => {
+      const [cg, sg, cl, sl] = [Math.cos(giu), Math.sin(giu), Math.cos(lato), Math.sin(lato)];
+      // Colonne: dove finiscono avanti, sinistra e alto.
+      const E: V3[] = [[cg * cl * lungo, sl * lungo, -sg * cl * lungo], [-sl * cg, cl, sl * sg], [sg, 0, cg]];
+      const P = nelMuso(muso, u, 0, w);
+      const D = nelMuso(muso, u + sposta[0], 0, w + sposta[1]);
+      const mondo = (d: V3): V3 => [d[0] * c - d[2] * s, d[1], d[0] * s + d[2] * c];
+      const [X, Y, Z] = E.map(mondo);
+      const R = [mad(mul(X, c), Z, -s), Y, mad(mul(X, s), Z, c)];
+      const o = osso * 12;
+      const q = madre * 12;
+      for (let r = 0; r < 3; r++) {
+        const riga: V3 = [M[q + r * 4], M[q + r * 4 + 1], M[q + r * 4 + 2]];
+        let t = M[q + r * 4 + 3] + dot(riga, D);
+        for (let k = 0; k < 3; k++) {
+          M[o + r * 4 + k] = dot(riga, R[k]);
+          t -= M[o + r * 4 + k] * P[k];
+        }
+        M[o + r * 4 + 3] = t;
+      }
+    };
+    const { f } = this;
+    const sua = muso.testa?.();
+    if (sua) return sua.muovi(muso, f, vivo, figlia);
+    const apre = Math.max(0, Math.min(1.05, f.apre.x));
+    const via = sat(f.lingua.x) * sat(apre * 7);
+    const punta = Math.max(-1.3, Math.min(1.3, f.punta.x)) * sat(apre * 7);
+    figlia(MANDIBOLA, 5, muso.cardine[0], muso.cardine[1], apre * 0.72 - 0.035 * (1 - sat(apre * 4)));
+    const arriccia = sat(f.ringhio.x) * vivo;
+    figlia(LABBRO, 5, 0.18, 0, -0.03 * arriccia, 0, 1, [-0.006 * arriccia, 0.0165 * arriccia]);
+    // Verso il basso la lingua scavalca i denti di sotto e penzola; verso l'alto si arrotola sul naso.
+    figlia(LINGUA, MANDIBOLA, 0.15, -0.0225, -0.16 * via - 0.22 * Math.max(0, punta) - 0.05 * sat(apre * 2), f.lato.x * 0.22 * via, 1 + 0.3 * via, [0.022 * via, 0.004 * via]);
+    figlia(PUNTA, LINGUA, 0.21, -0.0225, punta > 0 ? -1.15 * punta : 0.75 * via * (0.4 - punta), f.lato.x * 0.3 * via, 1 + 0.3 * via);
   }
 }
 /** Di quanto il corpo si gira per seguire una pendenza `g`. */
 const giro = (g: number): number => Math.max(0, Math.atan(g) - 0.5) * 0.85;
+const go2 = (g: Float32Array): number => g[2] + g[3] * 0.5;
 const kind2 = (k: Beast): boolean => k === 'lepre' || k === 'orso';
 
 /** Quante unità di mondo vale un metro del modello, per una figura di lato `size`. */

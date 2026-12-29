@@ -1,11 +1,12 @@
 import type { Kind } from '../sim/species.ts';
 import { haForma, plasma } from './forme3d.ts';
+import { LABBRO, MANDIBOLA, dentro, faccia, labbro, mento, orlo, ossaMuso, volumi } from './muso.ts';
 import { SPECIE, lunghezza, type Peli, type Specie, type V3 } from './specie3d.ts';
 
 /** Dallo scheletro alla pelle: una superficie chiusa, con pesi, colori e verso del pelo. Lavora in un thread a parte. */
 
-/** 0 bacino, 1 torace, 2 garrese, 3-4 collo, 5 testa, 6-9 coda, 10-25 zampe (davanti sin. e des., dietro sin. e des.), 26-27 orecchie. */
-export const OSSA = 28;
+/** 0 bacino, 1 torace, 2 garrese, 3-4 collo, 5 testa, 6-9 coda, 10-25 zampe (davanti sin. e des., dietro sin. e des.), 26-27 orecchie; 28-31 mandibola, lingua e labbro di chi ha la bocca; 32-33 le punte di chi ha le orecchie lunghe. */
+export const OSSA = 34;
 /** Numeri per vertice: posizione, normale, colore, pelo e materia, verso del pelo, ossa, pesi. */
 export const PASSO_V = 22;
 export type Segmento = [V3, V3];
@@ -60,6 +61,8 @@ export function scheletro(s: Specie): Segmento[] {
     const a: V3 = [e.at[0], e.at[1] * y, e.at[2]];
     b.push([a, mad(a, norm([-0.18, y * e.fuori, 1]), e.h)]);
   }
+  if (s.muso) b.push(...(s.muso.testa?.().ossa ?? ossaMuso)(s.muso));
+  if (s.orecchio.molli) for (const k of [26, 27]) b.push([mix(b[k][0], b[k][1], 0.45), b[k][1]]);
   return b;
 }
 
@@ -81,7 +84,7 @@ export const scrivi = (out: number[]): Vert => (p, nn, c, f, mat, fl, ix, w) => 
   out.push(p[0], p[1], p[2], nn[0], nn[1], nn[2], c[0], c[1], c[2], f, mat, fl[0], fl[1], fl[2], ix[0], ix[1], ix[2], ix[3], w[0], w[1], w[2], w[3]);
 };
 /** Fonde i volumi in una pelle sola. Restituisce la distanza dalla superficie, per appoggiarci sopra gli occhi. */
-export function rivesti(pr: Prim[], h: number, tri: number[], vert: Vert, dir: V3[], colore: (p: V3, n: V3, b: number) => Peli, morbido: (b: number) => number, tiene: (b: number, p: V3) => number = () => 1): (x: number, y: number, z: number) => number {
+export function rivesti(pr: Prim[], h: number, tri: number[], vert: Vert, dir: V3[], colore: (p: V3, n: V3, b: number) => Peli, morbido: (b: number) => number, tiene: (b: number, p: V3) => number = () => 1, fetta: [number, number] = [-9, 9]): (x: number, y: number, z: number) => number {
   const dist = (p: Prim, x: number, y: number, z: number): number => {
     const X = x - p.a[0];
     const Y = (y - p.a[1]) * p.sy;
@@ -106,6 +109,9 @@ export function rivesti(pr: Prim[], h: number, tri: number[], vert: Vert, dir: V
     lo[i] = Math.min(lo[i], e[i] - r - p.k * 0.3 - 3 * h);
     hi[i] = Math.max(hi[i], e[i] + r + p.k * 0.3 + 3 * h);
   }
+  // Una fetta sola del corpo, da qui a lì: il resto lo fa un'altra maglia, più fitta o più rada.
+  lo[0] = Math.max(lo[0], fetta[0]);
+  hi[0] = Math.min(hi[0], fetta[1]);
   const n = lo.map((v, i) => Math.ceil((hi[i] - v) / h) + 1);
   const G = new Float32Array(n[0] * n[1] * n[2]).fill(9);
   const at = (i: number, j: number, k: number): number => i + n[0] * (j + n[1] * k);
@@ -189,8 +195,12 @@ function costruisci(s: Specie, h: number, fine: boolean): Pelle {
     pr.push({ b, a, c, ra: Math.max(ra, min), rc: Math.max(rc, min), k, sy, d, q: 1 / (dot(d, d) || 1e-9) });
   };
   for (const c of s.corpo) prim(c[0], [c[1], 0, c[2]], c[3], [c[4], 0, c[5]], c[6], Math.min(c[3], c[6]) * 0.55, s.sy);
-  for (const c of s.testa) prim(5, [c[0], 0, c[1]], c[2], [c[3], 0, c[4]], c[5], c[5] * 0.9);
-  for (const y of [1, -1]) {
+  // Da vicino la mandibola è un pezzo a sé, che si apre; da lontano la bocca resta chiusa.
+  const muso = s.muso;
+  const intera = muso && (fine || !muso.testa?.().semplice);
+  if (intera) pr.push(...volumi(muso, fine ? muso.cranio : [...muso.cranio, ...muso.mandibola], 5, min));
+  else for (const c of s.testa) prim(5, [c[0], 0, c[1]], c[2], [c[3], 0, c[4]], c[5], c[5] * 0.9);
+  if (!intera) for (const y of [1, -1]) {
     const g = s.guance;
     prim(5, [g[0], g[1] * y, g[2]], g[3], [g[0] + g[3] * 0.2, g[1] * y, g[2]], g[3], g[3] * 0.8);
   }
@@ -207,13 +217,37 @@ function costruisci(s: Specie, h: number, fine: boolean): Pelle {
   const out: number[] = [];
   const tri: number[] = [];
   const vert = scrivi(out);
-  const dir = B.map((b, i) => norm(i < 6 ? sub(b[0], b[1]) : sub(b[1], b[0])));
+  const dir = B.map((b, i) => norm(i < 6 || (i > 27 && i < 32) ? sub(b[0], b[1]) : sub(b[1], b[0])));
   const sc = lunghezza(s) * 0.022;
   const NO: V3 = [0, 0, 0];
   // Il cranio è un pezzo solo: se la pelle attorno agli occhi seguisse anche il collo, gli occhi resterebbero per aria.
   const cranio = s.testa[0][0];
-  const sdf = rivesti(pr, h, tri, vert, dir, s.colore, (b) => sc * (b < 6 ? 1.5 : 0.8), (b, p) => (b < 5 ? 1 - ss(cranio, cranio + (s.occhio[0] - cranio) * 0.6, p[0]) : 1));
+  const morbido = (b: number): number => sc * (b < 6 ? 1.5 : 0.8);
+  const tiene = (b: number, p: V3): number => (b < 5 ? 1 - ss(cranio, cranio + (s.occhio[0] - cranio) * 0.6, p[0]) : 1);
   const base = (): number => out.length / PASSO_V;
+  const testaFine = fine && muso;
+  const sdf = rivesti(pr, h, tri, vert, dir, s.colore, morbido, tiene, testaFine ? [-9, muso.taglio + h * 1.5] : undefined);
+  if (testaFine) {
+    const T = muso.testa?.();
+    const pezzo = (prs: Prim[], v2: typeof vert, col: Specie['colore'], fetta?: [number, number]): ((x: number, y: number, z: number) => number) => {
+      const o = base();
+      const t2: number[] = [];
+      const d = rivesti(prs, h * (T?.fitto ?? 0.38), t2, v2, dir, col, morbido, tiene, fetta);
+      for (const i of t2) tri.push(o + i);
+      return d;
+    };
+    const vicina = pezzo(pr, (p, n, c, f, mat, fl, ix, w) => {
+      // Il bordo della bocca segue il labbro.
+      const k = (T?.labbro ?? labbro)(muso, p);
+      if (k < 0.01) return vert(p, n, c, f, mat, fl, ix, w);
+      vert(p, n, c, f, mat, fl, [5, LABBRO, 0, 0], [1 - k, k, 0, 0]);
+    }, (p, n, b) => (b === 5 ? (T?.orlo ?? orlo)(muso, p, n, s.colore(p, n, b)) : s.colore(p, n, b)), [muso.taglio, 9]);
+    pezzo(volumi(muso, muso.mandibola, MANDIBOLA, 0), (p, n, c, f, mat, fl) => {
+      const k = ss(...(T?.cerniera ?? ([0.075, 0.12] as const)), dentro(muso, p)[0]);
+      vert(p, n, c, f, mat, fl, [5, MANDIBOLA, 0, 0], [1 - k, k, 0, 0]);
+    }, (T?.mento ?? mento)(muso));
+    (T?.faccia ?? faccia)(muso, vert, tri, base, vicina);
+  }
   const ball = (c: V3, r: number, col: V3, mat: number, sq: V3 = [1, 1, 1], bone = 5): void => {
     const o = base();
     const [U, W] = fine ? [12, 8] : [6, 4];
@@ -232,12 +266,12 @@ function costruisci(s: Specie, h: number, fine: boolean): Pelle {
   const [ox, oz, or] = s.occhio;
   let y = lunghezza(s) * 0.25;
   while (y > 0 && sdf(ox, y, oz) > 0) y -= or * 0.08;
-  for (const q of [1, -1]) ball([ox, (y - or * 0.25) * q, oz], or, [0.075, 0.045, 0.035], 1);
+  if (!testaFine) for (const q of [1, -1]) ball([ox, (y - or * 0.25) * q, oz], or, [0.075, 0.045, 0.035], 1);
   // Il tartufo sta sulla punta vera del muso: dove il muso è grosso, sulla misura del disegno ci resterebbe sepolto.
   const [, , , mx, mz, mr] = s.testa[s.testa.length - 1];
   const punta = mx + mr * 0.88;
   const sepolto = punta > s.naso[0] - s.nasoR * 0.2;
-  ball(sepolto ? [punta, 0, mz + mr * 0.32] : [s.naso[0] - s.nasoR * 0.2, 0, s.naso[1] + s.nasoR * 0.35], s.nasoR, s === SPECIE.cinghiale ? [0.34, 0.24, 0.22] : [0.09, 0.07, 0.07], 2, [0.9, 1.15, 0.85]);
+  if (!testaFine) ball(sepolto ? [punta, 0, mz + mr * 0.32] : [s.naso[0] - s.nasoR * 0.2, 0, s.naso[1] + s.nasoR * 0.35], s.nasoR, s === SPECIE.cinghiale ? [0.34, 0.24, 0.22] : [0.09, 0.07, 0.07], 2, [0.9, 1.15, 0.85]);
   // Orecchie: foglie a coppa.
   [1, -1].forEach((q, k) => {
     const o2 = s.orecchio;
@@ -246,25 +280,29 @@ function costruisci(s: Specie, h: number, fine: boolean): Pelle {
     const front: V3 = norm([1, q * 0.47, 0.1]);
     const f0 = norm(mad(front, u, -dot(front, u)));
     const r = cross(u, f0);
-    const [T, U] = fine ? [10, 14] : [4, 6];
+    const [T, U] = fine ? (o2.orlo ? [16, 22] : [10, 14]) : [4, 6];
     const o = base();
     const pts: { p: V3; in: number; t: number }[] = [];
     for (let j = 0; j <= T; j++) for (let i = 0; i <= U; i++) {
       const t = j / T;
       const an = (i / U) * Math.PI * 2;
-      const w = o2.w * (o2.punta > 0.9 ? Math.pow(1 - t, 0.75) * (0.86 + 0.5 * t) : Math.sqrt(Math.max(0, 1 - Math.pow(t, o2.punta > 0.5 ? 2.2 : 2.6))) * (o2.punta > 0.5 ? 0.6 + 0.9 * t * (1 - t * 0.4) : 1));
+      const w = o2.w * (o2.punta > 0.97 ? Math.pow(1 - t, 0.75) * (0.86 + 0.5 * t) : o2.punta > 0.9 ? Math.pow(1 - t, 0.52) * (0.9 + 0.34 * t) : Math.sqrt(Math.max(0, 1 - Math.pow(t, o2.punta > 0.5 ? 2.2 : 2.6))) * (o2.punta > 0.5 ? 0.6 + 0.9 * t * (1 - t * 0.4) : 1));
       const c = Math.cos(an) * w;
       const sn = Math.sin(an);
-      const d = ((c * c) / o2.w) * 0.75 + (sn > 0 ? -0.05 : 0.3) * sn * w;
+      // Quelle lunghe alla base sono arrotolate a cartoccio.
+      const d = ((c * c) / o2.w) * (o2.molli ? 1.5 - 0.9 * ss(0, 0.55, t) : 0.75) + (sn > 0 ? -0.05 : 0.3) * sn * w;
       pts.push({ p: add(mad(mad(a, u, (t * 1.08 - 0.08) * o2.h), r, c), mul(f0, d)), in: ss(0.1, 0.6, sn) * ss(0, 0.15, t), t });
     }
     const gp = (j: number, i: number): V3 => pts[Math.min(T, Math.max(0, j)) * (U + 1) + ((i + U) % U)].p;
     for (let j = 0; j <= T; j++) for (let i = 0; i <= U; i++) {
       const v = pts[j * (U + 1) + i];
       const jj = Math.min(j, T - 1);
-      const N = norm(cross(sub(gp(jj, i + 1), gp(jj, i - 1)), sub(gp(jj + 1, i), gp(jj - 1, i))));
-      const col = mix(o2.dietro, o2.dentro, v.in);
-      vert(v.p, N, o2.cima ? mix(col, o2.cima, ss(0.72, 0.86, v.t)) : col, o2.h * 0.05 + (s === SPECIE.scoiattolo ? o2.h * 0.35 * v.t : 0), 0, u, [26 + k, 5, 0, 0], [1, 0, 0, 0]);
+      // La coppa guarda in fuori: è lì che prende luce.
+      const N = mul(norm(cross(sub(gp(jj, i + 1), gp(jj, i - 1)), sub(gp(jj + 1, i), gp(jj - 1, i)))), muso ? -1 : 1);
+      const taglio = o2.orlo ? Math.max(ss(0.34, 0.12, Math.abs(Math.sin((i / U) * Math.PI * 2))) * ss(0.12, 0.3, v.t), ss(0.86, 0.95, v.t)) : 0;
+      const col = mix(mix(o2.dietro, o2.dentro, v.in), o2.orlo ?? o2.dietro, taglio);
+      const cede = o2.molli ? ss(0.25, 0.7, v.t) : 0;
+      vert(v.p, N, o2.cima ? mix(col, o2.cima, ss(0.72, 0.86, v.t) * (o2.molli ? 1 - 0.7 * v.in * ss(0.99, 0.9, v.t) : 1)) : col, o2.h * (o2.pelo ?? 0.05) + (s === SPECIE.scoiattolo ? o2.h * 0.35 * v.t : 0), 0, u, [26 + k, cede ? 32 + k : 5, 0, 0], [1 - cede, cede, 0, 0]);
     }
     for (let j = 0; j < T; j++) for (let i = 0; i < U; i++) {
       const a0 = o + j * (U + 1) + i;
@@ -273,6 +311,7 @@ function costruisci(s: Specie, h: number, fine: boolean): Pelle {
     }
   });
   const nudo = tri.length;
+  s.unghie?.(vert, tri, base, B, fine);
   if (s.corna) {
     const tube = (pts: V3[], r0: number, r1: number, c0: V3, c1: V3): void => {
       const U = fine ? 8 : 4;
@@ -301,13 +340,27 @@ function costruisci(s: Specie, h: number, fine: boolean): Pelle {
       const L = (x: number, yy: number, z: number): V3 => [root[0] + 0.02 + x, (0.026 + yy) * q, root[2] + z];
       const m: V3[] = [];
       if (s.corna === 'palchi') {
-        for (let i = 0; i <= 8; i++) {
-          const t = i / 8;
-          m.push(L(-0.05 * Math.sin(t * 2.2) + 0.02 * t * t, 0.055 * Math.sin(t * 2.6), t * 0.22 - 0.02));
+        // Stanghe quasi dritte, a lira, davanti alle orecchie: una punta in avanti a metà, una indietro più su.
+        const P = (x: number, yy: number, z: number): V3 => L(x + 0.03, yy - 0.003, z + 0.012);
+        for (let i = 0; i <= 10; i++) {
+          const t = i / 10;
+          m.push(P(-0.02 * Math.sin(t * 2.4), 0.036 * Math.sin(t * 2.3), t * 0.215 - 0.022));
         }
-        tube(m, 0.0135, 0.0055, dark, pale);
-        tube([m[4], L(0.02, 0.05, 0.12), L(0.06, 0.045, 0.16)], 0.0095, 0.004, dark, pale);
-        tube([m[6], L(-0.07, 0.055, 0.17), L(-0.1, 0.06, 0.2)], 0.0085, 0.004, dark, pale);
+        tube(m, 0.0135, 0.0036, dark, pale);
+        tube([m[5], mix(m[5], P(0.032, 0.036, 0.142), 0.5), P(0.041, 0.037, 0.158)], 0.0088, 0.0025, dark, pale);
+        tube([m[7], mix(m[7], P(-0.052, 0.036, 0.17), 0.55), P(-0.058, 0.037, 0.187)], 0.0076, 0.0025, dark, pale);
+        // La rosa alla base, e le perle che salgono lungo la stanga.
+        if (fine) {
+          tube([mix(m[0], m[1], 0.75), m[1], mix(m[1], m[2], 0.35)], 0.0175, 0.0155, dark, dark);
+          for (let i = 0; i < 26; i++) {
+            const t = 0.16 + 0.34 * (i / 26);
+            const j = Math.floor(t * 10);
+            const a = i * 2.4;
+            const r = lerp(0.0135, 0.0036, t);
+            const c = add(mix(m[j], m[j + 1], t * 10 - j), [Math.cos(a) * r, Math.sin(a) * r, 0]);
+            tube([mad(c, [0, 0, 1], -0.0032), c, mad(c, [0, 0, 1], 0.0032)], 0.0026, 0.0016, dark, [0.5, 0.38, 0.26]);
+          }
+        }
       } else if (s.corna === 'uncini') {
         // Dritte, poi piegate di colpo all'indietro.
         for (let i = 0; i <= 10; i++) {

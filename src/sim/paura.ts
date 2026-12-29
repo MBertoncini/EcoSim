@@ -12,6 +12,8 @@ export const WIND: Partial<Record<Beast, number>> = { lupo: 40, volpe: 13, capri
 export const FREEZES = new Set<Beast>(['lepre', 'topo', 'capriolo', 'lucertola', 'riccio', 'pettirosso']);
 export const STILL = 'resta immobile';
 export const HIDING = 'si nasconde nel folto';
+/** Chi caccia basso e lento, dove la preda non può vederlo. */
+export const CREEP = 'si avvicina di soppiatto';
 /** Chi sale sui sentieri: solo chi pesa lascia un segno nell'erba. */
 const TREAD: Partial<Record<Beast, number>> = { orso: 1.6, lupo: 1, capriolo: 1, camoscio: 1, cinghiale: 1.3, volpe: 0.6, lepre: 0.35, marmotta: 0.35 };
 

@@ -157,6 +157,7 @@ I prati salvati prima degli ampliamenti restano grandi com’erano, 1200 per 800
 - **Le ferite**: si vedono sul pelo e fanno zoppicare. Chi ne ha si ferma a leccarsele, e in qualche giorno guarisce, se non sono troppo profonde. Una madre di cinghiale, camoscio o orso accorre se le prendono il piccolo.
 - **Nascondersi**: chiome, cespugli, canne ed erba alta coprono chi ci sta dentro; in pianura e sulla neve si è visti da lontano. Chi non è ancora stato scoperto a volte resta immobile.
 - **Fuggire**: si corre verso il folto, finché c’è fiato. Il lupo è lento ma instancabile, la volpe vince solo allo scatto. La maggior parte delle cacce fallisce.
+- **L’agguato**: ci si avvicina di soppiatto solo dove la preda non può vedere, dietro un dosso, i tronchi, i cespugli, le canne o l’erba alta davvero. Il lupo e la volpe scelgono la strada più coperta e, dove il riparo finisce, scattano se sono a tiro. Allo scoperto un capriolo li vede arrivare e fugge quando sono ancora lontani.
 - **La paura**: caprioli, camosci, cinghiali, lepri e volpi si tengono alla larga dai loro predatori anche quando quelli non cacciano. Ognuno poi evita soprattutto i posti dove è stato inseguito lui, finché se ne ricorda, e lì l’erba ricresce. Chi ha paura mangia meno e si guarda più intorno.
 - **I sentieri**: chi cammina preferisce l’erba già calpestata, così nascono piste che nessuno ha progettato.
 
@@ -182,6 +183,10 @@ Lupi con una coppia che guida il branco, lepri che si prendono a pugni, maschi c
 
 - **Duelli**: chi perde riconosce il vincitore e la volta dopo gli cede il passo. Chi passa di lì si ferma a guardare, e impara chi è il più forte senza prendere un colpo.
 - **Piccole abitudini**: quando nessuno li disturba si grattano dietro l’orecchio, si stirano, si leccano il pelo, si lavano il muso. Il cinghiale si rotola nel fango, l’orso si alza in piedi ad annusare, la cicogna si liscia le penne. Chi esce dall’acqua si scrolla.
+- **La faccia del lupo**: ha una bocca vera, con labbra, canini, ferini e lingua. Ringhia arricciando il labbro a orecchie dritte, le schiaccia quando ha paura, ansima con la lingua fuori dopo una corsa, beve raccogliendo l’acqua a cucchiaio, sbadiglia, ulula in piedi o seduto. Le orecchie girano una per volta verso i rumori, e se non capisce piega la testa. Viaggia al trotto con la testa bassa e le zampe quasi in fila; in caccia si butta al galoppo.
+- **La faccia del capriolo**: niente incisivi di sopra, come tutti i ruminanti: strappa il germoglio con quelli di sotto e poi macina di lato. Quando riposa rumina a testa alta. Si passa la lingua lunga sulle narici, e il maschio in amore alza il muso e arriccia il labbro. Le orecchie girano ognuna per conto suo; se qualcosa non lo convince allunga il collo, abbassa e rialza la testa di scatto, batte lo zoccolo e abbaia. Al passo tiene la testa bassa, in fuga va a balzi con il bianco della groppa aperto a ventaglio.
+- **La faccia dell’orso**: labbra e naso mobili come una piccola proboscide, canini grossi e molari piatti, lingua lunga, orecchie tonde che girano una per volta. Quando è teso soffia e schiocca le mascelle, se lo attaccano ruggisce, raccoglie le bacche con le labbra. Cammina con la testa bassa che ciondola, le spalle che rollano, i piedi girati in dentro e le unghie in vista; non trotta mai, allunga il passo o galoppa.
+- **La faccia della lepre**: il naso freme di continuo e si ferma solo quando si nasconde. Sotto il labbro diviso ha incisivi, molari e lingua, e mastica di lato. Le orecchie lunghe girano una per volta, in corsa vanno indietro, quando si schiaccia a terra si stendono sul dorso. Per lavarsi si lecca le zampe, se le passa sul muso e tira giù un orecchio; per vedere lontano si alza in piedi. Va a piccoli balzi, e quando scappa si inarca e si distende al galoppo.
 - **Branchi**: due branchi di lupi che si incontrano si affrontano. I meno numerosi si ritirano e ricordano dove passa il confine.
 - **Piccoli al seguito**: usciti dalla tana, i giovani di otto specie di mammiferi seguono la madre in fila e imparano da lei i posti buoni e quelli pericolosi.
 - **Lutto**: chi perde un compagno lo veglia, e se non lo trova più va a cercarlo dove l’ha visto l’ultima volta.
@@ -281,6 +286,10 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/paesaggio/`: il paesaggio dipinto in tre dimensioni, con Three.js: terreno e acqua (`terreno.ts`), alberi, erba, luce, ore e meteo (`luce.ts`), le pennellate su tutta la scena (`pittura.ts`); `misura.ts` è la prova di `npm run misura`
 - `src/render/`: WebGL 2, shader e figure disegnate a codice, posate sul paesaggio
 - `src/render/specie3d.ts`, `pelle3d.ts`, `moto3d.ts`, `pelliccia.ts`: i mammiferi in tre dimensioni, dalle misure dello scheletro al pelo; le pelli si costruiscono all’avvio in un thread a parte (`fucina.ts`)
+- `src/render/muso.ts`, `smorfie.ts`: la testa del lupo con bocca, denti, lingua e occhi, e le espressioni che la muovono
+- `src/render/lepre.ts`: la testa della lepre, le sue espressioni, le pose e il lavaggio
+- `src/render/capriolo.ts`: la testa del capriolo, le sue espressioni e le sue pose
+- `src/render/orso.ts`: la testa dell’orso, le sue espressioni e le unghie
 - `src/render/forme3d.ts`, `vivi3d.ts`, `gesti.ts`: uccelli, rettili, rane, pesci e insetti in tre dimensioni, con penne, squame e ali trasparenti, e le loro pose; le uova e chi è troppo lontano restano figure piatte
 - `src/sim/cronaca.ts`: chi racconta: protagonisti, crisi, rivali, cause e conseguenze, bilanci degli anni
 - `src/render/operatore.ts`, `ritratti.ts`: chi muove la telecamera attorno a chi si segue, e i ritratti dipinti dai corpi veri

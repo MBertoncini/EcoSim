@@ -1,5 +1,5 @@
 import { VERT, SIZE, type Beast } from './species.ts';
-import { HIDING, STILL } from './paura.ts';
+import { CREEP, HIDING, STILL } from './paura.ts';
 import { trunk } from './ostacoli.ts';
 import { Massi } from './massi.ts';
 import { CELL, GH, GW, dist, type Animal, type World } from './world.ts';
@@ -23,6 +23,9 @@ const DIETRO = { caccia: 2.25, preda: 2.9 };
 const CACCIA = new Set<Beast>(['lupo', 'volpe', 'orso', 'aquila', 'allocco']);
 /** A questa distanza non servono gli occhi: bastano le orecchie e il naso. */
 const ACCANTO = 9;
+/** Quanta parte del corpo deve spuntare perché si noti chi c'è: di chi striscia un orecchio non basta. */
+const SPUNTA = 0.04;
+const SPUNTA_BASSO = 0.14;
 /** Fin dove si vede nella nebbia più fitta. */
 const FITTA = 55;
 
@@ -32,6 +35,8 @@ export const occhi = (a: Animal): number => (a.kind in VERT ? alto(a) : 0.35);
 /** Quanto è largo ciò che ha davanti, in gradi: chi caccia guarda più stretto. */
 export const campo = (a: Animal): number => (CACCIA.has(a.kind as Beast) ? 72 : 88);
 const alto = (a: Animal): number => (ALTI[a.kind as Beast] ?? 1.5) * a.genes.size * (young(a) ? 0.6 : 1);
+/** Quanto sporge da terra il corpo da vedere: chi striscia tiene la pancia bassa. */
+const sagoma = (b: Animal): number => alto(b) * (b.state === CREEP ? 0.55 : 1);
 const young = (a: Animal): boolean => a.age < (VERT[a.kind as Beast]?.adult ?? 0) * 0.5;
 
 /** Fin dove si vede con questa nebbia, 0..1. Vale per gli animali e per chi disegna. */
@@ -54,7 +59,7 @@ export class Vista {
     let r = (LONTANO[a.kind as Beast] ?? v.sight * 2) * a.genes.sense;
     r *= clamp((SIZE[b.kind as Beast] ?? 1.5) / 12, 0.12, 1.3) * (young(b) ? 0.65 : 1);
     // È il movimento a tradire: chi sta fermo si confonde, chi si acquatta quasi sparisce.
-    r *= b.state === STILL || b.state === HIDING ? 0.35 : b.state === 'fugge' ? 1.2 : b.moving ? 1 : 0.65;
+    r *= b.state === STILL || b.state === HIDING ? 0.35 : b.state === 'fugge' ? 1.2 : b.state === CREEP ? 0.7 : b.moving ? 1 : 0.65;
     r *= 1 - (v.night ? 0.35 : 0.7) * buio;
     if (w.rain > 0) r *= 0.75;
     r *= 1 + 0.25 * w.snowAt(b.x, b.y);
@@ -80,7 +85,7 @@ export class Vista {
       if (Math.abs(giro - 2 * Math.PI * Math.round(giro / (2 * Math.PI))) > (CACCIA.has(a.kind as Beast) ? DIETRO.caccia : DIETRO.preda)) return false;
     }
     const f = this.scoperto(a, b, d);
-    return f > 0.04 && d < r * Math.sqrt(f);
+    return f > (b.state === CREEP ? SPUNTA_BASSO : SPUNTA) && d < r * Math.sqrt(f);
   }
 
   /** Quanta parte di `b` resta visibile dagli occhi di `a`: 0 è nascosto, 1 è allo scoperto. */
@@ -93,7 +98,7 @@ export class Vista {
     const { brush } = w.frutti;
     const { paura } = w;
     const z0 = w.rilievo.sopra(a.x, a.y) + a.z + alto(a);
-    const z1 = w.rilievo.sopra(b.x, b.y) + b.z + alto(b) * 0.75;
+    const z1 = w.rilievo.sopra(b.x, b.y) + b.z + sagoma(b) * 0.75;
     const [ux, uy] = [(b.x - a.x) / d, (b.y - a.y) / d];
     const n = Math.min(130, Math.ceil(d / 3.5));
     const passo = d / n;
