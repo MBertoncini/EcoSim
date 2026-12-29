@@ -13,6 +13,8 @@ export class Ambience {
   private nextHowl = 0;
   private nextCaw = 0;
   private nextDrum = 0;
+  private nextRinghio = 0;
+  private nextGrugnito = 0;
   on = false;
 
   toggle(): boolean {
@@ -90,7 +92,38 @@ export class Ambience {
     this.crickets.connect(this.master);
   }
 
-  update(s: { light: number; act: number; rain: boolean; bees: number; frogs: number; owls: number; wolves: number; crows: number; peckers: number; cuckoos: number; time: number }): void {
+  /** Una voce roca: un dente di sega che trema, chiuso in un filtro. */
+  private rauco(t: number, da: number, cala: number, dura: number, filtro: number, forte: number, trema: number): void {
+    const c = this.ctx!;
+    const o = c.createOscillator();
+    const lfo = c.createOscillator();
+    const am = c.createGain();
+    const fondo = c.createGain();
+    const f = c.createBiquadFilter();
+    const g = c.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(da, t);
+    o.frequency.linearRampToValueAtTime(da * 1.12, t + dura * 0.3);
+    o.frequency.linearRampToValueAtTime(da * cala, t + dura);
+    lfo.frequency.value = trema;
+    fondo.gain.value = 0.45;
+    am.gain.value = 0.55;
+    lfo.connect(fondo).connect(am.gain);
+    f.type = 'bandpass';
+    f.frequency.value = filtro;
+    f.Q.value = 0.9;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(forte, t + dura * 0.2);
+    g.gain.linearRampToValueAtTime(forte * 0.7, t + dura * 0.7);
+    g.gain.linearRampToValueAtTime(0, t + dura);
+    o.connect(am).connect(f).connect(g).connect(this.master);
+    o.start(t);
+    lfo.start(t);
+    o.stop(t + dura + 0.05);
+    lfo.stop(t + dura + 0.05);
+  }
+
+  update(s: { light: number; act: number; rain: boolean; bees: number; frogs: number; owls: number; wolves: number; crows: number; peckers: number; cuckoos: number; ringhi: number; grugniti: number; time: number }): void {
     if (!this.ctx || !this.on) return;
     const t = this.ctx.currentTime;
     const set = (g: GainNode, v: number): void => void g.gain.setTargetAtTime(v, t, 0.8);
@@ -203,6 +236,16 @@ export class Ambience {
         o.start(at);
         o.stop(at + 0.04);
       }
+    }
+    // Quanto sono vicini a chi guarda, 0..1: un ringhio basso e raspante, e il cinghiale che sbuffa e strilla.
+    if (s.ringhi > 0.05 && t > this.nextRinghio) {
+      this.nextRinghio = t + 0.7 + Math.random() * 1.6;
+      this.rauco(t, 62 + Math.random() * 26, 0.92, 0.7 + Math.random() * 0.7, 520, 0.05 * s.ringhi, 23 + Math.random() * 8);
+    }
+    if (s.grugniti > 0.05 && t > this.nextGrugnito) {
+      this.nextGrugnito = t + 0.5 + Math.random() * 1.3;
+      const strillo = Math.random() < 0.3;
+      this.rauco(t, strillo ? 540 + Math.random() * 160 : 105 + Math.random() * 40, strillo ? 0.7 : 0.8, strillo ? 0.45 : 0.17, strillo ? 1700 : 640, (strillo ? 0.022 : 0.06) * s.grugniti, strillo ? 31 : 40);
     }
     if (s.cuckoos > 0 && t > this.nextCuckoo) {
       // Due note, una terza minore: la seconda è la più bassa.

@@ -233,7 +233,11 @@ function costruisci(s: Specie, h: number, fine: boolean): Pelle {
   let y = lunghezza(s) * 0.25;
   while (y > 0 && sdf(ox, y, oz) > 0) y -= or * 0.08;
   for (const q of [1, -1]) ball([ox, (y - or * 0.25) * q, oz], or, [0.075, 0.045, 0.035], 1);
-  ball([s.naso[0] - s.nasoR * 0.2, 0, s.naso[1] + s.nasoR * 0.35], s.nasoR, s === SPECIE.cinghiale ? [0.34, 0.24, 0.22] : [0.09, 0.07, 0.07], 2, [0.9, 1.15, 0.85]);
+  // Il tartufo sta sulla punta vera del muso: dove il muso è grosso, sulla misura del disegno ci resterebbe sepolto.
+  const [, , , mx, mz, mr] = s.testa[s.testa.length - 1];
+  const punta = mx + mr * 0.88;
+  const sepolto = punta > s.naso[0] - s.nasoR * 0.2;
+  ball(sepolto ? [punta, 0, mz + mr * 0.32] : [s.naso[0] - s.nasoR * 0.2, 0, s.naso[1] + s.nasoR * 0.35], s.nasoR, s === SPECIE.cinghiale ? [0.34, 0.24, 0.22] : [0.09, 0.07, 0.07], 2, [0.9, 1.15, 0.85]);
   // Orecchie: foglie a coppa.
   [1, -1].forEach((q, k) => {
     const o2 = s.orecchio;
@@ -314,8 +318,8 @@ function costruisci(s: Specie, h: number, fine: boolean): Pelle {
         tube(m, 0.011, 0.004, [0.12, 0.1, 0.09], [0.2, 0.17, 0.15]);
       } else {
         const x = s.naso[0] - 0.13;
-        for (let i = 0; i <= 5; i++) m.push([x + 0.03 * Math.sin((i / 5) * 2), (0.05 + 0.018 * (i / 5)) * q, s.naso[1] - 0.005 + 0.075 * (i / 5)]);
-        tube(m, 0.011, 0.003, [0.88, 0.83, 0.7], [0.96, 0.93, 0.85]);
+        for (let i = 0; i <= 5; i++) m.push([x + 0.035 * Math.sin((i / 5) * 2.6), (0.05 + 0.05 * Math.sin((i / 5) * 1.9)) * q, s.naso[1] - 0.012 + 0.115 * (i / 5)]);
+        tube(m, 0.0145, 0.003, [0.88, 0.83, 0.7], [0.96, 0.93, 0.85]);
       }
     }
   }

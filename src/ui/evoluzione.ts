@@ -703,7 +703,7 @@ export class Evoluzione {
       ? `in vita, ${days(w.time - k.born)}`
       : k.fate === 'predato'
         ? `pres${o} ${KILLERS[k.killer!] ?? ''}`
-        : ({ vecchiaia: 'morte naturale', fame: 'mort' + o + ' di fame', gelo: 'mort' + o + ' di freddo', partito: 'partit' + o + ' altrove', veleno: 'uccis' + o + ' dal pesticida', debole: 'troppo debole: genitori parenti', sete: 'mort' + o + ' di sete', ibrido: 'mai nat' + o + ': genitori troppo diversi', caduto: 'cadut' + o + ' con il suo albero', disperso: 'non è tornat' + o + ' dal viaggio' } as Record<string, string>)[k.fate] ?? 'non c’è più';
+        : ({ vecchiaia: 'morte naturale', ferite: 'mort' + o + ' per le ferite', fame: 'mort' + o + ' di fame', gelo: 'mort' + o + ' di freddo', partito: 'partit' + o + ' altrove', veleno: 'uccis' + o + ' dal pesticida', debole: 'troppo debole: genitori parenti', sete: 'mort' + o + ' di sete', ibrido: 'mai nat' + o + ': genitori troppo diversi', caduto: 'cadut' + o + ' con il suo albero', disperso: 'non è tornat' + o + ' dal viaggio' } as Record<string, string>)[k.fate] ?? 'non c’è più';
     b.classList.toggle('vivo', k.died < 0);
     const kids = k.kids.length;
     b.append(c, el('b', '', `${k.name} ${k.female ? '♀' : '♂'}`), el('span', '', fate), el('span', '', kids ? `${kids} ${kids === 1 ? 'figlio' : 'figli'}` : 'nessun figlio'));

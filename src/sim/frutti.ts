@@ -84,10 +84,10 @@ export class Frutti {
 
   found(w: World): void {
     const r = w.rng;
-    const want = perScala(w.scale, [80, 55, 45, 26], [190, 130, 110, 60], [310, 210, 175, 95]);
+    const want = perScala(w.scale, [80, 55, 45, 26], [190, 130, 110, 60], [310, 210, 175, 95], [560, 380, 300, 170]);
     want.forEach((n, sp) => {
       let made = 0;
-      for (let i = 0; i < 24000 && made < n; i++) {
+      for (let i = 0; i < 40000 && made < n; i++) {
         const x = r.range(12, W - 12);
         const y = r.range(16, H - 12);
         if (!this.fits(w, sp, x, y)) continue;
@@ -117,7 +117,7 @@ export class Frutti {
   }
 
   add(w: World, sp: number, x: number, y: number, by = ''): Bush | null {
-    if (this.bushes.length >= perScala(w.scale, 330, 760, 1150) || !this.fits(w, sp, x, y)) return null;
+    if (this.bushes.length >= perScala(w.scale, 330, 760, 1150, 1900) || !this.fits(w, sp, x, y)) return null;
     const r = BUSHES[sp].size * 0.55;
     if (this.bushes.some((b) => dist(b.x - x, (b.y - y) * 1.3) < r + BUSHES[b.sp].size * 0.2)) return null;
     if (w.nests.some((n) => dist(n.x - x, n.y - y) < 8) || w.nearestTree(x, y, 4)) return null;

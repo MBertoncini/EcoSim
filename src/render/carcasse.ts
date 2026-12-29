@@ -337,6 +337,19 @@ export function spolpa(kind: Beast, fine: boolean): Modello {
   return { kind, fine, resti: true, pelle: haForma(kind) ? pennuto(kind, fine) : mammifero(SPECIE[kind]!, fine) };
 }
 
+/** Un pezzo di carne strappato, da portare via tra i denti: un osso di traverso, il muscolo intorno e un lembo che pende. Misure in metri. */
+export function boccone(fine: boolean): Pelle {
+  const K = new Banco(fine, fine ? 0 : 0.005);
+  K.lungo([-0.2, 0.01, -0.015], [0.21, -0.01, -0.03], 0.0135, 0);
+  const h = fine ? 0.011 : 0.022;
+  K.massa([
+    volume(0, [-0.1, 0, -0.02], 0.05, [0.07, 0, -0.035], 0.068, 0.03, 1, h),
+    volume(0, [0.05, 0.02, -0.06], 0.05, [0.12, 0.01, -0.13], 0.026, 0.035, 1.3, h),
+    volume(0, [-0.08, -0.02, -0.05], 0.036, [-0.1, -0.01, -0.12], 0.016, 0.03, 1.5, h),
+  ], h, () => 0.02, muscolo(70), () => 0);
+  return K.fatto(K.tri.length);
+}
+
 /** Dove comincia ad aprirsi la pelle, nel corpo a riposo: il ventre, dal lato rivolto al cielo. */
 export function ventre(kind: Beast): V3 {
   if (haForma(kind)) {

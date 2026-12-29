@@ -38,6 +38,8 @@ export interface HudEvents {
   release(): void;
   follow(id: number): void;
   xray(): boolean;
+  /** Entra negli occhi dell'animale scelto, o ne esce. */
+  occhio(): void;
   go(x: number, y: number): void;
   /** Corre a vedere: chi, o almeno dove. */
   see(at: Spot): void;
@@ -450,9 +452,10 @@ export class Hud {
     this.diaryBox.append(dh, this.list);
 
     this.card.hidden = true;
+    this.sguardo.hidden = true;
     this.hint.hidden = true;
     this.hint.setAttribute('role', 'status');
-    root.append(head, chart, live, panel, this.diaryBox, this.card, this.invito.box, this.voce.box, this.hint, this.toolbar(), this.book.box, this.cronache.box, this.meadows.box);
+    root.append(head, chart, live, panel, this.diaryBox, this.card, this.sguardo, this.invito.box, this.voce.box, this.hint, this.toolbar(), this.book.box, this.cronache.box, this.meadows.box);
   }
 
   private censusRow({ key, label, stages }: Row): HTMLElement {
@@ -1018,6 +1021,23 @@ export class Hud {
 
   private bookButton?: HTMLButtonElement;
   private meadowsButton?: HTMLButtonElement;
+  private occhio: HTMLButtonElement | null = null;
+  private aperto = false;
+  /** Cosa si sta guardando attraverso gli occhi di un animale. */
+  readonly sguardo = el('div', 'foglio sguardo');
+  setOcchio(v: boolean): void {
+    this.aperto = v;
+    this.occhio?.setAttribute('aria-pressed', String(v));
+    this.sguardo.hidden = !v;
+    this.root.classList.toggle('dentro', v);
+  }
+  /** Scrive chi vede l'animale che presta gli occhi. */
+  racconta(titolo: string, testo: string): void {
+    const t = `${titolo}|${testo}`;
+    if (this.sguardo.dataset.t === t) return;
+    this.sguardo.dataset.t = t;
+    this.sguardo.replaceChildren(el('b', '', titolo), el('span', '', testo));
+  }
   private xrayButton!: HTMLButtonElement;
   setXray(v: boolean): void {
     this.xrayButton.setAttribute('aria-pressed', String(v));
@@ -1235,6 +1255,15 @@ export class Hud {
       const bye = el('button', '', 'Lascia andare');
       bye.onclick = () => this.on.release();
       acts.append(bye);
+      if (a && a.kind !== 'uovo') {
+        const o = (this.occhio = el('button', 'occhio'));
+        o.innerHTML = '<svg viewBox="0 0 32 20" width="30" height="19" aria-hidden="true"><path d="M1.5 10Q16-6.5 30.5 10 16 26.5 1.5 10Z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16" cy="10" r="5.4" fill="currentColor"/><circle cx="17.8" cy="8.2" r="1.6" fill="var(--paper)"/></svg>';
+        o.title = `Guarda con gli occhi di ${a.name} (O)`;
+        o.setAttribute('aria-label', o.title);
+        o.onclick = () => this.on.occhio();
+        this.setOcchio(this.aperto);
+        head.append(o);
+      } else this.occhio = null;
       if (a && w.stirpe.kin.has(a.id)) {
         const family = el('button', '', 'Famiglia');
         family.onclick = () => this.book.family(a.id);
@@ -1323,6 +1352,7 @@ export class Hud {
       if (a.kind === 'ragno' || a.kind === 'rana' || isFish(a.kind)) rows.push(['Stadio', mature(a) ? (a.female ? 'adulta' : 'adulto') : 'giovane']);
       if (!still && a.kind !== 'girino' && a.kind !== 'ninfa' && a.kind !== 'larvetta' && a.kind !== 'effimera' && a.kind !== 'regina' && (a.kind !== 'fuco' || !a.home)) rows.push(['Energia', bar(a.energy)]);
       if (beast && !pup && haSete(a.kind)) rows.push(['Sete', bar(Math.min(1, a.thirst))]);
+      if (beast && a.ferite > 0.06) rows.push(['Ferite', a.ferite > 0.6 ? 'gravi' : a.ferite > 0.3 ? 'profonde, zoppica' : 'si stanno chiudendo']);
       if (a.ill) rows.push(['Malattia', `${MALADIES[a.ill.of].name.toLowerCase()}${a.ill.load > 0.6 ? ', grave' : a.ill.load < 0.25 ? ', agli inizi' : ''}`]);
       if (beast && !pup) {
         if (a.fear > 0.08) rows.push(['Paura', bar(a.fear)]);

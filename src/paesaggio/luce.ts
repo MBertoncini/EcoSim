@@ -353,8 +353,8 @@ void main(){vec2 p=vUv*uM;float z=q(p),s=1.,t=6.;for(int i=0;i<44;i++){vec2 c=p+
     this.ultimo.set(0, -1, 0);
   }
 
-  /** Mette il sole, o la luna, dove sta a quest'ora. `pioggia` va da 0 a 1. */
-  imposta(ore: number, pioggia: number): void {
+  /** Mette il sole, o la luna, dove sta a quest'ora. `pioggia` e `nebbia` vanno da 0 a 1. */
+  imposta(ore: number, pioggia: number, nebbia = 0): void {
     const { u, ora } = this;
     let i = 1;
     while (GIORNATA[i][0] < ore && i < GIORNATA.length - 1) i++;
@@ -375,7 +375,7 @@ void main(){vec2 p=vUv*uM;float z=q(p),s=1.,t=6.;for(int i=0;i<44;i++){vec2 c=p+
     const giorno = ore > ALBA && ore < SERA;
     const corsa = giorno ? (ore - ALBA) / (SERA - ALBA) : ((ore + 24 - SERA) % 24) / (24 - SERA + ALBA);
     // Sole e luna si danno il cambio a luci spente: altrimenti tutte le ombre salterebbero da una parte all'altra.
-    const lume = liscia(0, 0.055, Math.min(corsa, 1 - corsa));
+    const lume = liscia(0, 0.055, Math.min(corsa, 1 - corsa)) * (1 - 0.6 * nebbia);
     ora.sole.multiplyScalar(lume);
     ora.bagliore.multiplyScalar(lume);
     // Il sole gira da est a ovest passando da sud; la luna fa lo stesso, più bassa.

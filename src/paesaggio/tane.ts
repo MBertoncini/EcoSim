@@ -701,12 +701,7 @@ export class Tane {
       const c = Math.sin(id * 12.9898) * 43758.5453;
       posti.push({ nome, x, y, z: rl.z(x, y) + z, s, giro: Math.atan2(vx, vy), su, tinta: c - Math.floor(c) });
     };
-    // Una bocca si apre verso valle; in piano, a sud, dove la scalda il sole.
-    const valle = (x: number, y: number, id: number): [number, number] => {
-      const [a, b] = rl.pendio(x, y, 5);
-      const g = Math.sin(id * 4.7) * 0.7;
-      return [-a * 4 + Math.sin(g) * 0.6, -b * 4 + Math.cos(g) * 0.6];
-    };
+    const valle = (x: number, y: number, id: number): [number, number] => rl.bocca(x, y, id);
     const alberi = new Map(w.trees.map((t) => [t.id, t]));
     const grandi = w.fauna.dens.filter((d) => ['orso', 'lupo', 'volpe', 'cinghiale'].includes(d.kind));
     for (const d of w.fauna.dens) {
@@ -746,6 +741,7 @@ export class Tane {
         const l = Math.hypot(d.x - t.x, d.y - t.y) || 1;
         vx += ((d.x - t.x) / l) * 0.9;
         vy += ((d.y - t.y) / l) * 0.9;
+        [vx, vy] = rl.inVista(vx, vy);
       } else if (d.kind === 'rondine') {
         const p = w.nearestPond(d.x, d.y);
         [vx, vy] = [p.x - d.x, p.y - d.y];

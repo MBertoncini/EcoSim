@@ -37,6 +37,7 @@ L’erba cede ai corpi che la attraversano, zampa per zampa, resta schiacciata s
 | Spostarsi, avvicinarsi | trascina, rotella o pizzico, frecce, `+` e `-` |
 | Girare intorno e inclinare lo sguardo | trascina col tasto destro (o `Maiusc` e trascina), `Q` e `W`; `N` rimette il nord in alto |
 | Attraversare il prato | clicca o trascina sulla mappa |
+| Vedere con gli occhi dell'animale scelto | l'occhio sul suo cartellino, o `O`; trascina o usa le frecce per girargli la testa, `Esc` per uscire |
 | Guardare dentro nidi, tane e rifugi | `R` |
 | Lasciare che la telecamera scelga da sola cosa guardare | `D`, o «Regia» |
 | Vedere sul terreno paura, erba, zecche e sentieri | `M`, o i nomi sotto la mappa |
@@ -132,7 +133,7 @@ I mammiferi portano avanti la gravidanza e allattano, gli uccelli covano e imbec
 
 ## Il territorio
 
-La mappa misura 3120 per 2080 e nasce dal codice del prato: le proporzioni si somigliano, i dettagli e il lato delle montagne cambiano.
+La mappa misura 4680 per 3120 e nasce dal codice del prato: le proporzioni si somigliano, i dettagli e il lato delle montagne cambiano. Gli animali sono pochi per tanto spazio: si può camminare a lungo senza incontrare nessuno.
 
 - **Quota**: le vette arrivano intorno ai 2400 metri. Salendo la temperatura scende fino a 15 gradi sotto quella di pianura, e ognuno risponde al clima del punto in cui si trova.
 - **Montagne**: rocce e ghiaioni in cima, poi pascoli alpini, poi abeti. Sopra il limite degli alberi il bosco non sale. D’estate la neve resta solo in alto, d’inverno scende verso valle: mentre in basso piove, in quota nevica.
@@ -142,10 +143,18 @@ La mappa misura 3120 per 2080 e nasce dal codice del prato: le proporzioni si so
 - **Il passo**: chi ha zampe segue il pendio vero. In salita rallenta e perde fiato, una discesa dolce lo aiuta, una ripida lo fa frenare; dove è troppo ripido taglia di traverso, e sulle pareti scivola. Camosci e marmotte salgono agili dove lupi e cinghiali arrancano. Nessuno parte o si ferma di colpo, e in corsa si gira largo, chi è pesante più degli altri: la lepre svolta molto più stretta del lupo.
 - **Fatica**: la neve rallenta tutti; con il gelo i vertebrati consumano di più. Chi vaga evita i posti ostili e cerca il clima a cui è adatto.
 
-I prati salvati prima degli ampliamenti restano grandi com’erano, 1200 per 800 o 2080 per 1386: la mappa grande è dei prati nuovi.
+I prati salvati prima degli ampliamenti restano grandi com’erano, 1200 per 800, 2080 per 1386 o 3120 per 2080: la mappa grande è dei prati nuovi.
 
 ## Prede e predatori
 
+- **La vista**: chi caccia e chi scappa vedono davvero. Dagli occhi di uno al corpo dell’altro si tira una linea sul terreno: la fermano dossi, tronchi, massi, cespugli ed erba alta, e l’accorciano il buio, la pioggia e la nebbia. Un lupo scorge un capriolo allo scoperto da centinaia di passi, una lepre da molto meno, e alle spalle non vede; da vicino gli bastano naso e orecchie. Mettendosi al suo posto si vede quello che vede lui.
+- **L'occhio**: sul cartellino di ogni animale c'è un occhio. Mette la telecamera all'altezza dei suoi, con lo stesso campo, la stessa erba davanti al muso e la stessa nebbia, e dice chi sta vedendo in quel momento secondo il conto con cui decide se cacciare o fuggire. Ai mammiferi manca il rosso, e il prato appare come appare a loro.
+- **La nebbia**: si alza prima dell’alba, soprattutto d’autunno e d’inverno, ristagna in basso e si scioglie col sole.
+- **Cosa caccia un lupo**: tutto, secondo la fame e il branco. Il capriolo piace sempre, il cinghiale adulto si affronta in compagnia, l’orso solo in quattro o più e con la fame; lepri e marmotte riempiono un buco, un topo si mangia quando non c’è altro. Se vede una preda la insegue anche se non era uscito a caccia, a meno che sia sazio o abbia una carcassa da finire. Nel branco basta che la veda uno.
+- **La lotta**: una preda grande non muore al primo contatto. Il branco la insegue, la circonda e la azzanna ai fianchi e alle cosce; lei si divincola, il cinghiale si gira e colpisce con le zanne, l’orso si alza e mena zampate, il capriolo scalcia. Ogni morso rallenta e toglie fiato. Un lupo solo spesso ci rinuncia, chi viene colpito arretra zoppicando, e a volte la preda si libera e scappa ferita. Se cede, cade prima sulle ginocchia e poi su un fianco.
+- **Il pasto**: il branco resta sulla preda, ognuno dal suo lato, finché è sazio; poi si lecca il muso lì accanto. Quel che avanza lo finiscono volpi, corvi e insetti. Le prede piccole muoiono in un morso e si mangiano poco lontano: la volpe le tiene tra i denti, l’aquila e l’allocco sotto gli artigli, la cicogna nel becco.
+- **La carne alla tana**: con i cuccioli da sfamare, lupi e volpi staccano un pezzo e lo portano in bocca fino a casa. Entrano dalla bocca della tana, che non dà mai le spalle a chi guarda. I piccoli escono, se lo contendono e poi restano a giocare davanti alla tana. L’aquila, la cicogna e il corvo restano sul nido a fare a pezzi la preda per i pulcini.
+- **Le ferite**: si vedono sul pelo e fanno zoppicare. Chi ne ha si ferma a leccarsele, e in qualche giorno guarisce, se non sono troppo profonde. Una madre di cinghiale, camoscio o orso accorre se le prendono il piccolo.
 - **Nascondersi**: chiome, cespugli, canne ed erba alta coprono chi ci sta dentro; in pianura e sulla neve si è visti da lontano. Chi non è ancora stato scoperto a volte resta immobile.
 - **Fuggire**: si corre verso il folto, finché c’è fiato. Il lupo è lento ma instancabile, la volpe vince solo allo scatto. La maggior parte delle cacce fallisce.
 - **La paura**: caprioli, camosci, cinghiali, lepri e volpi si tengono alla larga dai loro predatori anche quando quelli non cacciano. Ognuno poi evita soprattutto i posti dove è stato inseguito lui, finché se ne ricorda, e lì l’erba ricresce. Chi ha paura mangia meno e si guarda più intorno.
@@ -172,6 +181,7 @@ La scheda «Salute» del censimento conta casi, morti e guariti; un clic porta d
 Lupi con una coppia che guida il branco, lepri che si prendono a pugni, maschi che si sfidano, piccoli che giocano. Pettirossi e cinciallegre imparano il canto dal padre, e le femmine preferiscono il dialetto che conoscono. Il cartellino di ogni vertebrato ha «La sua vita», con quello che gli è successo.
 
 - **Duelli**: chi perde riconosce il vincitore e la volta dopo gli cede il passo. Chi passa di lì si ferma a guardare, e impara chi è il più forte senza prendere un colpo.
+- **Piccole abitudini**: quando nessuno li disturba si grattano dietro l’orecchio, si stirano, si leccano il pelo, si lavano il muso. Il cinghiale si rotola nel fango, l’orso si alza in piedi ad annusare, la cicogna si liscia le penne. Chi esce dall’acqua si scrolla.
 - **Branchi**: due branchi di lupi che si incontrano si affrontano. I meno numerosi si ritirano e ricordano dove passa il confine.
 - **Piccoli al seguito**: usciti dalla tana, i giovani di otto specie di mammiferi seguono la madre in fila e imparano da lei i posti buoni e quelli pericolosi.
 - **Lutto**: chi perde un compagno lo veglia, e se non lo trova più va a cercarlo dove l’ha visto l’ultima volta.
@@ -188,6 +198,7 @@ Ogni vertebrato ha i suoi ricordi: inseguimenti, pasti, scorte sepolte, duelli, 
 
 - **Il torrente** nasce tra le nevi, passa dal laghetto alpino e si getta nel lago. La portata segue pioggia e disgelo: in piena copre le sponde e lascia limo fertile, nella siccità si riduce a un filo.
 - **La giornata**: dura un minuto a velocità normale, e il sole sta su per due terzi del tempo. Lupi, volpi, lepri e cinghiali escono al crepuscolo.
+- **Il nuoto**: quasi tutti i mammiferi nuotano. Caprioli, lupi e cinghiali tagliano per il lago quando il giro a piedi sarebbe lungo, e chi scappa o insegue ci si butta senza pensarci; topi, ricci e marmotte solo dove l’acqua è stretta. Col gelo nessuno ne ha voglia.
 - **Il guado**: chi cammina attraversa i corsi d’acqua più lentamente. In piena passano solo caprioli, camosci, lupi e orsi, gli altri aspettano sulla sponda. Dove l’acqua è bassa si vedono le zampe sul fondo; chi finisce in un lago nuota, con la schiena fuori, verso la riva più vicina.
 - **Il fiume sotterraneo**: un ramo del torrente sparisce in un inghiottitoio. L’acqua riempie la falda e riemerge più a valle, alla risorgiva, che scorre anche quando non piove.
 - **Il lago temporaneo**: quando la falda è piena l’acqua risale sull’altopiano e il prato torna lago; quando cala si svuota e sul fondo rispuntano i fiori.
@@ -262,8 +273,10 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/sim/forme.ts`: varietà e specie nuove, riconosciute osservando le popolazioni
 - `src/sim/ostacoli.ts`: quanto spazio occupano i corpi, come si gira attorno ai tronchi e agli altri
 - `src/sim/operaio.ts`, `ponte.ts`, `specchio.ts`: il prato vive in un thread a parte, su un altro core; a chi disegna arriva una copia aggiornata a ogni tratto, così un passo lento non ferma l'immagine
+- `src/sim/lotta.ts`: morsi, ferite, difese e cedimento delle prede grandi
 - `src/sim/volo.ts`: come l’aquila sale in cerchio nelle correnti calde
 - `src/paesaggio/calpestio.ts`: l’erba che si piega al passaggio degli animali
+- `src/render/zolle.ts`: terra, fili d’erba, gocce e ciuffi che gli animali sollevano
 - `src/render/carcasse.ts`: carcasse e scheletri
 - `src/paesaggio/`: il paesaggio dipinto in tre dimensioni, con Three.js: terreno e acqua (`terreno.ts`), alberi, erba, luce, ore e meteo (`luce.ts`), le pennellate su tutta la scena (`pittura.ts`); `misura.ts` è la prova di `npm run misura`
 - `src/render/`: WebGL 2, shader e figure disegnate a codice, posate sul paesaggio
@@ -274,7 +287,7 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/ui/cronache.ts`, `album.ts`, `voce.ts`, `invito.ts`: il libro del prato, ciò che si è visto, le frasi in basso e il benvenuto
 - `src/sim/memoria.ts`: lo stato completo di un mondo, casualità compresa; se una modifica rende illeggibili i vecchi salvataggi va aumentato `SAVE`
 - `src/ui/`: interfaccia, suoni e archivio; `ricordi.ts` disegna le scenette
-- `tests/`: dodici mondi simulati per quattro anni e tre con un clima vero, più territorio, acqua, pesci, specie dei monti e delle grotte, ereditarietà, cicli vitali, vertebrati, inverno, migrazioni, paesaggio, consanguineità, evoluzione, adattamento, memoria degli animali, ostacoli e corpi in tre dimensioni, salvataggio (`npm test`)
+- `tests/`: dodici mondi simulati per quattro anni e tre con un clima vero, più territorio, la caccia grossa e i suoi pasti, le piccole abitudini, acqua, pesci, specie dei monti e delle grotte, ereditarietà, cicli vitali, vertebrati, inverno, migrazioni, paesaggio, consanguineità, evoluzione, adattamento, memoria degli animali, ostacoli e corpi in tre dimensioni, salvataggio (`npm test`)
 - `scripts/lunga.mjs`: dodici anni su tre mondi, per i declini lenti che quattro anni non mostrano (`npm run prova:lunga`, una decina di minuti)
 - `scripts/bilancio.ts`: andamento delle popolazioni da terminale (`npm run bilancio -- 5 alfa beta`)
 - `scripts/memoria.ts`: quanto rende il gene della memoria rispetto a quello neutro (`npm run memoria -- 3 4`: anni e numero di prati)

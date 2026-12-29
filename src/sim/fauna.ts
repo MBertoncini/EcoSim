@@ -1,8 +1,9 @@
-import { EGGS, ANIMALS, VERT, type Beast, type Kind } from './species.ts';
+import { EGGS, ANIMALS, SIZE, VERT, type Beast, type Kind } from './species.ts';
 import { girth, isFish } from './pesci.ts';
 import { DT, H, SINGERS, W, YEAR, dist, hidden, hueDist, mature, type Animal, type Corpse, type Plant, type Tree, type World } from './world.ts';
 import { FREEZES, HIDING, STILL, WIND } from './paura.ts';
 import { BERRY } from './frutti.ts';
+import { AZZANNA, ACCERCHIA, Lotta, assalito, braccio, grossa } from './lotta.ts';
 import { vivo, type Fatto, type Impegno, type Ricordo } from './mente.ts';
 
 /** Nido, tana o covo. Resta finché qualcuno ci abita. */
@@ -22,6 +23,11 @@ export const dependent = (a: Animal): boolean => isBeast(a) && a.age < VERT[a.ki
 
 /** Quanti ne porta in più il mondo grande: per i più numerosi e visibili poco, così la terra non sembra affollata; ai rari serve tutto. */
 const WIDER: Partial<Record<Beast, number>> = { cinciallegra: 1.35, topo: 1.35, lepre: 1.15, capriolo: 1.1, camoscio: 1.2, marmotta: 1.2, scoiattolo: 1.1, pettirosso: 1.35, rondine: 1.2, pipistrello: 1.2, gruccione: 1.25, lucertola: 1.1, biscia: 1.25, riccio: 1.35, picchio: 1.4, vipera: 1.4, corvo: 1.3 };
+/** Nella mappa ancora più grande, al contrario, gli animali sono pochi: incontrarne uno deve essere un incontro. */
+const RADI: Partial<Record<Beast, number>> = { capriolo: 0.85, lepre: 0.8, camoscio: 0.85, cinghiale: 1, lupo: 1.1, volpe: 1, orso: 1.2, topo: 0.95, riccio: 0.95, marmotta: 0.9, scoiattolo: 0.9, lucertola: 0.8, cinciallegra: 1, pettirosso: 1, rondine: 0.9, pipistrello: 0.9, gruccione: 1, biscia: 1.05, corvo: 1 };
+/** Quanto consumano sulla mappa più grande quelli che per mangiare devono fare molta strada. */
+const RADO: Partial<Record<Beast, number>> = { volpe: 0.6, cinghiale: 0.68, lupo: 0.8 };
+const quanti = (kind: Beast, scale: number): number => (scale > 3 ? (RADI[kind] ?? 1.25) : scale > 1 ? (WIDER[kind] ?? 1.5) : 1);
 
 const inWindow = (t: number, [from, to]: [number, number]): boolean => (from < to ? t >= from && t <= to : t >= from || t <= to);
 const SLEEP = /^(dorme|cova|riposa)/;
@@ -91,6 +97,8 @@ const FOES: Partial<Record<Beast, { near: number; of: Beast[]; sly: Beast[] }>> 
   vipera: { near: 5, of: ['cicogna'], sly: ['aquila', 'corvo'] },
   scoiattolo: { near: 7, of: ['volpe'], sly: ['aquila'] },
   cinghiale: { near: 14, of: ['lupo'], sly: [] },
+  // L'orso non scappa: si volta e li affronta, se sono venuti per lui.
+  orso: { near: 16, of: [], sly: ['lupo'] },
 };
 /** Chi non sopporta di avere vicino chi, anche quando quello non sta cacciando: ci nasce, non lo impara. Di giorno in giorno gli gira al largo. */
 const DREADS: Partial<Record<Beast, Set<Beast>>> = {
@@ -158,7 +166,7 @@ const VOYAGE: Partial<Record<Beast, { off: string; lost: string; back: (name: st
 };
 
 /** Probabilità di prendere una preda raggiunta. */
-const CATCH: Partial<Record<Animal['kind'], number>> = { lepre: 0.45, topo: 0.6, farfalla: 0.65, capriolo: 0.3, lucertola: 0.55, biscia: 0.6, rana: 0.5, scardola: 0.45, trota: 0.35, luccio: 0.25, libellula: 0.3, effimera: 0.8, marmotta: 0.42, camoscio: 0.28, scoiattolo: 0.4, vipera: 0.5, pipistrello: 0.35, cavalletta: 0.6, cinghiale: 0.26 };
+const CATCH: Partial<Record<Animal['kind'], number>> = { lepre: 0.45, topo: 0.6, farfalla: 0.65, capriolo: 0.3, lucertola: 0.55, biscia: 0.6, rana: 0.5, scardola: 0.45, trota: 0.35, luccio: 0.25, libellula: 0.3, effimera: 0.8, marmotta: 0.42, camoscio: 0.28, scoiattolo: 0.4, vipera: 0.5, pipistrello: 0.35, cavalletta: 0.6, cinghiale: 0.26, orso: 0.05, volpe: 0.35, riccio: 0.5, cicogna: 0.2, corvo: 0.15 };
 const LABEL: Partial<Record<Beast, string>> = {
   volpe: 'scatta', lupo: 'insegue con il branco', allocco: 'piomba in silenzio', rondine: 'caccia in volo', cicogna: 'affonda il becco', biscia: 'scivola verso una preda', lucertola: 'scatta su un insetto', corvo: 'plana su una preda',
   pipistrello: 'insegue l’eco di una preda', aquila: 'scende in picchiata', gruccione: 'caccia in volo', vipera: 'scatta e morde',
@@ -171,6 +179,24 @@ const PERCH: Partial<Record<Beast, string>> = { allocco: 'ascolta il buio', cinc
 const IDLE: Partial<Record<Beast, string>> = {
   lepre: 'drizza le orecchie', volpe: 'annusa l’aria', capriolo: 'alza la testa e ascolta', lupo: 'annusa l’aria', orso: 'si gratta contro un tronco', cicogna: 'sta ferma su una zampa', lucertola: 'prende il sole', biscia: 'prende il sole',
   camoscio: 'scruta la valle da una roccia', marmotta: 'fa la sentinella', vipera: 'prende il sole', cinghiale: 'si gratta contro un tronco',
+};
+
+/** Quanto sta davanti alla tana chi ne ha una con un cumulo o un lastrone sopra. */
+const DAVANTI: Partial<Record<Beast, number>> = { lupo: 9, volpe: 7, orso: 11 };
+const FANGO = 'si rotola nel fango';
+/** Ciò che ognuno fa per sé quando è tranquillo. */
+const ABITUDINI: Partial<Record<Beast, string[]>> = {
+  lupo: ['si gratta dietro l’orecchio', 'si stira e sbadiglia', 'si lecca il pelo'],
+  volpe: ['si gratta dietro l’orecchio', 'si stira e sbadiglia', 'si lecca il pelo'],
+  capriolo: ['si lecca il fianco', 'si gratta dietro l’orecchio'],
+  camoscio: ['si lecca il fianco', 'si gratta dietro l’orecchio'],
+  lepre: ['si lava il muso', 'si stira e sbadiglia', 'si gratta dietro l’orecchio'],
+  marmotta: ['si lava il muso', 'si stira e sbadiglia'],
+  topo: ['si lava il muso', 'si lava il muso'],
+  riccio: ['si gratta dietro l’orecchio'],
+  cinghiale: [FANGO, 'si stira e sbadiglia'],
+  orso: ['si alza in piedi ad annusare', FANGO.replace('nel fango', 'sull’erba'), 'si stira e sbadiglia'],
+  cicogna: ['si liscia le penne'],
 };
 
 /** Il comportamento dei vertebrati: casa, coppia, piccoli da nutrire, caccia e fuga. */
@@ -191,6 +217,8 @@ export class Fauna {
   /** Nidi con un padre in forze: imbocca la femmina che cova. */
   private fathers = new Set<number>();
   private hunters: Animal[] = [];
+  /** Morsi, ferite e fughe disperate. */
+  readonly lotta = new Lotta();
   /** Lupi, orsi e volpi in giro: chi ne ha paura li tiene d'occhio. */
   private feared: Animal[] = [];
   /** Le loro posizioni a inizio passo, una accanto all’altra. */
@@ -215,12 +243,15 @@ export class Fauna {
   constructor(w: World) {
     this.w = w;
   }
+  get cacciatori(): readonly Animal[] {
+    return this.hunters;
+  }
 
   /** Adulti che il territorio sostiene: il mondo grande ne porta di più, ma non quanto cresce lo spazio. */
   cap(kind: Beast): number {
     // Dopo un autunno di tante ghiande i topi si moltiplicano, dopo uno magro calano.
     const food = kind === 'topo' ? 0.7 + 0.75 * (this.w.yearPhase > 0.6 ? this.w.frutti.mast : this.w.frutti.lastMast) : 1;
-    return VERT[kind].cap * (this.w.scale > 1 ? (WIDER[kind] ?? 1.5) : 1) * food;
+    return VERT[kind].cap * quanti(kind, this.w.scale) * food;
   }
   leads(a: Animal): boolean {
     return this.chiefs.has(a.id);
@@ -288,7 +319,7 @@ export class Fauna {
 
   populate(kinds = Object.keys(START) as Beast[]): void {
     for (const kind of kinds) {
-      const n = Math.round((START[kind] * (this.w.scale > 1 ? (WIDER[kind] ?? 1.5) : 1)) / 2) * 2;
+      const n = Math.round((START[kind] * quanti(kind, this.w.scale)) / 2) * 2;
       // Se è inverno i migratori sono già lontani: arriveranno in primavera, quando ne mancherà uno.
       if (VERT[kind].migrates && this.w.yearPhase > 0.55) continue;
       for (let i = 0; i < n; i++) {
@@ -695,8 +726,42 @@ export class Fauna {
   }
 
   /** In viaggio gli uccelli tengono quota, poi scendono sulla meta. */
+  /** Il punto davanti all'ingresso di una tana grande, fuori dalla roccia o dal cumulo, e da che parte guarda. */
+  soglia(den: Den): { x: number; y: number; vx: number; vy: number; r: number } {
+    const { w } = this;
+    const i = w.acqua.sites.findIndex((o) => o.kind === 'grotta' && dist(o.x - den.x, o.y - den.y) < 3);
+    const o = i < 0 ? den : w.acqua.sites[i];
+    let [vx, vy] = w.rilievo.bocca(o.x, o.y, i < 0 ? den.id : i + 1);
+    if (i < 0 && den.tree) w.treesNear(den.x, den.y, 12, (t) => {
+      if (t.id !== den.tree) return;
+      // Tra le radici si entra dal lato opposto al tronco.
+      const l = dist(den.x - t.x, den.y - t.y) || 1;
+      vx += ((den.x - t.x) / l) * 0.9;
+      vy += ((den.y - t.y) / l) * 0.9;
+      [vx, vy] = w.rilievo.inVista(vx, vy);
+    });
+    const l = Math.hypot(vx, vy) || 1;
+    const r = i < 0 ? DAVANTI[den.kind] ?? 6 : 15;
+    return { x: o.x + (vx / l) * r, y: o.y + (vy / l) * r, vx: vx / l, vy: vy / l, r };
+  }
+
   private move(a: Animal & { kind: Beast }, x: number, y: number, z: number, speed: number): number {
     const d = dist(x - a.x, y - a.y);
+    if (DAVANTI[a.kind] && a.home && d < 60) {
+      const den = this.denById.get(a.home);
+      if (den && den.x === x && den.y === y) {
+        // Si entra dalla bocca, non attraverso la roccia: chi arriva da dietro ci gira attorno.
+        const s = this.soglia(den);
+        const [ax, ay] = [(a.x - x) / (d || 1), (a.y - y) / (d || 1)];
+        const verso = ax * s.vx + ay * s.vy;
+        if (d > s.r * 0.75 && verso < 0.8) {
+          const lato = ax * s.vy - ay * s.vx > 0 ? -1 : 1;
+          if (verso < 0.1) this.w.go(a, x - s.vy * lato * s.r * 1.25 + s.vx * s.r * 0.5, y + s.vx * lato * s.r * 1.25 + s.vy * s.r * 0.5, 0, speed);
+          else this.w.go(a, s.x, s.y, 0, speed);
+          return d;
+        }
+      }
+    }
     const far = d > 9;
     // Lo scoiattolo scende, attraversa di corsa e risale sul tronco.
     if (a.kind === 'scoiattolo') return this.w.go(a, x, y, d > 2.4 ? 0 : z, speed);
@@ -719,17 +784,32 @@ export class Fauna {
     // In letargo il corpo si raffredda e consuma pochissimo.
     if (v.sleeps && inWindow(w.yearPhase, v.sleeps)) return this.hibernate(a);
     // I geni e il posto fissano il conto: in quota il gelo costa, nell'arido costa la sete.
-    a.energy -= (DT / v.drain) * (asleep ? 0.35 : 1) * w.toll;
+    // Dove le prede sono rade chi va lontano a cercarle si tiene in piedi più a lungo con un pasto solo.
+    a.energy -= (DT / v.drain) * (asleep ? 0.35 : 1) * w.toll * (w.scale > 3 ? (RADO[a.kind] ?? 1) : 1);
     if (SETE[a.kind] && (w.tick + a.id) % 10 === 0) this.dry(a, SETE[a.kind]!, asleep);
     if (a.energy <= 0) return w.kill(a, a.thirst > 1.15 ? 'sete' : 'fame');
 
+    if (a.ferite > 0 && (w.tick + a.id) % 10 === 0) {
+      this.lotta.guarisce(w, a);
+      if (a.dead) return;
+    }
+    if (this.lotta.subisce(w, a) || this.lotta.stordito(w, a) || this.lotta.accorre(w, a)) return;
     if (this.escape(a) || this.shun(a)) return;
+    // Chi ha i denti nella preda non pensa ad altro.
+    if (a.state === AZZANNA || a.state === ACCERCHIA) {
+      const preda = w.animal(a.target);
+      if (preda && !preda.dead) return this.hunt(a, false);
+      this.calm(a);
+    }
+    if (a.pasto > 0) return this.mastica(a);
+    if (a.bocca && a.cargo <= 0) a.bocca = '';
     if (a.rival) return this.duel(a);
     if (v.sleeps && !v.bird && a.kind !== 'pipistrello' && a.home && !hidden(a) && a.energy > 0.15 && this.turnsBack(a)) return;
     if ((w.tick + a.id) % 10 === 0) {
       if (!hidden(a) && !asleep) this.relive(a);
       if (a.kind === 'lupo' && !a.errand) this.border(a);
     }
+    if (this.banchetto(a)) return;
     if (a.errand && this.errand(a)) return;
     if (v.migrates && this.leave(a, this.young(a.home).some((k) => !k.dead))) return;
 
@@ -742,14 +822,26 @@ export class Fauna {
         a.cargo = 0;
       } else {
         a.state = 'porta cibo ai piccoli';
-        if (this.move(a, den.x, den.y, den.z, v.run * 0.85) < 1) {
+        // Lupi e volpi lasciano la carne sulla soglia, dove i piccoli escono a prenderla.
+        const s = PASTO_FUORI.has(a.kind) ? this.soglia(den) : undefined;
+        const arrivato = s && dist(s.x - a.x, s.y - a.y) < s.r ? w.go(a, s.x, s.y, 0, v.run * 0.6) < 2 : this.move(a, den.x, den.y, den.z, v.run * 0.85) < 1;
+        if (arrivato) {
           const k = mouths.reduce((p, q) => (q.energy < p.energy ? q : p));
-          k.energy = Math.min(1, k.energy + a.cargo * 0.6);
+          if (PASTO_FUORI.has(a.kind)) this.spartisce(a, mouths);
+          else k.energy = Math.min(1, k.energy + a.cargo * 0.6);
           if (k.kind === 'cuculo' && a.kind !== 'cuculo') {
             w.scene(`cuculo-${den.id}`, 5, `${a.name} imbocca un piccolo di cuculo, più grande di lui`, a);
             w.noteOnce('imbocca', YEAR, `${a.name} porta bruchi senza sosta a un piccolo enorme che non è suo: è un cuculo.`, 'nota');
           }
           a.cargo = 0;
+          if (SBRANA[a.kind] && a.bocca) {
+            // La preda è più grande dei pulcini: il genitore resta sul nido a farla a pezzi per loro.
+            a.state = IMBECCA;
+            a.pasto = SBRANA[a.kind]!;
+            a.boccone = 0;
+            return;
+          }
+          a.bocca = '';
           a.state = 'esplora';
           a.timer = 0;
         }
@@ -788,7 +880,7 @@ export class Fauna {
     const awake = REPTILE.has(a.kind)
       ? !night && w.here > 0.3 && w.rain <= 0
       : v.night
-        ? (a.kind === 'pipistrello' ? w.light < (w.hour < 12 ? 0.02 : 0.5) : a.kind === 'topo' ? w.light < (w.hour < 12 ? 0.02 : 0.7) : w.hour < 8.2 || w.hour > 16.2) || (a.kind === 'lupo' && a.energy < 0.45)
+        ? (a.kind === 'pipistrello' ? w.light < (w.hour < 12 ? 0.02 : 0.5) : a.kind === 'topo' ? w.light < (w.hour < 12 ? 0.02 : 0.7) : w.hour < 8.2 || w.hour > 16.2) || (a.kind === 'lupo' && a.energy < 0.6)
           ? a.kind !== 'pipistrello' || w.rain <= 0.5
           : false
         : !night && w.rain <= (ANIMALS[a.kind].flies ? 0.5 : 99);
@@ -805,6 +897,8 @@ export class Fauna {
       }
       return;
     }
+    // Una preda in vista viene prima del sonno e del gironzolare.
+    if (this.occasione(a)) return this.hunt(a, v.carries && hungriest < 0.8 && a.energy > 0.4);
     if (this.trail(a)) return;
     // Chi è già a casa ci resta finché può; chi è uscito per fame non rientra al primo boccone.
     if (!awake && !parched && a.energy > (asleep || hidden(a) || a.state === HOME[a.kind].back ? 0.2 : 0.32)) {
@@ -842,7 +936,7 @@ export class Fauna {
     if (season && a.female && this.meet(a)) return;
     // Nella stagione giusta l'amore viene prima della fame, se non è troppa.
     if (season && !a.female && DUELS[a.kind] && this.challenge(a)) return;
-    if (season && w.courtship(a, this.range(a.kind) * (1 + 2.5 * this.need(a.kind)), v.walk * (a.kind === 'cuculo' ? 2.6 : 1.7))) return;
+    if (season && w.courtship(a, this.range(a.kind) * (1 + 2.5 * this.need(a.kind)), v.walk * (a.kind === 'cuculo' || (w.scale > 3 && !v.bird) ? 2.6 : 1.7))) return;
     // Chi ha smesso di mangiare aspetta di avere di nuovo fame, chi ha cominciato si sazia: senza questo scarto cambierebbe idea a ogni passo.
     if (a.energy < 0.66 || (a.energy < 0.8 && !LAZY.test(a.state))) return this.forage(a, false);
     this.idle(a);
@@ -882,7 +976,8 @@ export class Fauna {
   private dry(a: Animal & { kind: Beast }, s: Sete, asleep: boolean): void {
     const w = this.w;
     if (a.state === SIPS || a.state === SKIMS) return;
-    let t = a.thirst + (1 / s.ritmo) * (1 + Math.max(0, w.hereTemp - 18) * 0.06) * (asleep || hidden(a) ? 0.5 : 1) * (a.state === 'fugge' || a.vel > 11 ? 2 : 1) * (a.state === 'allatta' ? 2.5 : 1);
+    // Dove l'acqua è lontana ci si è abituati a farne a meno più a lungo.
+    let t = a.thirst + ((w.scale > 3 ? 0.72 : 1) / s.ritmo) * (1 + Math.max(0, w.hereTemp - 18) * 0.06) * (asleep || hidden(a) ? 0.5 : 1) * (a.state === 'fugge' || a.vel > 11 ? 2 : 1) * (a.state === 'allatta' ? 2.5 : 1);
     if (t > 0.05 && !hidden(a)) {
       const k = w.cell(a.x, a.y);
       if (w.snowAt(a.x, a.y) > 0.25) t -= t > 0.45 ? 0.2 : 0;
@@ -935,7 +1030,7 @@ export class Fauna {
       } else if (d < 1.5) this.toWater(a);
       return true;
     }
-    const d = this.move(a, a.tx, a.ty, 0, v.walk * (v.bird ? 1.6 : a.thirst > 0.95 || dist(a.tx - a.x, a.ty - a.y) > 50 ? 1.8 : 1.35));
+    const d = this.move(a, a.tx, a.ty, 0, v.walk * (v.bird ? 1.6 : dist(a.tx - a.x, a.ty - a.y) > 90 ? Math.min(2.4, (0.7 * v.run) / v.walk) : a.thirst > 0.95 || dist(a.tx - a.x, a.ty - a.y) > 50 ? 1.8 : 1.35));
     const flies = ANIMALS[a.kind].flies;
     if (d < 9 && (w.tick + a.id) % 5 === 0 && this.taken(a)) {
       this.toWater(a);
@@ -1034,7 +1129,7 @@ export class Fauna {
   private child(a: Animal & { kind: Beast }): void {
     const w = this.w;
     const v = VERT[a.kind];
-    a.state = HOME[a.kind].inside;
+    if (!this.fuori(a)) a.state = HOME[a.kind].inside;
     if (a.kind === 'cuculo' && a.age < 14 && (w.tick + a.id) % 20 === 0) this.oust(a);
     a.energy -= (DT / (v.drain * 0.9)) * w.toll;
     if (a.energy <= 0) return w.kill(a, 'fame');
@@ -1210,6 +1305,8 @@ export class Fauna {
       // Chi ha già incontrato una volpe la riconosce prima, e quella volpe prima ancora.
       if (!running) d /= w.mente.knows(w, a, b);
       if (d >= near) continue;
+      // Dietro un dosso, un tronco o la nebbia non lo si vede: restano le orecchie, che arrivano a metà strada.
+      if (!running && d > foes.near * 0.5 && !w.vista.vede(a, b)) continue;
       near = d;
       far = near * 1.35 + LEAP;
       foe = b;
@@ -1231,6 +1328,14 @@ export class Fauna {
       }
     }
     const hunted = foe?.target === a.id;
+    if (a.kind === 'orso') {
+      if (!foe) return false;
+      a.state = STANDS;
+      a.moving = false;
+      a.dir += Math.atan2(Math.sin(Math.atan2(foe.y - a.y, foe.x - a.x) - a.dir), Math.cos(Math.atan2(foe.y - a.y, foe.x - a.x) - a.dir)) * 0.3;
+      w.scene(`orso-${a.id}`, 11, `Il branco circonda l’orso ${a.name}`, a);
+      return true;
+    }
     // Se chi lo spaventa non se ne va, dopo un po' i nervi cedono.
     const snaps = a.state === STILL && a.fear > 0.98 && w.rng.chance(0.06 * DT);
     if (foe && !running && !snaps && FREEZES.has(a.kind) && !hunted && cover > 0.3 && near > foes.near * 0.42) {
@@ -1349,7 +1454,7 @@ export class Fauna {
         // Chi dorme fa meno paura, chi striscia nell'erba non si vede: di quello si accorge la fuga, tardi.
         if (SLEEP.test(b.state)) d *= 2;
         else if (b.state === CREEP) d *= 2.4;
-        if (d >= least) continue;
+        if (d >= least || (d > 14 && !w.vista.vede(a, b))) continue;
         least = d;
         foe = b;
       }
@@ -1393,7 +1498,7 @@ export class Fauna {
       a.timer -= DT;
       return a.timer > 0 || this.calm(a);
     }
-    if (a.state === 'carica il lupo') return this.calm(a);
+    if (a.state === 'carica il lupo' || a.state === STANDS) return this.calm(a);
     return false;
   }
   private calm(a: Animal): false {
@@ -1936,6 +2041,158 @@ export class Fauna {
     else a.energy = Math.min(1, a.energy + amount);
   }
 
+  /** Una preda piccola non sparisce: la si tiene in bocca, la si mangia con calma o la si porta via intera. */
+  private afferra(a: Animal & { kind: Beast }, prey: Animal, amount: number, provide: boolean): void {
+    this.gain(a, provide || !MASTICA.has(a.kind) ? amount : 0, provide);
+    if (!MASTICA.has(a.kind) || (!isBeast(prey) && prey.kind !== 'rana' && !isFish(prey.kind))) {
+      if (!provide && MASTICA.has(a.kind)) this.gain(a, amount, false);
+      return;
+    }
+    a.bocca = prey.kind;
+    if (provide) return;
+    a.boccone = amount;
+    a.pasto = Math.min(9, 1.6 + 7 * amount);
+  }
+  private mastica(a: Animal & { kind: Beast }): void {
+    const w = this.w;
+    const den = a.state === IMBECCA ? this.denById.get(a.home) : undefined;
+    // Chi ha preso in volo prima si posa.
+    if (!den && a.z > 0.5 && ANIMALS[a.kind].flies) {
+      a.state = 'atterra con la preda';
+      w.go(a, a.x + Math.cos(a.dir) * 2, a.y + Math.sin(a.dir) * 2, 0, VERT[a.kind].walk * 0.5);
+      if (a.z > 0.5 && !w.isWater(a.x, a.y)) return;
+    }
+    if (den) {
+      const k = this.young(den.id).find((o) => !o.dead);
+      if (k && k.kind !== 'uovo') a.dir = Math.atan2(k.y - a.y, k.x - a.x);
+    } else a.state = a.kind === 'biscia' || a.kind === 'vipera' ? 'inghiotte la preda intera' : 'mangia la preda';
+    a.moving = false;
+    a.vel = 0;
+    const morso = Math.min(a.boccone, (a.boccone * DT) / Math.max(DT, a.pasto));
+    a.boccone -= morso;
+    a.energy = Math.min(1, a.energy + morso);
+    a.pasto -= DT;
+    if (a.pasto > 0) return;
+    a.energy = Math.min(1, a.energy + a.boccone);
+    a.pasto = a.boccone = 0;
+    a.bocca = '';
+    this.calm(a);
+  }
+
+  /** La preda grande è finita: resta a terra, e chi l'ha abbattuta ci mangia sopra. */
+  abbattuta(a: Animal & { kind: Beast }, prey: Animal & { kind: Beast }): void {
+    const w = this.w;
+    w.paura.catches++;
+    w.paura.scare(prey.x, prey.y, 0.45);
+    const branco = this.hunters.filter((h) => h.kind === a.kind && h.home === a.home && !h.dead && dist(h.x - prey.x, h.y - prey.y) < 60);
+    for (const h of branco) {
+      w.tell(h, h === a ? `ha preso ${VERT[prey.kind].article}, ${prey.name}` : `ha abbattuto ${VERT[prey.kind].article} con il branco: ${prey.name}`);
+      w.mente.remember(w, h, { of: 'cibo', what: 'preda', x: prey.x, y: prey.y, kind: prey.kind, name: prey.name, force: 0.7 });
+      if (h.target === prey.id) h.target = 0;
+      if (h.state === AZZANNA || h.state === ACCERCHIA) this.calm(h);
+      h.timer = 2;
+    }
+    if (prey.ill && prey.kind === 'capriolo') w.noteOnce('selezione', YEAR, `Il branco ha scelto ${prey.name}, che era malat${prey.female ? 'a' : 'o'}. Togliendo i malati, i lupi proteggono anche i caprioli sani.`, 'nota');
+    const resta = w.corpses.length;
+    w.eat(a.kind, prey, a);
+    w.carcass(prey, 1, a.home);
+    // Di un piccolo non resta quasi niente.
+    if (w.corpses.length === resta) this.afferra(a, prey, MEAL[prey.kind] ?? 0.2, false);
+    if (prey.kind === 'capriolo') w.noteOnce('capriolo', YEAR / 3, `Il branco di ${a.name} ha preso il capriolo ${prey.name}. Dopo i lupi mangeranno volpi, corvi, insetti e terra.`, 'morte');
+    if (prey.kind === 'orso') w.note(`Il branco di ${a.name} ha abbattuto l’orso ${prey.name}. Ci sono voluti tutti, e nessuno ne è uscito fresco.`, 'morte');
+    if (prey.kind === 'camoscio') w.noteOnce('camoscio', YEAR / 3, `Il branco di ${a.name} ha sorpreso il camoscio ${prey.name} lontano dalle rocce.`, 'morte');
+    if (prey.kind === 'cinghiale') w.noteOnce('cinghiale', YEAR / 3, `Il cinghiale ${prey.name} si è difeso fino all’ultimo. Ora il branco di ${a.name} mangia, e resterà qui finché c’è carne.`, 'morte');
+  }
+
+  /** Dopo la caccia il branco resta sulla preda: prima si mangia, poi si porta la carne a chi aspetta nella tana. */
+  private banchetto(a: Animal & { kind: Beast }): boolean {
+    if (a.kind !== 'lupo' || !a.home || a.target || a.cargo > 0 || hidden(a) || SLEEP.test(a.state) || a.thirst > 1.15) return false;
+    const w = this.w;
+    let c: Corpse | undefined;
+    let near = 420;
+    for (const o of w.corpses) {
+      if (o.di !== a.home || o.meat <= 0.04 * o.full) continue;
+      const d = dist(o.x - a.x, o.y - a.y);
+      if (d < near) {
+        near = d;
+        c = o;
+      }
+    }
+    if (!c) return false;
+    const mangia = a.state === MANGIA || a.state === 'aspetta il suo turno';
+    if (a.energy < (mangia ? 0.97 : near < 40 ? 0.88 : 0.75)) return this.scavenge(a, false, c);
+    if (mature(a) && a.energy > 0.5 && this.young(a.home).some((k) => !k.dead && k.kind !== 'uovo' && k.energy < (a.stay > 0 && mangia ? 0.97 : 0.85))) return this.scavenge(a, true, c);
+    if (near > 22 || c.t > 45) return false;
+    // Sazi, ci si sdraia lì accanto e ci si pulisce il muso.
+    a.state = 'si lecca il muso accanto alla preda';
+    a.moving = false;
+    a.vel = 0;
+    return true;
+  }
+
+  /** La carne arriva alla tana: i piccoli escono e se la contendono. */
+  private spartisce(a: Animal & { kind: Beast }, mouths: Animal[]): void {
+    const w = this.w;
+    const cosa = a.bocca || 'carne';
+    let resta = a.cargo * 0.6;
+    // Prima il più affamato; quel che avanza passa agli altri.
+    for (const k of [...mouths].sort((p, q) => p.energy - q.energy)) {
+      const e = Math.min(resta, 1 - k.energy);
+      k.energy += e;
+      resta -= e;
+      k.pasto = 5 + (k.id % 3);
+      k.bocca = 'carne';
+    }
+    const den = this.denById.get(a.home)!;
+    const s = this.soglia(den);
+    a.errand = { why: 'guarda', x: s.x + s.vx * 8 - s.vy * (a.id % 2 ? 5 : -5), y: s.y + s.vy * 8 + s.vx * (a.id % 2 ? 5 : -5), who: mouths[0].id, name: mouths[0].name, until: w.time + 8, hold: 3, label: 'lascia la carne ai piccoli' };
+    w.scene(`carne-${den.id}`, 9, `${a.name} porta ${cosa === 'carne' ? 'un pezzo di carne' : VERT[cosa as Beast]?.article ?? 'una preda'} ai piccoli`, a);
+    w.noteOnce(`carne-${a.kind}`, YEAR / 2, `${a.name}, ${VERT[a.kind].article}, è tornat${a.female ? 'a' : 'o'} alla tana con ${cosa === 'carne' ? 'un pezzo di carne in bocca' : `${VERT[cosa as Beast]?.article ?? 'una preda'} in bocca`}: i piccoli sono usciti a contendersela.`, 'nascita', a);
+  }
+
+  /** I piccoli di lupo e volpe stanno anche davanti alla tana: a mangiare ciò che arriva, a giocare quando è tranquillo. Vero se sono fuori. */
+  private fuori(a: Animal & { kind: Beast }): boolean {
+    if (!PASTO_FUORI.has(a.kind)) return false;
+    const w = this.w;
+    const den = this.denById.get(a.home);
+    const v = VERT[a.kind];
+    const gioca = a.pasto <= 0 && !!den && a.age > v.wean * 0.4 && a.energy > 0.45 && w.rain <= 0 && w.hereTemp > -2 && Math.sin(w.time * 0.13 + a.home) > 0.25 && !this.feared.some((b) => b.home !== a.home && dist(b.x - den.x, b.y - den.y) < 60);
+    if (!den || (a.pasto <= 0 && !gioca)) {
+      if (den && dist(a.x - den.x, a.y - den.y) > 0.6) {
+        a.state = 'rientra nella tana';
+        if (w.go(a, den.x, den.y, den.z, v.walk) > 0.6) return true;
+        a.x = den.x;
+        a.y = den.y;
+        a.z = den.z;
+      }
+      a.moving = false;
+      a.bocca = '';
+      return false;
+    }
+    if (a.pasto <= 0) a.bocca = '';
+    const s = this.soglia(den);
+    if (gioca) {
+      // Corse in tondo, agguati ai fratelli, rotoloni.
+      a.state = 'gioca davanti alla tana';
+      const h = w.time * 0.9 * (a.id % 2 ? 1 : -1) + a.id * 1.7;
+      const r = 5 + 3 * Math.sin(w.time * 0.31 + a.id);
+      if (Math.sin(w.time * 0.7 + a.id * 2.1) > -0.35) w.go(a, s.x + s.vx * 2 + Math.cos(h) * r, s.y + s.vy * 2 + Math.sin(h) * r * 0.7, 0, v.walk * 1.1);
+      else a.moving = false;
+      return true;
+    }
+    a.pasto = Math.max(0, a.pasto - DT);
+    a.state = 'mangia la carne portata dai grandi';
+    // In cerchio attorno al pezzo di carne, davanti all'ingresso.
+    const h = a.id * 2.4;
+    const [x, y] = [s.x + Math.cos(h) * 3.2, s.y + Math.sin(h) * 2.6];
+    if (dist(x - a.x, y - a.y) > 0.7) w.go(a, x, y, 0, v.walk);
+    else {
+      a.moving = false;
+      a.dir = Math.atan2(s.y - a.y, s.x - a.x);
+    }
+    return true;
+  }
+
   private forage(a: Animal & { kind: Beast }, provide: boolean): void {
     const w = this.w;
     if (!provide && HOARD.has(a.kind) && this.dig(a)) return;
@@ -1976,17 +2233,17 @@ export class Fauna {
 
   /** Se accanto alla carcassa c’è già qualcuno di più grosso. */
   private bossed(a: Animal, c: Corpse, mine: number): boolean {
-    const bigger = (b: Animal): boolean => !b.dead && b !== a && RANK[b.kind as Beast]! > mine && dist(b.x - c.x, b.y - c.y) < 5;
+    const bigger = (b: Animal): boolean => !b.dead && b !== a && RANK[b.kind as Beast]! > mine && dist(b.x - c.x, b.y - c.y) < 10;
     for (const b of this.hunters) if (bigger(b)) return true;
     for (const b of this.w.animals) if (b.kind === 'orso' && bigger(b)) return true;
     return false;
   }
   /** Una carcassa sfama molti: prima i grossi, poi volpi e corvi. */
-  private scavenge(a: Animal & { kind: Beast }, provide: boolean): boolean {
+  private scavenge(a: Animal & { kind: Beast }, provide: boolean, mia?: Corpse): boolean {
     const w = this.w;
-    let c: Corpse | undefined;
-    let near = a.kind === 'corvo' ? 260 : ANIMALS[a.kind].sense * 1.6;
-    for (const o of w.corpses) {
+    let c = mia;
+    let near = mia ? dist(mia.x - a.x, mia.y - a.y) : a.kind === 'corvo' ? 260 : ANIMALS[a.kind].sense * 1.6;
+    if (!mia) for (const o of w.corpses) {
       if (o.meat <= 0) continue;
       const d = dist(o.x - a.x, o.y - a.y);
       if (d < near) {
@@ -1997,13 +2254,27 @@ export class Fauna {
     if (!c) return false;
     const v = VERT[a.kind];
     const mine = RANK[a.kind]!;
-    const boss = near < 14 && a.energy > 0.12 && this.bossed(a, c, mine);
-    // Ognuno ha il suo lato della carcassa, e chi aspetta fa cerchio più in là.
-    const h = a.id * 2.4;
-    const off = boss ? 10 + (a.id % 3) * 2.5 : VERT[a.kind].bird ? 2 : 3.4;
+    const boss = near < 20 && a.energy > 0.12 && this.bossed(a, c, mine);
+    // Ognuno mangia dal lato da cui arriva, e si scosta da chi c'è già: nessuno scavalca la preda. Chi aspetta fa cerchio più in là.
+    let h = a.id * 2.4;
+    if (near < 24 && !v.bird) {
+      h = Math.atan2(a.y - c.y, a.x - c.x);
+      let spinta = 0;
+      for (const b of w.fauna.cacciatori) {
+        if (b === a || b.dead || hidden(b) || dist(b.x - c.x, b.y - c.y) > 14 || (b.state !== MANGIA && b.state !== 'fiuta una carcassa')) continue;
+        const g = h - Math.atan2(b.y - c.y, b.x - c.x);
+        const l = Math.atan2(Math.sin(g), Math.cos(g));
+        if (Math.abs(l) < 0.95) spinta += (l || a.id - b.id) > 0 ? 0.95 - Math.abs(l) : Math.abs(l) - 0.95;
+      }
+      h += Math.max(-0.6, Math.min(0.6, spinta * 0.6));
+    }
+    // Il muso arriva sul corpo, non sopra: conta quanto è lungo chi giace e quanto chi mangia.
+    const s = SIZE[c.kind as Beast] ?? 6;
+    const bordo = 1 / Math.hypot(Math.cos(h - c.dir) / (0.26 * s), Math.sin(h - c.dir) / (0.12 * s));
+    const off = bordo + (v.bird ? 0.12 : 0.33) * SIZE[a.kind] + (boss ? 7 + (a.id % 3) * 2.5 : 0);
     const [gx, gy] = [c.x + Math.cos(h) * off, c.y + Math.sin(h) * off];
-    const stays = (a.state === 'mangia una carcassa' || a.state === 'aspetta il suo turno') && dist(gx - a.x, gy - a.y) < 2;
-    if (!stays && this.move(a, gx, gy, 0, v.walk * 1.4) > 1) {
+    const stays = (a.state === MANGIA || a.state === 'aspetta il suo turno') && dist(gx - a.x, gy - a.y) < 2;
+    if (!stays && this.move(a, gx, gy, 0, mia && near > 30 ? v.run * 0.5 : v.walk * 1.4) > 1) {
       a.state = a.kind === 'corvo' ? 'ha visto una carcassa' : 'fiuta una carcassa';
       return true;
     }
@@ -2013,7 +2284,7 @@ export class Fauna {
       a.state = 'aspetta il suo turno';
       return true;
     }
-    a.state = 'mangia una carcassa';
+    a.state = MANGIA;
     if ((w.tick + a.id) % 30 === 0) {
       w.mente.remember(w, a, { of: 'cibo', what: 'carcassa', x: c.x, y: c.y, kind: c.kind, force: 0.7 });
       // I corvi si passano la voce.
@@ -2024,6 +2295,7 @@ export class Fauna {
     if (!provide) a.energy = Math.min(1, a.energy + bite);
     else if ((a.stay = Math.max(0, a.stay) + bite) > 0.25) {
       a.cargo = 0.7;
+      a.bocca = 'carne';
       a.stay = 0;
     }
     if (a.kind === 'corvo') w.noteOnce('corvi', YEAR, 'I corvi hanno trovato una carcassa e chiamano gli altri: nulla va sprecato.', 'nota');
@@ -2246,33 +2518,35 @@ export class Fauna {
     if (prey && isBeast(prey) && !v.bird && a.state !== LOST && (w.tick + a.id) % 5 === 0) {
       // Una preda ferma nel folto sparisce: resta solo il punto dove la si è vista.
       const d = dist(prey.x - a.x, prey.y - a.y);
-      if (d > 3.5 && d > v.sight * a.genes.sense * 0.8 * w.paura.shows(w, a, prey) && !w.rng.chance(0.25)) {
+      const sparita = STALKS.has(a.kind) ? d > ACCANTO && !w.vista.vede(a, prey) : d > 3.5 && d > v.sight * a.genes.sense * 0.8 * w.paura.shows(w, a, prey);
+      if (sparita && !w.rng.chance(STALKS.has(a.kind) ? 0.5 : 0.25)) {
         a.tx = prey.x + w.rng.gauss() * 6;
         a.ty = prey.y + w.rng.gauss() * 5;
         a.state = LOST;
         a.target = 0;
-        a.timer = 9;
+        // Va fino a dove l'ha vista l'ultima volta, e lì cerca.
+        a.timer = 9 + d / (v.run * 0.5);
         prey = undefined;
       }
     }
     if (a.state === LOST) {
       // La volpe e il lupo fiutano ancora un po' intorno, poi lasciano perdere.
-      const found = (w.tick + a.id) % 10 === 0 ? this.sniff(a, 7) : undefined;
+      const found = (w.tick + a.id) % 10 === 0 ? this.scorge(a) ?? this.sniff(a, 12) : undefined;
       if (found) {
         prey = found;
         a.target = found.id;
-        a.timer = 8;
+        a.timer = a.kind === 'lupo' ? 20 : 9;
         a.state = CREEP;
       } else {
         if (a.timer <= 0) a.state = 'esplora';
-        else if (w.go(a, a.tx, a.ty, 0, v.walk * 1.2) < 1.5) {
+        else if (w.go(a, a.tx, a.ty, 0, dist(a.tx - a.x, a.ty - a.y) > 25 ? v.run * 0.5 : v.walk * 1.2) < 1.5) {
           a.tx = a.x + w.rng.gauss() * 9;
           a.ty = a.y + w.rng.gauss() * 7;
         }
         return;
       }
     }
-    if (prey && a.breath < 0.08 && !v.bird) {
+    if (prey && a.breath < 0.08 && !v.bird && !assalito(prey)) {
       // Il fiato è finito.
       prey = undefined;
       a.target = 0;
@@ -2285,12 +2559,14 @@ export class Fauna {
       a.target = 0;
       a.timer = 3;
     }
-    if (!prey && a.timer <= 0 && (w.tick + a.id) % 8 === 0) {
+    if (!prey && a.timer <= 0 && (w.tick + a.id) % 8 === 0 && !(prey = this.scorge(a))) {
       let top = 0;
       w.around(a.x, a.y, v.sight * a.genes.sense, (b, d) => {
-        let s = this.appetite(a.kind, b) / (8 + d);
+        let s = this.appetite(a, b) / (8 + d);
         if (s <= top || b === a || hidden(b)) return;
         if (isBeast(b)) {
+          // Chi caccia a terra ha già guardato lontano; gli altri vedono solo ciò che non è coperto. L'allocco e il pipistrello ascoltano.
+          if (STALKS.has(a.kind) || (d > ACCANTO && a.kind !== 'allocco' && a.kind !== 'pipistrello' && w.vista.scoperto(a, b, d) < 0.15)) return;
           // Allo scoperto e in movimento si è visti da lontano, fermi nel folto quasi per niente.
           if (d > v.sight * a.genes.sense * w.paura.shows(w, a, b)) return;
           // I cacciatori scelgono i deboli: malati, vecchi, sfiniti.
@@ -2302,17 +2578,15 @@ export class Fauna {
           const h = w.localHue(b.x, b.y);
           if (h >= 0 && d > v.sight * a.genes.sense * (0.2 + 1.7 * hueDist(h, b.genes.hue))) return;
         }
-        if (s > 0 && b.kind === 'camoscio' && w.terra.rock[w.cell(b.x, b.y)] > CLIFF && a.kind === 'lupo') return;
         if (s > top) {
           top = s;
           prey = b;
         }
       });
-      const found = prey as Animal | undefined;
-      if (found) {
-        a.target = found.id;
-        a.timer = a.kind === 'lupo' ? 34 : a.kind === 'volpe' ? 15 : 9;
-      }
+    }
+    if (prey && a.target !== prey.id) {
+      a.target = prey.id;
+      a.timer = a.kind === 'lupo' ? 34 : a.kind === 'volpe' ? 15 : 9;
     }
     if (!prey) {
       a.target = 0;
@@ -2339,8 +2613,9 @@ export class Fauna {
         }
         if ((a.kind === 'lupo' || a.kind === 'volpe') && a.stay > 0) {
           a.stay -= DT;
-          if (w.go(a, a.tx, a.ty, 0, v.walk * 1.1) < 2) a.stay = 0;
-        } else this.stroll(a);
+          if (w.go(a, a.tx, a.ty, 0, v.walk * (a.energy < 0.6 ? 1.5 : 1.1)) < 2) a.stay = 0;
+        } else if (STALKS.has(a.kind) && w.scale > 1) this.perlustra(a);
+        else this.stroll(a);
         a.timer = t;
       }
       // Nel buio le zanzare sciamano: al pipistrello la notte deve bastare fino a quella dopo.
@@ -2352,12 +2627,18 @@ export class Fauna {
     const d0 = dist(prey.x - a.x, prey.y - a.y);
     const cat = a.kind === 'volpe' || a.kind === 'lupo' || a.kind === 'biscia' || a.kind === 'vipera';
     const stalking = cat && d0 > (a.kind === 'lupo' ? 17 : a.kind === 'biscia' || a.kind === 'vipera' ? 3 : 10) && prey.state !== 'fugge';
-    a.state = stalking ? CREEP : LABEL[a.kind] ?? 'punta una preda';
-    const run = stalking || a.kind === 'cicogna' ? v.walk * 0.9 : v.run * (v.bird ? 1 : 0.6 + 0.4 * Math.min(1, a.breath * 2.5));
+    // Vista da lontano, prima si accorcia al trotto; solo quando è a tiro ci si acquatta.
+    const trotta = stalking && d0 > (a.kind === 'lupo' ? 70 : 45);
+    // Il tempo di avvicinarsi non conta come inseguimento.
+    if (stalking && STALKS.has(a.kind)) a.timer += DT * (trotta ? 0.85 : 0.6);
+    a.state = trotta ? SPOTS : stalking ? CREEP : LABEL[a.kind] ?? 'punta una preda';
+    const run = trotta ? v.run * 0.6 : stalking && STALKS.has(a.kind) && d0 > 32 ? v.walk * 1.4 : stalking || a.kind === 'cicogna' ? v.walk * 0.9 : v.run * (v.bird ? 1 : 0.6 + 0.4 * Math.min(1, a.breath * 2.5));
     if (!stalking && !v.bird) a.breath = Math.max(0, a.breath - DT / (WIND[a.kind] ?? 16));
     if (!stalking && isBeast(prey) && VERT[prey.kind].mass > 0.04 && (v.mass > 0.5 || a.kind === 'allocco')) {
       w.scene(`caccia-${prey.id}`, 6 + Math.min(4, VERT[prey.kind].mass), `${VERT[a.kind].article.replace(/^./, (c) => c.toUpperCase())} insegue ${VERT[prey.kind].article}: ${a.name} contro ${prey.name}`, prey);
     }
+    // Una preda grande non cade al primo contatto: si comincia a mordere.
+    if (a.kind === 'lupo' && isBeast(prey) && grossa(prey) && prey.z < 1.2 && d0 < (assalito(prey) ? 14 : braccio(a, prey, 0.6) + 0.8)) return this.lotta.assalta(w, a, prey);
     let [gx, gy] = [prey.x, prey.y];
     if (a.kind === 'lupo' && d0 > 9 && d0 < 60) {
       // Il branco si apre a ventaglio: chi insegue spinge, gli altri tagliano la strada.
@@ -2388,15 +2669,14 @@ export class Fauna {
         w.paura.scare(prey.x, prey.y, 0.45);
         w.tell(a, `ha preso ${VERT[prey.kind].article}, ${prey.name}`);
         w.mente.remember(w, a, { of: 'cibo', what: 'preda', x: prey.x, y: prey.y, kind: prey.kind, name: prey.name, force: 0.7 });
-        if (prey.ill && prey.kind === 'capriolo') w.noteOnce('selezione', YEAR, `Il branco ha scelto ${prey.name}, che era malat${prey.female ? 'a' : 'o'}. Togliendo i malati, i lupi proteggono anche i caprioli sani.`, 'nota');
       }
       if (a.kind === 'cinciallegra' && prey.kind === 'farfalla') w.stirpe.taken(w, prey);
       w.eat(a.kind, prey, a);
-      if (prey.kind === 'capriolo' || prey.kind === 'camoscio' || prey.kind === 'cinghiale') w.carcass(prey, 0.85);
-      this.gain(a, MEAL[prey.kind] ?? 0.2, provide);
+      // Un'aquila non solleva un camoscetto: lo mangia dov'è, e ne resta per gli altri.
+      if (prey.kind === 'camoscio') w.carcass(prey, 0.85);
+      this.afferra(a, prey, MEAL[prey.kind] ?? 0.2, provide);
       a.timer = 2;
-      if (prey.kind === 'capriolo') w.noteOnce('capriolo', YEAR / 3, `Il branco di ${a.name} ha preso il capriolo ${prey.name}. Dopo i lupi mangeranno volpi, corvi, insetti e terra.`, 'morte');
-      if (prey.kind === 'camoscio' && a.kind === 'lupo') w.noteOnce('camoscio', YEAR / 3, `Il branco di ${a.name} ha sorpreso il camoscio ${prey.name} lontano dalle rocce.`, 'morte');
+      if (prey.kind === 'topo' && a.kind === 'lupo') w.noteOnce('lupo-topo', YEAR, `Il lupo ${a.name} non trovava altro: ha mangiato un topo.`, 'morte');
       if (a.kind === 'aquila') w.noteOnce(`aquila-${prey.kind}`, YEAR, `Un’ombra corre sul pendio: l’aquila ${a.name} ha preso ${VERT[prey.kind as Beast]?.article ?? 'una preda'}.`, 'morte');
       if (a.kind === 'gruccione' && (prey.kind === 'ape' || prey.kind === 'vespa')) w.noteOnce(`pungiglione-${prey.kind}`, YEAR, prey.kind === 'ape' ? `Il gruccione ${a.name} batte un’ape sul ramo per toglierle il pungiglione, poi la mangia.` : `Il gruccione ${a.name} ha preso un calabrone asiatico: è uno dei pochi che ci riescono.`, 'nota');
       if (prey.kind === 'lepre' && a.kind !== 'aquila') w.noteOnce('lepre', YEAR / 2, `${a.kind === 'lupo' ? 'Il lupo' : 'La volpe'} ${a.name} ha preso la lepre ${prey.name}.`, 'morte');
@@ -2406,18 +2686,91 @@ export class Fauna {
       a.timer = 4;
     }
   }
+  /**
+   * Chi passa con una preda sotto gli occhi non tira dritto: la caccia anche se non era uscito per quello.
+   * Fa eccezione chi è sazio, chi non ha fiato e chi ha già una carcassa da finire.
+   */
+  private occasione(a: Animal & { kind: Beast }): boolean {
+    if (!STALKS.has(a.kind) || hidden(a) || SLEEP.test(a.state) || a.thirst > 1.1) return false;
+    if (a.target ? this.w.animal(a.target) : a.state === LOST) return true;
+    const w = this.w;
+    if ((w.tick + a.id) % 8 || a.energy > SAZIO || a.breath < 0.4 || (a.timer > 0 && a.state === 'manca la preda')) return false;
+    if (!mature(a) && a.energy > 0.5) return false;
+    if (w.corpses.some((c) => c.meat > 0.4 && dist(c.x - a.x, c.y - a.y) < 110)) return false;
+    const preda = this.scorge(a);
+    if (!preda) return false;
+    a.target = preda.id;
+    a.timer = a.kind === 'lupo' ? 34 : 15;
+    a.stay = 0;
+    a.crush = 0;
+    return true;
+  }
+
+  /** La preda migliore tra quelle che ha davvero sotto gli occhi, da qui all'orizzonte. Nel branco basta che la veda uno. */
+  private scorge(a: Animal & { kind: Beast }): Animal | undefined {
+    if (!STALKS.has(a.kind)) return undefined;
+    const w = this.w;
+    this.conta(a);
+    const viste: [number, Animal][] = [];
+    for (const kind of PREDE[a.kind]!) for (const b of this.others(kind)) {
+      if (b === a || b.dead || b.gone || hidden(b)) continue;
+      const d = dist(b.x - a.x, b.y - a.y);
+      let s = this.appetite(a, b) / (30 + d);
+      if (s <= 0 || d > w.vista.portata(a, b)) continue;
+      // Si scelgono i deboli: malati, sfiniti.
+      if (b.ill) s *= 1 + b.ill.load;
+      if (b.energy < 0.25) s *= 1.3;
+      // L'odore del sangue si segue da lontano.
+      if (b.ferite > 0.1) s *= 1 + 2 * b.ferite;
+      viste.push([s, b]);
+    }
+    if (a.kind === 'lupo') for (const m of this.hunters) {
+      if (m === a || m.kind !== 'lupo' || m.home !== a.home || !m.target || dist(m.x - a.x, m.y - a.y) > 170) continue;
+      const b = w.animal(m.target);
+      if (b && !b.dead && !hidden(b) && this.appetite(a, b) > 0.5) return b;
+    }
+    // Dalla più invitante in giù, la prima che si vede: tirare la linea costa, e quasi sempre ne basta una.
+    viste.sort((p, q) => q[0] - p[0] || p[1].id - q[1].id);
+    for (const [, b] of viste) if (w.vista.vede(a, b)) return b;
+    return undefined;
+  }
+  /** Quanti lupi del suo branco ha vicino, lui compreso. */
+  #branco = 1;
+  private conta(a: Animal): void {
+    this.#branco = 1;
+    if (a.kind === 'lupo') for (const m of this.hunters) if (m !== a && m.kind === 'lupo' && m.home === a.home && mature(m) && dist(m.x - a.x, m.y - a.y) < 140) this.#branco++;
+  }
+
+  /** Senza tracce non si gira in tondo: si trotta lontano, da un crinale all'altro, guardandosi intorno. */
+  private perlustra(a: Animal & { kind: Beast }): void {
+    const w = this.w;
+    const lungo = a.kind === 'lupo' ? 170 : 90;
+    for (let i = 0; i < 5; i++) {
+      const h = a.dir + w.rng.gauss() * (0.6 + i * 0.5);
+      const d = lungo * w.rng.range(0.5, 1.2);
+      const [x, y] = [a.x + Math.cos(h) * d, a.y + Math.sin(h) * d];
+      if (!w.inside(x, y, 16) || !w.firm(x, y) || w.steep(x, y) > 1) continue;
+      a.tx = x;
+      a.ty = y;
+      a.stay = d / VERT[a.kind].walk;
+      return;
+    }
+    this.stroll(a);
+  }
+
   /** Chi caccia a terra sente l'odore: la preda più vicina entro un raggio, anche nascosta. */
   private sniff(a: Animal & { kind: Beast }, r: number): Animal | undefined {
     let best: Animal | undefined;
     let top = 0;
-    for (const kind of a.kind === 'lupo' ? (['capriolo', 'cinghiale', 'lepre'] as const) : (['lepre', 'topo', 'marmotta'] as const)) {
+    this.conta(a);
+    for (const kind of PREDE[a.kind] ?? []) {
       for (const b of this.others(kind)) {
         if (b.dead || hidden(b)) continue;
         const dx = b.x - a.x;
         if (dx > r || dx < -r) continue;
         const d = dist(dx, b.y - a.y);
         if (d >= r) continue;
-        const s = this.appetite(a.kind, b) / (12 + d);
+        const s = (this.appetite(a, b) * (1 + 2 * b.ferite)) / (12 + d);
         if (s <= top) continue;
         top = s;
         best = b;
@@ -2427,7 +2780,8 @@ export class Fauna {
   }
 
   /** Quanto una preda è invitante, e quanto si fa notare. */
-  private appetite(kind: Beast, b: Animal): number {
+  private appetite(a: Animal & { kind: Beast }, b: Animal): number {
+    const { kind } = a;
     if (kind === 'cinciallegra') {
       if (b.kind === 'bruco') return 0.7 + b.load * 0.5;
       if (b.kind === 'crisalide') return this.w.season === 3 ? 0.4 : 0.15;
@@ -2441,7 +2795,8 @@ export class Fauna {
     if (kind === 'allocco') return b.kind === 'topo' ? 1 : b.kind === 'rana' ? 0.15 : b.kind === 'pipistrello' ? 0.06 : 0;
     if (kind === 'volpe') return b.kind === 'lepre' ? (mature(b) ? 0.8 : 1.4) : b.kind === 'topo' ? 0.8 : b.kind === 'rana' ? 0.3 : b.kind === 'lucertola' ? 0.2 : b.kind === 'marmotta' ? 0.5 : b.kind === 'scoiattolo' && b.z < 2 ? 0.4 : 0;
     switch (kind) {
-      case 'lupo': return b.kind === 'capriolo' ? (this.chased(b) ? 5 : 2) * (mature(b) ? 1 : 1.5) : b.kind === 'lepre' ? 0.35 : b.kind === 'cinghiale' ? (this.chased(b) ? 3 : 0.9) * (mature(b) ? 0.7 : 1.8) : b.kind === 'camoscio' ? (this.chased(b) ? 3 : 1.1) * (mature(b) ? 1 : 1.5) : 0;
+      // Un lupo ferito non rischia un altro calcio.
+      case 'lupo': return a.ferite > 0.45 && grossa(b) ? 0 : this.gola(1 - a.energy, this.#branco, b);
       case 'corvo': return b.kind === 'lucertola' || b.kind === 'rana' ? 0.2 : b.kind === 'bruco' || b.kind === 'larva' ? 0.1 : b.kind === 'topo' ? 0.1 : b.kind === 'cavalletta' ? 0.04 : 0;
       case 'aquila': return b.kind === 'marmotta' ? 1 : b.kind === 'lepre' ? 0.7 : b.kind === 'camoscio' ? (b.age < 200 ? 0.7 : 0) : b.kind === 'scoiattolo' ? 0.2 : b.kind === 'vipera' || b.kind === 'biscia' ? 0.15 : 0;
       // Le api sono tante ma piccole: il conto per l'alveare resta sopportabile.
@@ -2456,6 +2811,32 @@ export class Fauna {
       case 'cicogna': return b.kind === 'rana' ? 0.4 : b.kind === 'biscia' ? 0.6 : b.kind === 'topo' || b.kind === 'lucertola' ? 0.5 : b.kind === 'larva' || b.kind === 'bruco' || b.kind === 'cavalletta' ? 0.12 : isFish(b.kind) && girth(b) < 0.95 && b.z < 0.5 && this.w.shallow(b.x, b.y) ? 0.8 : 0;
       case 'lucertola': return b.z > 2.5 ? 0 : b.kind === 'formica' ? 0.25 : b.kind === 'cavalletta' ? 0.22 : b.kind === 'ragno' || b.kind === 'bruco' || b.kind === 'larva' ? 0.2 : 0;
       case 'biscia': return b.kind === 'rana' ? 0.5 : b.kind === 'girino' ? 0.3 : b.kind === 'topo' || b.kind === 'lucertola' ? 0.3 : isFish(b.kind) && girth(b) < 0.75 && this.w.shallow(b.x, b.y) ? 0.3 : 0;
+      default: return 0;
+    }
+  }
+  /**
+   * Per un lupo tutto è preda: dipende dalla fame e da quanti sono. Il capriolo piace sempre; il cinghiale adulto e l'orso
+   * si affrontano in tanti; lepri e marmotte riempiono un buco; topi e rane si mangiano solo quando non resta altro.
+   */
+  private gola(fame: number, branco: number, b: Animal): number {
+    const grande = mature(b);
+    const spinta = this.chased(b);
+    switch (b.kind) {
+      case 'capriolo': return (spinta ? 5 : 2) * (grande ? 1 : 1.5);
+      // Sulla roccia nuda non lo si segue.
+      case 'camoscio': return this.w.terra.rock[this.w.cell(b.x, b.y)] > CLIFF ? 0 : (spinta ? 3 : 1.1) * (grande ? 1 : 1.5);
+      case 'cinghiale': return grande ? (spinta ? 2.4 : branco > 1 ? 0.8 : fame > 0.5 ? 0.35 : 0) : 1.6;
+      case 'orso': return grande ? (branco > 3 && fame > 0.4 ? (spinta ? 3 : 1) : 0) : branco > 2 && fame > 0.4 ? 0.9 : 0;
+      case 'lepre': return 0.3 + 0.6 * fame;
+      case 'marmotta': return 0.2 + 0.5 * fame;
+      case 'volpe': return fame > 0.55 ? 0.35 : 0;
+      case 'scoiattolo': return fame > 0.6 && b.z < 1.5 ? 0.12 : 0;
+      case 'cicogna':
+      case 'corvo': return fame > 0.65 && b.z < 1 ? 0.12 : 0;
+      case 'riccio': return fame > 0.72 ? 0.08 : 0;
+      case 'topo': return fame > 0.68 ? 0.06 : 0;
+      case 'lucertola':
+      case 'biscia': return fame > 0.8 ? 0.03 : 0;
       default: return 0;
     }
   }
@@ -2548,6 +2929,21 @@ export class Fauna {
     w.wander(a, VERT[a.kind].walk * (a.kind === 'cicogna' ? 0.7 : 1), 0);
   }
 
+  /** Le piccole cose di chi non ha niente da fare: ognuna dura qualche secondo, poi ne viene un'altra. */
+  private abitudine(a: Animal & { kind: Beast }): string {
+    const w = this.w;
+    const solita = IDLE[a.kind] ?? 'si ferma ad ascoltare';
+    const altre = ABITUDINI[a.kind];
+    if (!altre || a.fear > 0.25) return solita;
+    // Chi sta all'erta lo fa più spesso di tutto il resto. Il caso qui non serve: basta che ognuno sia diverso.
+    const n = Math.floor(w.time / 5.5 + a.id * 0.37);
+    const k = Math.abs(Math.floor(Math.sin(n * 12.9898 + a.id * 78.233) * 43758.5453)) % (altre.length * 2 + 1);
+    const cosa = altre[k];
+    if (!cosa) return solita;
+    if (cosa === FANGO && (w.season === 3 || w.hereTemp < 8)) return solita;
+    return cosa;
+  }
+
   private idle(a: Animal & { kind: Beast }): void {
     const w = this.w;
     if (a.kind === 'rondine') return this.swoop(a, 'volteggia sull’acqua');
@@ -2565,6 +2961,11 @@ export class Fauna {
       return;
     }
     if (a.kind === 'corvo' && this.groom(a)) return;
+    if (a.ferite > 0.15 && !VERT[a.kind].bird && Math.sin(w.time * 0.2 + a.id) > 0) {
+      a.state = 'si lecca le ferite';
+      a.moving = false;
+      return;
+    }
     if (this.play(a)) return;
     // Troppo vicino a un altro non ci si riposa.
     if (this.elbow(a)) a.stay = Math.min(a.stay, 0);
@@ -2583,7 +2984,7 @@ export class Fauna {
       a.timer = 8;
     }
     if (a.stay > 0) {
-      a.state = IDLE[a.kind] ?? 'si ferma ad ascoltare';
+      a.state = this.abitudine(a);
       return;
     }
     if (a.stay < -6) a.stay = REPTILE.has(a.kind) ? w.rng.range(12, 30) : w.rng.range(2, 6);
@@ -2599,17 +3000,37 @@ export class Fauna {
   }
 }
 
+const MANGIA = 'mangia una carcassa';
+/** Chi tiene la preda in bocca o tra gli artigli e la mangia con calma. */
+const MASTICA = new Set<Beast>(['lupo', 'volpe', 'aquila', 'allocco', 'cicogna', 'corvo', 'biscia', 'vipera']);
+/** I piccoli a cui si porta la carne davanti alla tana. */
+/** Chi fa a pezzi la preda sul nido, e per quanto. */
+const SBRANA: Partial<Record<Beast, number>> = { aquila: 5, cicogna: 2.5, corvo: 2.5 };
+const IMBECCA = 'imbecca i piccoli';
+const PASTO_FUORI = new Set<Beast>(['lupo', 'volpe']);
 /** Quando va incontro a un maschio che la cerca. */
 const MEETS = 'risponde a un richiamo';
 /** Quanti censimenti di fila sotto il minimo prima che arrivi un vagabondo. */
 const WAIT = 160;
 const SPIES = 'spia i nidi degli altri';
 /** Cosa fa chi non ha niente da fare. */
-const LAZY = new RegExp(`^(gironzola|si ferma ad ascoltare|si guarda intorno|gracchia|canta|tambura|volteggia sull|vola a zigzag|gioca|ulula|${SPIES}|${Object.values(IDLE).join('|')})`);
+const LAZY = new RegExp(`^(gironzola|si ferma ad ascoltare|si guarda intorno|gracchia|canta|tambura|volteggia sull|vola a zigzag|gioca|ulula|${SPIES}|${[...Object.values(IDLE), ...Object.values(ABITUDINI).flat()].join('|')})`);
 /** Sopra questa quota di roccia nuda un lupo non sale. */
 const CLIFF = 0.5;
 const UP = 'al sicuro su un tronco';
 export const CREEP = 'si avvicina di soppiatto';
+export const SPOTS = 'ha visto una preda e accorcia le distanze';
+const STANDS = 'si alza in piedi e affronta i lupi';
+/** Chi caccia a terra, con gli occhi e col naso, su tutto l'orizzonte. */
+const STALKS = new Set<Beast>(['lupo', 'volpe']);
+const PREDE: Partial<Record<Beast, readonly Beast[]>> = {
+  lupo: ['capriolo', 'cinghiale', 'camoscio', 'lepre', 'marmotta', 'orso', 'volpe', 'scoiattolo', 'riccio', 'topo', 'cicogna', 'corvo', 'lucertola', 'biscia'],
+  volpe: ['lepre', 'topo', 'marmotta', 'scoiattolo', 'lucertola'],
+};
+/** Sopra questa energia una preda che passa si guarda e basta. */
+const SAZIO = 0.82;
+/** A questa distanza una preda non sparisce più. */
+const ACCANTO = 9;
 /** Il capriolo che cambia quota con la stagione. */
 const TREK = 'cambia pascolo con la stagione';
 /** Chi ha visto un predatore e gli gira al largo, senza ancora scappare. */
@@ -2631,4 +3052,4 @@ const NEST: Partial<Record<Beast, number>> = { cinciallegra: 12, allocco: 19, pi
 const KEEP: Partial<Record<Beast, string>> = { biscia: 'alla biscia', corvo: 'al corvo', cicogna: 'alla cicogna', volpe: 'alla volpe', vipera: 'alla vipera' };
 const clampP = (p: number): number => Math.min(0.95, Math.max(0.05, p));
 const RICCIO = new Set(['larva', 'bruco', 'formica', 'uovo', 'rana', 'coccinella', 'cavalletta', 'vipera']);
-const MEAL: Partial<Record<Animal['kind'], number>> = { lepre: 0.9, topo: 0.42, rana: 0.25, bruco: 0.3, farfalla: 0.3, crisalide: 0.3, ragno: 0.2, capriolo: 0.5, girino: 0.15, larva: 0.12, formica: 0.06, coccinella: 0.12, vespa: 0.15, ape: 0.12, fuco: 0.14, lucertola: 0.3, biscia: 0.45, scardola: 0.4, trota: 0.45, luccio: 0.5, ninfa: 0.1, libellula: 0.16, effimera: 0.07, gerride: 0.05, cavalletta: 0.12, marmotta: 0.7, camoscio: 0.6, scoiattolo: 0.4, vipera: 0.35, pipistrello: 0.25, cinghiale: 0.55 };
+const MEAL: Partial<Record<Animal['kind'], number>> = { lepre: 0.9, topo: 0.42, rana: 0.25, bruco: 0.3, farfalla: 0.3, crisalide: 0.3, ragno: 0.2, capriolo: 0.5, girino: 0.15, larva: 0.12, formica: 0.06, coccinella: 0.12, vespa: 0.15, ape: 0.12, fuco: 0.14, lucertola: 0.3, biscia: 0.45, scardola: 0.4, trota: 0.45, luccio: 0.5, ninfa: 0.1, libellula: 0.16, effimera: 0.07, gerride: 0.05, cavalletta: 0.12, orso: 0.6, volpe: 0.6, riccio: 0.35, cicogna: 0.45, corvo: 0.35, marmotta: 0.7, camoscio: 0.6, scoiattolo: 0.4, vipera: 0.35, pipistrello: 0.25, cinghiale: 0.55 };

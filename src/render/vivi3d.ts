@@ -136,6 +136,7 @@ export class Vivente {
   }
   /** Pendenza del terreno sotto di lui, verso est e verso nord. */
   suolo: [number, number] = [0, 0];
+  private liscia = 0;
   posa(w: Voglia): Float32Array {
     const M = this.figura(w);
     inclina(M, this.suolo[0], this.suolo[1]);
@@ -214,7 +215,10 @@ export class Vivente {
     const vivo = 1 - dead;
     const guarda = glance(a.id + 9, t * 0.8) * (0.75 - 0.35 * m.go) * terra * vivo * (1 - sat(becca * 3)) * (1 - dorme) * (this.tronco ? 0.2 : 1);
     // Per dormire infila il becco tra le penne del dorso.
-    const infila = dorme * (kind === 'allocco' ? 0.12 : 1) * (a.id % 2 ? 1 : -1);
+    this.liscia += ((m.act === 'liscia' ? 1 : 0) - this.liscia) * 0.06;
+    // Oppure se le passa una a una nel becco.
+    const cura = this.liscia * terra * vivo;
+    const infila = (dorme * (kind === 'allocco' ? 0.12 : 1) + cura * (0.72 + 0.1 * Math.sin(t * 6.3) + 0.14 * Math.sin(t * 0.9))) * (a.id % 2 ? 1 : -1);
     const cicala = cicogna && m.act === 'batte' ? (0.5 + 0.5 * Math.sin(t * 1.5 + a.id)) : 0;
     o.loc[1] = mul(rz(guarda * 0.3 + infila * 0.5), ry((n1 - dead * 0.5) * 1));
     o.loc[2] = mul(rz(guarda * 0.3 + infila * 0.8), ry(n2 * vivo + cicala * 0.4));

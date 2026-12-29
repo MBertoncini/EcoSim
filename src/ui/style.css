@@ -213,6 +213,15 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 .cartellino .ritratto { width: 92px; height: 92px; border: 1px solid var(--line); background: #f8f1e1; }
 .cartellino h2 { font: 400 27px/1 var(--title); margin: 0; }
 .cartellino em { font: italic 400 16px/1.2 var(--title); color: var(--ink-2); display: block; margin-top: 4px; }
+.cartellino .testa { position: relative; }
+.cartellino .occhio { position: absolute; right: -6px; top: -6px; padding: 7px 8px 3px; border-radius: 3px; color: var(--ink-2); }
+.cartellino .occhio:hover { background: var(--paper-2); color: var(--ink); }
+.cartellino .occhio[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.sguardo { right: 18px; top: 18px; width: 290px; padding: 11px 16px 12px; pointer-events: none; }
+.sguardo b { display: block; font: italic 400 20px/1.2 var(--title); }
+.sguardo span { color: var(--ink-2); }
+/* Con gli occhi di un animale restano solo il suo cartellino e i comandi. */
+#hud.dentro .censimento, #hud.dentro .diario { display: none; }
 .cartellino .fa { margin: 10px 0 8px; font: italic 400 18px/1.2 var(--title); color: var(--red); }
 .cartellino .ciclo { display: flex; gap: 8px; margin: 0 0 8px; }
 .cartellino .ciclo canvas { width: 30px; height: 30px; opacity: .4; }
@@ -241,6 +250,8 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
   .cartiglio canvas { width: 54px; height: 54px; }
   .cartiglio h1 { font-size: 22px; margin-bottom: 1px; }
   .cartiglio .codice { display: none; }
+  .sguardo { top: 8px; right: 8px; width: min(210px, calc(100vw - 180px)); padding: 7px 11px 8px; }
+  .sguardo b { font-size: 17px; }
   .censimento { top: 8px; right: 8px; width: auto; }
   .censimento .capo, .censimento .stadi .capo { grid-template-columns: 26px auto; padding: 4px 4px; min-height: 30px; }
   .censimento .fasi { display: none; }

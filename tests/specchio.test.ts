@@ -21,7 +21,7 @@ function lontano(w: World, copia: World): { c: Cronista; passa: (n: number) => v
 }
 
 const HOT = ['id', 'kind', 'x', 'y', 'z', 'dir', 'age', 'load', 'home', 'state', 'moving', 'female', 'dead'] as const;
-const WARM = ['energy', 'timer', 'target', 'partner', 'rival', 'cargo', 'fear', 'breath', 'tail', 'ticks', 'clutch', 'meals', 'children', 'thirst', 'gen', 'name', 'mother', 'motherId'] as const;
+const WARM = ['energy', 'timer', 'target', 'partner', 'rival', 'cargo', 'fear', 'breath', 'ferite', 'bocca', 'pasto', 'tail', 'ticks', 'clutch', 'meals', 'children', 'thirst', 'gen', 'name', 'mother', 'motherId'] as const;
 const some = (a: Animal, keys: readonly (keyof Animal)[]): unknown[] => keys.map((k) => a[k]);
 
 function uguali(w: World, m: World): void {

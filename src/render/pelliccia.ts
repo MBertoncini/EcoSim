@@ -40,11 +40,11 @@ void main(){vec4 r0=vec4(0),r1=vec4(0),r2=vec4(0);
 
 const FS = `${TESTA_300}
 in vec3 vR,vN,vC,vT,vP;in vec2 vF;in float vSnow,vZ;out vec4 o;
-uniform vec3 uL,uTint,E;uniform vec3 uVela;uniform float uShell,uDet,uPx,uAlpha,uEmis,uStripe,uLustro,uSquame,uAcqua,uInSole,uApre,uLunga,uPelo;uniform vec4 uBuco;${LUCE_VIVI}${NOISE}
+uniform vec3 uL,uTint,E;uniform vec3 uVela;uniform float uShell,uDet,uPx,uAlpha,uEmis,uStripe,uFerite,uLustro,uSquame,uAcqua,uInSole,uApre,uLunga,uFilo;uniform vec4 uBuco;${LUCE_VIVI}${NOISE}
 vec3 day(vec3 c,vec3 n){
  c=mix(c,vec3(.95,.97,1.),vSnow*.3*smoothstep(.35,.95,n.z)*step(uEmis,.3));
  // Sott'acqua i colori si spengono nel verde.
- float giu=uPelo-vP.y;
+ float giu=uFilo-vP.y;
  c=mix(c,vec3(.19,.30,.25)*(.6+.4*dot(c,vec3(.4))),max(uAcqua,smoothstep(-.05,.45,giu)*.85));
  // Dove il corpo esce dall'acqua il pelo è bagnato, e intorno c'è un filo di schiuma.
  c*=1.-.3*smoothstep(-.9,-.1,giu);c=mix(c,vec3(.86,.92,.94),smoothstep(.13,.03,abs(giu+.03))*.6);
@@ -57,7 +57,7 @@ vec3 day(vec3 c,vec3 n){
  return aria(l+(c*vec3(.72,.88,1.12)+vec3(.05,.07,.11)*pow(1.-max(dot(n,E),0.),2.5))*uEmis,vP);}
 void main(){
  // Sotto il pelo dell'acqua il corpo svanisce in poco spazio.
- if(uPelo-vP.y>hash(gl_FragCoord.xy*.917)*.9)discard;
+ if(uFilo-vP.y>hash(gl_FragCoord.xy*.917)*.9)discard;
  if(uAlpha<.99&&hash(gl_FragCoord.xy*.731)>uAlpha)discard;
  vec3 n=normalize(vN);float orlo=0.,dentro=0.;
  if(uApre>0.){
@@ -99,6 +99,9 @@ void main(){
  // I cinghialetti nascono a strisce.
  if(uStripe>0.){float b=sin(vR.z*62.+sin(vR.x*7.)*.5);base=mix(base,mix(vec3(.34,.23,.15),vec3(.80,.64,.42),smoothstep(.0,.5,b)),uStripe*smoothstep(.62,.5,vR.x)*smoothstep(.36,.46,vR.z));}
  if(vF.y<.5)base*=uTint;
+ // Dove i denti hanno preso il pelo è scuro e bagnato: qualche macchia sui fianchi, la groppa e la gola.
+ if(uFerite>0.&&vF.y<.5){float s=fb(vR*uLunga*8.+vec3(3.,sign(vR.y)*5.,1.));float f=smoothstep(.71-.13*uFerite,.80-.09*uFerite,s)*smoothstep(0.,.25,uFerite);
+  base=mix(base,vec3(.15,.072,.06)*(.7+.6*filo),f*.74);}
  if(uApre>0.){base=mix(base,mix(vec3(.30,.13,.10),vec3(.34,.24,.17),uApre),max(orlo*.8,dentro));if(vF.y>3.2)base=mix(base,vec3(.25,.15,.11),uApre*.7);}
  // Squame: file sfalsate, ognuna col suo bordo.
  if(uSquame>0.&&vF.y<3.5){vec2 g=vec2(vR.x,atan(vR.y,vR.z*1.4+.02)*.09)*uDet*vec2(1.5,2.2)*.55/max(uSquame*.6,.4);g.y+=.5*mod(floor(g.x),2.);vec2 e=fract(g)-.5;
@@ -127,6 +130,8 @@ export interface Manto {
   /** Con palchi, corna o zanne. */
   horns: boolean;
   stripe: number;
+  /** Morsi e zannate che si vedono sul pelo, 0..1. */
+  ferite?: number;
   /** Nelle lenti e in quota: davanti a tutto. */
   above: boolean;
   glow: number;
@@ -179,7 +184,7 @@ export class Pelliccia {
     this.ombra = make(VS, FS_OMBRA);
     try {
       const fucina = new Worker(new URL('./fucina.ts', import.meta.url), { type: 'module' });
-      let mancano = (TUTTI.length + CARCASSE.length) * 2;
+      let mancano = (TUTTI.length + 1 + CARCASSE.length) * 2;
       fucina.onmessage = (e: MessageEvent<Modello>) => {
         this.carica(e.data);
         if (!--mancano) fucina.terminate();
@@ -269,7 +274,9 @@ export class Pelliccia {
     const { gl } = this;
     const { p, u } = this.pieno;
     const altro = haForma(m.kind) ? forma(m.kind) : null;
-    const len = altro ? 1 : lunghezza(SPECIE[m.kind as keyof typeof SPECIE]!);
+    // Un pezzo di carne: niente pelo, solo un velo di umido.
+    const carne = (m.kind as string) === 'carne';
+    const len = altro ? 1 : carne ? 0.42 : lunghezza(SPECIE[m.kind as keyof typeof SPECIE]!);
     // Pixel per metro del modello: decide quanto dettaglio serve.
     const ppm = m.unit * m.px;
     const px = ppm * len;
@@ -277,7 +284,7 @@ export class Pelliccia {
     if (!pezzo) return;
     const pelo = ppm * len * 0.027;
     // Chi ha squame o corazza non ha bisogno di gusci; le piume sono più corte del pelo.
-    const n = altro && altro.pelo === 0 ? 0 : Math.min(altro ? 9 : 16, Math.max(3, Math.ceil(pelo * 1.5)));
+    const n = carne || (altro && altro.pelo === 0) ? 0 : Math.min(altro ? 9 : 16, Math.max(3, Math.ceil(pelo * 1.5)));
     const scala = len / 1.2;
     // Peli più fini di un pixel sfarfallerebbero: da lontano si infittiscono a scatti.
     const fino = 50 / len;
@@ -289,13 +296,15 @@ export class Pelliccia {
     gl.uniform1f(u.uBlink, m.lid);
     gl.uniform3f(u.uTint, ...m.tint);
     gl.uniform3f(u.uVela, ...(m.vela ?? m.tint));
-    gl.uniform1f(u.uLustro, altro?.lustro ?? 0);
+    gl.uniform1f(u.uLustro, altro?.lustro ?? (carne ? 0.4 : 0));
     gl.uniform1f(u.uSquame, altro?.squame ?? 0);
     gl.uniform1f(u.uAcqua, m.acqua ?? 0);
-    gl.uniform1f(u.uPelo, m.pelo ?? -1e4);
+    gl.uniform1f(u.uFilo, m.pelo ?? -1e4);
     gl.uniform1f(u.uAlpha, m.alpha);
     gl.uniform1f(u.uEmis, m.glow);
     gl.uniform1f(u.uStripe, m.stripe);
+    gl.uniform1f(u.uFerite, m.ferite ?? 0);
+    gl.uniform1f(u.uLunga, 1 / len);
     gl.uniform1f(u.uSopra, m.above ? 1 : 0);
     gl.uniform1f(u.uAvanti, m.above ? 0.09 : (m.acqua ?? 0) > 0 ? 2.5 : Math.min(1.4, 0.35 + this.distanza * 0.004) + (m.resti ? 1.1 : 0));
     gl.uniform1f(u.uInSole, m.sole);
@@ -312,7 +321,6 @@ export class Pelliccia {
     if (sotto) {
       const [vx, vy, vz] = ventre(m.kind as Beast);
       gl.uniform4f(u.uBuco, vx, vy * m.resti!.lato, vz, apertura(apre));
-      gl.uniform1f(u.uLunga, 1 / len);
     }
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(true);

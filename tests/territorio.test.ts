@@ -81,6 +81,8 @@ describe('territorio', () => {
     expect(s.world.terra).toBeUndefined();
     const again = restore(unpack(pack(s)));
     expect(again.terra).toEqual(w.terra);
-    expect(pack(snapshot(again)).length).toBeLessThan(45_000_000);
+    expect(again.shade).toEqual(w.shade);
+    // Suolo e umidità cambiano ovunque e si salvano per intero: crescono con la terra. Su disco poi si comprime.
+    expect(pack(snapshot(again)).length).toBeLessThan(70_000_000);
   });
 });

@@ -13,16 +13,36 @@ import type { Vivente } from './vivi3d.ts';
 /** I canali di una posa. Ognuno insegue il suo obiettivo con la propria prontezza. */
 export const C = {
   neck: 0, head: 1, reach: 2, arch: 3, crouch: 4, pitch: 5, sit: 6, lie: 7, dead: 8, tail: 9,
-  dx: 10, dz: 11, rear: 12, spread: 13, lid: 14, air: 15, coil: 16, wing: 17, kick: 18, nose: 19,
+  dx: 10, dz: 11, rear: 12, spread: 13, lid: 14, air: 15, coil: 16, wing: 17, kick: 18, nose: 19, roll: 20, zampa: 21,
 } as const;
-const CHANNELS = 20;
+const CHANNELS = 22;
 
 export type Act =
   | 'niente' | 'bruca' | 'strappa' | 'beve' | 'fiuta' | 'scava' | 'allerta' | 'striscia' | 'insegue' | 'fugge' | 'cozza' | 'pugni'
   | 'accoppia' | 'corteggia' | 'dorme' | 'ulula' | 'gratta' | 'gela' | 'ansima' | 'carica' | 'gioca' | 'sentinella' | 'sgranocchia'
-  | 'canta' | 'tambura' | 'affonda' | 'batte' | 'zampa' | 'morta' | 'manca' | 'toglie' | 'sole' | 'attende' | 'pesca';
+  | 'canta' | 'tambura' | 'affonda' | 'batte' | 'zampa' | 'morta' | 'manca' | 'toglie' | 'sole' | 'attende' | 'pesca'
+  | 'azzanna' | 'dimena' | 'voltata' | 'cede' | 'lecca' | 'cura'
+  | 'orecchio' | 'stira' | 'pulisce' | 'lava' | 'rotola' | 'ritto' | 'liscia';
 
 const ACTS: [RegExp, Act][] = [
+  [/^azzanna/, 'azzanna'],
+  [/^si divincola/, 'dimena'],
+  [/^si difende a/, 'voltata'],
+  [/^cede sulle/, 'cede'],
+  [/^accerchia/, 'insegue'],
+  [/^accorre/, 'carica'],
+  [/^(sbalzato|arretra ferito)/, 'manca'],
+  [/^si lecca il muso/, 'lecca'],
+  [/^si lecca le/, 'cura'],
+  [/^si gratta dietro/, 'orecchio'],
+  [/^si stira/, 'stira'],
+  [/^si lecca il/, 'pulisce'],
+  [/^si lava/, 'lava'],
+  [/^si rotola/, 'rotola'],
+  [/^si alza in piedi ad/, 'ritto'],
+  [/^si liscia/, 'liscia'],
+  [/^(mangia la (preda|carne)|imbecca)/, 'strappa'],
+  [/^inghiotte/, 'allerta'],
   [/^(segue la madre|cede il passo|si ritira|torna in un posto|ricorda dove)/, 'niente'],
   [/^(veglia|si ferma dove|aspetta ancora)/, 'attende'],
   [/^(guarda il duello|ringhia)/, 'allerta'],
@@ -74,8 +94,8 @@ export function actOf(state: string): Act {
 }
 
 /** Gesti brevi, che si sovrappongono alla posa. */
-export type Shot = 'balzo' | 'morso' | 'inciampo' | 'scrollata';
-const LASTS: Record<Shot, number> = { balzo: 0.55, morso: 1.5, inciampo: 0.7, scrollata: 0.9 };
+export type Shot = 'balzo' | 'morso' | 'inciampo' | 'scrollata' | 'risveglio';
+const LASTS: Record<Shot, number> = { balzo: 0.55, morso: 1.5, inciampo: 0.7, scrollata: 1.1, risveglio: 2.2 };
 
 /** Quanto in fretta ogni canale raggiunge l'obiettivo, al secondo. */
 const RATE = new Float32Array(CHANNELS).fill(6);
@@ -90,6 +110,8 @@ RATE[C.lid] = 16;
 RATE[C.air] = 6;
 RATE[C.coil] = 1.1;
 RATE[C.wing] = 5;
+RATE[C.roll] = 2.6;
+RATE[C.zampa] = 4;
 
 const sat = (v: number): number => Math.min(1, Math.max(0, v));
 /** Rumore dolce tra -1 e 1, diverso per ognuno: gesti involontari, sguardi, esitazioni. */
@@ -153,6 +175,12 @@ export class Moto {
   /** Ciò che tiene in bocca o tra gli artigli, e per quanto ancora. */
   prey: Animal | null = null;
   preyT = 0;
+  /** Quanto ne resta, 0..1. */
+  resta = 1;
+  /** Quanta acqua ha nel pelo, 0..1. */
+  zuppo = 0;
+  /** È caduto sulle ginocchia prima di morire. */
+  ceduto = false;
   /** Spostamento verso il rivale o la compagna. */
   ox = 0;
   oy = 0;
@@ -170,6 +198,8 @@ export class Moto {
   /** Da lontano: ciò che si era disegnato, da ripetere un fotogramma su due. */
   copia: { flat: Float32Array; mid: Float32Array; aria: Float32Array; corpi: unknown[] } | null = null;
   attesa = 0;
+  /** A che altezza da terra il muso cerca la preda, in unità di mondo; senza, cerca il suolo. */
+  presa: number | null = null;
   /** Verso imposto da chi gli sta di fronte; altrimenti vale quello della simulazione. */
   dir: number | null = null;
 
@@ -190,6 +220,8 @@ export class Moto {
     const act = actOf(a.state);
     if (act !== this.act) {
       if (act === 'manca') this.play('inciampo');
+      // Chi si sveglia da fermo si stira prima di fare altro.
+      if (this.act === 'dorme' && this.since > 6 && !a.moving && act !== 'fugge') this.play('risveglio');
       this.act = act;
       this.since = 0;
     }
@@ -352,6 +384,159 @@ export function posture(m: Moto, h: Habit, kind: Beast): void {
       w[C.crouch] = 0.12 + pull * 0.1;
       break;
     }
+    case 'azzanna': {
+      // Denti affondati e zampe puntate: tira all'indietro, scuote la testa, riprende fiato dal naso.
+      down(0.9);
+      const tira = Math.max(0, Math.sin(t * 2.3 + id * 1.9));
+      const scuote = Math.pow(Math.max(0, Math.sin(t * 0.9 + id)), 2);
+      q[C.neck] = tira * 0.2 + Math.sin(t * 19) * 0.1 * scuote;
+      q[C.head] = Math.sin(t * 19 + 0.7) * 0.2 * scuote;
+      w[C.dx] = -tira * 0.03;
+      w[C.crouch] = 0.3 + tira * 0.3;
+      w[C.spread] = 0.7;
+      w[C.sit] = 0;
+      w[C.tail] = h.tail * 0.3;
+      q[C.tail] = Math.sin(t * 3.4) * 0.12;
+      break;
+    }
+    case 'dimena': {
+      // Si inarca, scalcia, si butta avanti: più è ferita, meno ci riesce.
+      const forza = 1 - 0.7 * a.ferite;
+      const salta = Math.sin(t * 5.3 + id);
+      q[C.pitch] = salta * 0.24 * forza;
+      q[C.dz] = Math.pow(Math.max(0, Math.sin(t * 5.3 + id - 0.6)), 3) * 0.07 * forza;
+      q[C.arch] = Math.cos(t * 5.3 + id) * 0.16 * forza;
+      w[C.neck] = 0.3 * forza - 0.45 * a.ferite;
+      q[C.neck] = Math.sin(t * 6.1) * 0.24 * forza;
+      q[C.head] = Math.sin(t * 7.7 + 1) * 0.2;
+      w[C.crouch] = 0.15 + 0.45 * a.ferite;
+      w[C.spread] = 0.6;
+      w[C.sit] = 0;
+      w[C.lid] = 0;
+      break;
+    }
+    case 'voltata': {
+      const forza = 1 - 0.6 * a.ferite;
+      w[C.sit] = 0;
+      w[C.spread] = 0.7;
+      if (kind === 'orso') {
+        // Mezzo ritto, a menare zampate.
+        const su = sat(0.6 + Math.sin(t * 1.3 + id) * 0.8) * forza;
+        w[C.pitch] = 0.62 * su;
+        w[C.rear] = su;
+        w[C.kick] = 1;
+        w[C.neck] = -0.15;
+        q[C.head] = Math.sin(t * 9) * 0.1;
+        w[C.crouch] = 0.1 + 0.3 * a.ferite;
+      } else {
+        // Il grugno va sotto e poi strappa verso l'alto: le zanne lavorano così.
+        const c = (t * 1.15 + id * 0.3) % 1;
+        const colpo = c < 0.55 ? -c / 0.55 : Math.sin(((c - 0.55) / 0.45) * Math.PI);
+        w[C.neck] = -0.3;
+        q[C.neck] = colpo * 0.42 * forza;
+        q[C.head] = colpo * 0.55 * forza;
+        q[C.pitch] = Math.max(0, colpo) * 0.13 * forza;
+        q[C.dx] = Math.max(0, colpo) * 0.045 * forza;
+        w[C.crouch] = 0.14 + 0.4 * a.ferite;
+      }
+      break;
+    }
+    case 'cede': {
+      // Prima le ginocchia davanti, poi la groppa.
+      const g = sat(m.since / 0.8);
+      w[C.pitch] = -0.7 * g * (1 - sat((m.since - 1) / 1.1));
+      w[C.lie] = sat((m.since - 0.7) / 1.1) * 0.92;
+      w[C.neck] = -0.3 - 0.35 * g;
+      q[C.neck] = Math.sin(t * 3.1) * 0.12;
+      q[C.head] = Math.sin(t * 4.3) * 0.1;
+      w[C.sit] = 0;
+      w[C.lid] = m.since > 1.6 ? 0.6 : 0;
+      break;
+    }
+    case 'lecca': {
+      // Sazio, sdraiato a testa alta: si passa la lingua sul muso, poi sulle zampe.
+      const zampe = (t * 0.07 + id * 0.31) % 1 > 0.5;
+      w[C.lie] = 1;
+      w[C.sit] = 0;
+      w[C.tail] = 0.2;
+      w[C.neck] = zampe ? h.graze[0] * 0.62 : 0.12 + glance(id, t * 0.3) * 0.12;
+      w[C.head] = zampe ? h.graze[1] * 0.4 : 0.05;
+      q[C.head] = Math.max(0, Math.sin(t * 6.5)) * (zampe ? 0.14 : 0.07);
+      break;
+    }
+    case 'cura':
+      // La testa girata sul fianco, colpi di lingua lenti e regolari.
+      w[C.lie] = 1;
+      w[C.sit] = 0;
+      w[C.neck] = -0.12;
+      w[C.head] = -0.25;
+      q[C.head] = Math.sin(t * 5.5) * 0.13;
+      q[C.neck] = Math.sin(t * 5.5 + 0.5) * 0.06;
+      w[C.lid] = 0.3;
+      break;
+    case 'orecchio':
+      // Seduto, la testa piegata di lato, la zampa di dietro che va velocissima.
+      w[C.sit] = 1;
+      w[C.neck] = -0.32;
+      w[C.head] = 0.12;
+      w[C.zampa] = m.since % 3.4 < 2.6 ? 1 : 0;
+      q[C.neck] = Math.sin(t * 27) * 0.035 * m.pose[C.zampa];
+      w[C.lid] = 0.7;
+      break;
+    case 'stira': {
+      // Petto a terra e groppa in aria, poi si allunga in avanti; in fondo, lo sbadiglio.
+      const c = (m.since % 5) / 5;
+      const giu = sat(c * 6) * sat((0.5 - c) * 8);
+      const su = sat((c - 0.5) * 7) * sat((0.95 - c) * 8);
+      w[C.sit] = 0;
+      w[C.pitch] = -0.62 * giu + 0.05 * su;
+      w[C.dx] = -0.05 * giu + 0.05 * su;
+      w[C.arch] = -0.35 * giu - 0.12 * su;
+      w[C.neck] = 0.35 * giu + 0.42 * su;
+      w[C.head] = 0.3 * giu + 0.35 * su;
+      w[C.reach] = 0.3 * giu;
+      w[C.tail] = h.tail + 0.4 * giu;
+      w[C.lid] = giu + su > 0.4 ? 1 : 0;
+      break;
+    }
+    case 'pulisce':
+      // La testa girata sul fianco: denti e lingua, a colpetti.
+      w[C.neck] = -0.3;
+      w[C.head] = -0.3;
+      q[C.head] = Math.sin(t * 8) * 0.12;
+      q[C.neck] = Math.sin(t * 8 + 0.6) * 0.05 + drift(id, t * 0.8) * 0.12;
+      w[C.sit] = kind === 'volpe' || kind === 'lupo' ? 0.7 : 0;
+      w[C.lid] = 0.35;
+      break;
+    case 'lava':
+      // In piedi sul sedere, le zampette che passano sul muso.
+      w[C.sit] = 1;
+      w[C.rear] = 1;
+      w[C.neck] = -0.5 + Math.sin(t * 1.3) * 0.12;
+      w[C.head] = -0.3;
+      q[C.head] = Math.sin(t * 13) * 0.16;
+      q[C.kick] = 0.35;
+      w[C.lid] = 0.6;
+      break;
+    case 'rotola':
+      w[C.lie] = 1;
+      w[C.sit] = 0;
+      w[C.roll] = m.since < 0.7 ? 0 : 1;
+      w[C.neck] = 0.1;
+      q[C.neck] = Math.sin(t * 3.7) * 0.2;
+      q[C.head] = Math.sin(t * 4.6) * 0.2;
+      q[C.arch] = Math.sin(t * 3.7 + 1) * 0.12;
+      break;
+    case 'ritto':
+      // L'orso si alza per capire che cosa porta il vento.
+      w[C.sit] = 0;
+      w[C.pitch] = 1.12;
+      w[C.rear] = 1;
+      w[C.neck] = -0.35 + glance(id, t * 0.5) * 0.2;
+      w[C.head] = -0.1;
+      q[C.head] = Math.sin(t * 7) * 0.04;
+      q[C.pitch] = Math.sin(t * 1.1) * 0.03;
+      break;
     case 'beve':
       down(0.97);
       q[C.head] = Math.sin(t * 7) * 0.035;
@@ -517,11 +702,24 @@ export function posture(m: Moto, h: Habit, kind: Beast): void {
     q[C.arch] -= 0.2 * k;
     w[C.reach] += 0.2;
   }
+  if (m.shot === 'risveglio' && m.pose[C.lie] < 0.5) {
+    const k = m.blow('risveglio');
+    w[C.pitch] -= 0.5 * k;
+    w[C.arch] -= 0.3 * k;
+    w[C.neck] += 0.3 * k;
+    w[C.lid] = k;
+  }
   if (m.shot === 'inciampo') {
     const p = m.part('inciampo');
     q[C.pitch] -= 0.2 * Math.sin(p * Math.PI);
     q[C.crouch] += 0.35 * Math.sin(p * Math.PI);
     w[C.neck] -= 0.3 * (1 - p);
+  }
+  if (a.ferite > 0.3 && act !== 'dorme') {
+    // Chi è ferito tiene la testa bassa e la schiena curva.
+    w[C.neck] -= 0.25 * a.ferite * (1 - w[C.lie]);
+    w[C.crouch] += 0.12 * a.ferite;
+    w[C.arch] += 0.12 * a.ferite;
   }
   if (a.ill && a.ill.load > 0.3) {
     w[C.neck] -= 0.22 * a.ill.load;

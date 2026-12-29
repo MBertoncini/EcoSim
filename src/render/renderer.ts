@@ -4,6 +4,7 @@ import { Paesaggio } from '../paesaggio/paesaggio.ts';
 import { Rng, hashCode } from '../sim/rng.ts';
 import { isBeast } from '../sim/fauna.ts';
 import { ANIMALS, FLOWERS, SIZE, TAGLIA, VERT, type Beast } from '../sim/species.ts';
+import { campo, occhi } from '../sim/vista.ts';
 import { onLand } from '../sim/geni.ts';
 import { girth, isAquatic, isFish } from '../sim/pesci.ts';
 import { hidden, mature, oraDi, H, W, World, type Animal, type Corpse } from '../sim/world.ts';
@@ -12,6 +13,8 @@ import { Mesh, VERT_N, type Placing, type Span } from './maglia.ts';
 import { NUDI, drawAnatomy } from './membra.ts';
 import { C, Moto, duel } from './moto.ts';
 import { Corpo3D, unita } from './moto3d.ts';
+import { OSSA } from './pelle3d.ts';
+import { Zolle } from './zolle.ts';
 import { forma, haForma } from './forme3d.ts';
 import { chiave, incornicia, type Posa, type Quadretto } from './ritratti.ts';
 import { Vivente, posaPiccolo } from './vivi3d.ts';
@@ -158,6 +161,18 @@ interface Fallen {
   fermo?: Manto;
 }
 const WHITE: RGB = [1, 1, 1];
+/** Ossa ferme al loro posto, per ciò che non si piega. */
+const RIGIDO = Float32Array.from({ length: OSSA * 12 }, (_, i) => (i % 12 === 0 || i % 12 === 5 || i % 12 === 10 ? 1 : 0));
+const bocconi = new Map<string, Animal>();
+/** Ciò che un animale tiene in bocca, quando non è più nel mondo: conta solo di che specie era. */
+function inBocca(kind: string): Animal {
+  let a = bocconi.get(kind);
+  if (!a) {
+    a = { id: 0, kind, dir: 0, age: 1e4, female: true, state: '', meals: 0, moving: false, z: 0, fear: 0, tail: 1, ferite: 0, ill: null, genes: { size: 1, speed: 1, cold: 1, dry: 1, hue: 0.1 } } as unknown as Animal;
+    bocconi.set(kind, a);
+  }
+  return a;
+}
 const BLACK: RGB = [0.04, 0.05, 0.08];
 
 /** Il colore delle uova è scritto nei geni di chi le ha deposte: contro l'inganno del cuculo, conta riconoscere le proprie. */
@@ -201,6 +216,12 @@ export class Renderer {
   private tone: RGB | null = null;
   private moti = new Map<number, Moto>();
   private trots = new Map<number, Trot>();
+  /** Le prede in bocca: un corpo inerte per specie, già in posa. */
+  /** Zolle, fili d'erba, gocce e ciuffi che gli animali sollevano. */
+  private zolle = new Zolle();
+  /** Quanto si vede il fiato, 0..1. */
+  private gelo = 0;
+  private inerti = new Map<Beast, { u: number; bones: Float32Array }>();
   private ghosts: Ghost[] = [];
   private shells: { x: number; y: number; z: number; n: number; t: number }[] = [];
   /** Quanti secondi di vita passano tra la posizione precedente e quella attuale. */
@@ -360,6 +381,32 @@ export class Renderer {
   get minZoom(): number {
     return Math.min(this.width / (W * 1.08), this.height / (H * 0.95));
   }
+  /** Chi presta i suoi occhi, o 0. */
+  occhio = 0;
+  /** Di quanto chi guarda ha girato la testa rispetto all'animale. */
+  testa = { giro: 0, alza: 0 };
+  private verso_ = 0;
+  private quale = 0;
+  /** Mette la telecamera negli occhi di chi li presta. In tana non c'è niente da vedere: si resta fuori. */
+  private apri(w: World, k: number): void {
+    const { paesaggio: q } = this;
+    const a = this.occhio ? w.animal(this.occhio) : undefined;
+    if (!a || a.dead || a.gone || hidden(a)) {
+      q.occhi = null;
+      return;
+    }
+    // La simulazione gira a scatti: lo sguardo no.
+    const gira = Math.atan2(Math.sin(a.dir - this.verso_), Math.cos(a.dir - this.verso_));
+    this.verso_ = this.quale === a.id ? this.verso_ + gira * (1 - Math.exp(-this.dt * 5)) : a.dir;
+    this.quale = a.id;
+    const [x, y, z] = [mix(a.px, a.x, k), mix(a.py, a.y, k), mix(a.pz, a.z, k)];
+    // Chi vola guarda in basso.
+    const giu = z > 4 ? -0.32 : -0.03;
+    const alto = q.rl.sopra(x, y) + z + (this.profondo(x, y) > occhi(a) * 0.7 ? 0.9 : occhi(a));
+    q.occhi = { x, y, z: this.quota === null || Math.abs(alto - this.quota) > 8 ? alto : this.quota + (alto - this.quota) * (1 - Math.exp(-this.dt * 8)), giro: this.verso_ + this.testa.giro, alza: giu + this.testa.alza, campo: campo(a) };
+    this.quota = q.occhi.z;
+  }
+  private quota: number | null = null;
   /** Posa la telecamera: da qui valgono `toScreen`, `toWorld` e `scala`. */
   mira(): void {
     const { paesaggio: q, dx, su, verso } = this;
@@ -492,6 +539,7 @@ export class Renderer {
     const zoom = this.cam.zoom;
     const { visible } = this;
     const temp = w.tempAt(this.cam.x, this.cam.y);
+    this.gelo = smooth(8, 0, temp);
 
     for (const l of this.lilies) {
       if (!visible(l.x, l.y) || !w.isWater(l.x, l.y)) continue;
@@ -532,6 +580,8 @@ export class Renderer {
       else if (!lontano || a.id === this.selected) this.creature(w, a, k, now, visible);
     }
     this.vanish(visible);
+    this.zolle.avanza(this.dt);
+    if (zoom > 6) this.zolle.disegna((x, y, z, w2, h, rot, c, al) => this.mid.add(x, y, z, S.mote, w2, h, 0.5, 0.5, rot, 0, 0, 0, c, al));
     this.shelters(w, now, visible);
 
     // Lucciole: solo nelle notti tiepide.
@@ -726,7 +776,7 @@ export class Renderer {
   }
 
   private creature(w: World, a: Animal, k: number, now: number, visible: (x: number, y: number, m?: number) => boolean): void {
-    if (hidden(a)) return;
+    if (hidden(a) || (a.id === this.occhio && this.paesaggio.occhi)) return;
     let x = mix(a.px, a.x, k);
     let y = mix(a.py, a.y, k);
     let z = mix(a.pz, a.z, k);
@@ -811,6 +861,35 @@ export class Renderer {
     return [ox, oy];
   }
 
+  /** Chi galoppa, scava, lotta o si scrolla muove ciò che ha sotto e addosso. */
+  private solleva(w: World, m: Moto, x: number, y: number, size: number): void {
+    const { a } = m;
+    const v = VERT[a.kind as Beast];
+    const dt = this.dt;
+    if (!dt || size < 4) return;
+    const dir = m.dir ?? a.dir;
+    const [c, s] = [Math.cos(dir), Math.sin(dir)];
+    const [lungo, basso] = [size * 0.35, size * 0.05];
+    const acqua = this.profondo(x, y) > 0.05;
+    const suolo = acqua ? 'acqua' : w.snowAt(x, y) > 0.35 ? 'neve' : 'erba';
+    const grande = Math.min(1.5, size / 11);
+    if (m.shot === 'scrollata') this.zolle.alza('acqua', 90 * dt * m.blow('scrollata'), x, y, size * 0.34, size * 0.5, m.t * 9, 7, grande);
+    const lotta = m.act === 'dimena' || m.act === 'voltata' || m.act === 'azzanna';
+    if (lotta) {
+      this.zolle.alza(suolo, 7 * dt, x, y, basso, size * 0.6, m.t * 5, 6, grande);
+      if (!acqua) this.zolle.alza('terra', 4 * dt, x, y, basso, size * 0.6, m.t * 7, 6, grande);
+      if (m.act !== 'azzanna' && a.ferite > 0.05) this.zolle.alza(v.bird ? 'penna' : 'pelo', 3 * dt, x, y, size * 0.35, size * 0.5, m.t * 4, 3, grande);
+    } else if (m.act === 'scava') {
+      // La terra vola all'indietro, tra le zampe.
+      this.zolle.alza(suolo === 'neve' ? 'neve' : 'terra', 16 * dt, x + c * lungo, y + s * lungo, basso, size * 0.16, dir + Math.PI, 6.5, grande);
+    } else if (m.act === 'rotola') this.zolle.alza('erba', 5 * dt, x, y, basso, size * 0.8, m.t * 3, 3.5, grande);
+    else if (!v.bird && a.moving && m.speed > v.run * 0.62) {
+      const forza = Math.min(1, m.speed / v.run);
+      this.zolle.alza(suolo, (acqua ? 26 : 9) * dt * forza, x - c * lungo, y - s * lungo, basso, size * 0.2, dir + Math.PI, 5.5 * forza, grande);
+      if (suolo === 'erba') this.zolle.alza('terra', 5 * dt * forza, x - c * lungo, y - s * lungo, basso, size * 0.2, dir + Math.PI, 6.5 * forza, grande * 0.8);
+    }
+  }
+
   /** Il tempo dell'animazione: fermo in pausa, appena più svelto quando la simulazione corre. */
   private tick(w: World, k: number, now: number): void {
     const time = w.time - (1 - k) * this.span;
@@ -877,7 +956,7 @@ export class Renderer {
         }
         if (!f.m) {
           const seed = Math.abs(Math.round(c.x * 31 + c.y * 17));
-          const stub = { id: seed, kind: c.kind, dir: c.dir, age: 1e4, female: true, state: '', meals: 0, moving: false, z: 0, fear: 0, tail: 1, ill: null, genes: { size: 1, speed: 1, cold: 1, dry: 1, hue: 0.1 } };
+          const stub = { id: seed, kind: c.kind, ferite: 0, dir: c.dir, age: 1e4, female: true, state: '', meals: 0, moving: false, z: 0, fear: 0, tail: 1, ill: null, genes: { size: 1, speed: 1, cold: 1, dry: 1, hue: 0.1 } };
           f.m = new Moto(stub as unknown as Animal);
           f.m.side = Math.cos(c.dir) < 0 ? -1 : 1;
           f.m.yaw = f.m.side;
@@ -904,20 +983,24 @@ export class Renderer {
 
   /** Le zampe cedono, il corpo si adagia sul fianco, un ultimo sussulto. Chi correva cade di slancio. */
   private collapse(m: Moto, t: number): void {
+    if (t <= this.dt) m.ceduto = m.pose[C.lie] > 0.3;
     m.want.fill(0);
     m.quick.fill(0);
     m.act = 'niente';
+    m.presa = null;
     m.go *= Math.exp(-this.dt * 5);
     m.t += this.dt;
     m.shot = '';
     const hit = m.crash > 6;
     const v = m.pose;
     const ease = 1 - Math.exp(-this.dt * 5);
-    for (let i = 0; i < v.length; i++) if (i !== C.dead && i !== C.crouch) v[i] += (0 - v[i]) * ease;
+    for (let i = 0; i < v.length; i++) if (i !== C.dead && i !== C.crouch && !(m.ceduto && i === C.lie)) v[i] += (0 - v[i]) * ease;
     v[C.air] = 0;
-    v[C.crouch] = hit ? 0 : smooth(0, 0.8, t) * (1 - smooth(0.8, 1.5, t));
+    v[C.crouch] = hit || m.ceduto ? 0 : smooth(0, 0.8, t) * (1 - smooth(0.8, 1.5, t));
     // Un uccello colto in volo è già un corpo inerte mentre cade.
-    v[C.dead] = ANIMALS[m.a.kind].flies && m.z > 0.5 ? smooth(0, 0.25, t) : hit ? smooth(0, 0.5, t) : smooth(0.6, 1.6, t);
+    v[C.dead] = ANIMALS[m.a.kind].flies && m.z > 0.5 ? smooth(0, 0.25, t) : hit ? smooth(0, 0.5, t) : m.ceduto ? smooth(0, 1.1, t) : smooth(0.6, 1.6, t);
+    // Chi era già in ginocchio si rovescia da lì, senza rialzarsi.
+    if (m.ceduto) v[C.lie] = Math.min(v[C.lie], 1 - v[C.dead]);
     // Chi cade di corsa scivola ancora un poco.
     m.ox += hit && t < 0.7 ? m.side * m.crash * 0.35 * (1 - t / 0.7) * this.dt : 0;
     if (t < 4) {
@@ -1391,16 +1474,68 @@ export class Renderer {
     this.coats.push({
       px, sole: 1, gira: this.lens ? this.cam.giro : 0,
       kind, x, y, z: z + this.paesaggio.rl.sopra(x, y) - giu, pelo: giu > 0.08 ? this.paesaggio.rl.sopra(x, y) : undefined, unit: wish.unita, bones: nuova || !m.ossa ? (m.ossa = body.posa(wish)) : m.ossa, tint: this.tone ?? WHITE, alpha, lid: altro ? (m.act === 'dorme' || m.pose[C.dead] > 0.5 || (m.t * 0.27 + a.id * 0.37) % 1 < 0.04 ? 1 : 0) : sat(m.get(C.lid)), horns: antlers,
+      ferite: a.ferite,
       stripe: kind === 'cinghiale' ? smooth(0.55, 0.35, a.age / VERT.cinghiale.adult) : 0, above: b === this.top, glow: this.lens ? 0.5 : 0.28 * this.notte,
     });
     b.spans.push({ at: b.n, from: -1, to: -1, fur: this.coats.length - 1 });
+    if (this.gelo > 0 && !this.lens && this.cam.zoom > 9 && size > 5 && !giu && m.pose[C.dead] < 0.1) {
+      // Col freddo il fiato si vede: a sbuffi, più fitti in chi ha corso.
+      const corsa = Math.max(m.go, 1 - a.breath);
+      const soffia = Math.sin(m.t * (1.5 + 3.5 * corsa) + a.id * 1.7) > 0.45 ? 1 : 0;
+      const [nx, ny, nz] = body.muso;
+      const u = wish.unita;
+      const verso = Math.atan2(-ny, nx);
+      if (soffia) this.zolle.alza('fiato', 9 * this.dt * this.gelo, x + nx * u, y - ny * u, z + nz * u, 0.2, verso, 2.2, size / 12);
+    }
     if (m.prey) {
       const [nx, ny, nz] = body.muso;
       const { dx, su } = this;
       const [ox, oy, oz] = [nx * wish.unita, nz * wish.unita, -ny * wish.unita];
       const place: Placing = { x, y, z, ux: nx * dx.x - ny * dx.z < 0 ? -1 : 1, uy: 1, cx: 0, gy: 0, tint: WHITE, alpha, fine: true };
-      this.knit(b, () => carry(this.mesh, m.prey!, place, ox * dx.x + oy * dx.y + oz * dx.z, ox * su.x + oy * su.y + oz * su.z, size * 0.75, m.t));
+      if (altro && (z < 0.6 || a.state === 'imbecca i piccoli') && m.act === 'strappa' && m.prey.kind in VERT) {
+        // I rapaci mangiano a terra: la preda sta sotto gli artigli e il becco scende a strapparla.
+        const avanti = size * 0.2;
+        const [tx, ty] = [x + Math.cos(wish.dir) * avanti, y + Math.sin(wish.dir) * avanti];
+        if (this.pende(b, m.prey, tx, ty, z < 0.6 ? this.paesaggio.rl.sopra(tx, ty) : this.paesaggio.rl.sopra(x, y) + z + 0.3, -wish.dir, size, m.resta, alpha, true)) return;
+      }
+      if (this.pende(b, m.prey, x + ox, y + oz, z + oy + this.paesaggio.rl.sopra(x, y) - giu, Math.atan2(ny, nx), size, m.resta, alpha)) return;
+      this.knit(b, () => carry(this.mesh, m.prey!, place, Math.abs(ox * dx.x + oy * dx.y + oz * dx.z), ox * su.x + oy * su.y + oz * su.z, size * 0.75, m.t));
     }
+  }
+
+  /** Una preda vera, inerte, di traverso tra i denti o tra gli artigli. Falso se di quella specie non c'è un corpo. */
+  private pende(b: Batch, prey: Animal, x: number, y: number, z: number, verso: number, room: number, resta: number, alpha: number, terra = false): boolean {
+    // Di traverso, ma non del tutto: di fianco si riconosce ancora chi era.
+    const storta = 1.05;
+    const kind = prey.kind as Beast;
+    if ((prey.kind as string) === 'carne') {
+      if (!this.furs.pronta(prey.kind)) return false;
+      const u = Math.min(unita('lupo', SIZE.lupo), room * 0.9);
+      this.coats.push({ px: this.px, sole: 1, gira: -(verso + Math.PI / 2), kind: prey.kind, x, y, z, unit: u * Math.sqrt(resta), bones: RIGIDO, tint: WHITE, alpha, lid: 0, horns: true, stripe: 0, above: b === this.top, glow: 0.28 * this.notte });
+      b.spans.push({ at: b.n, from: -1, to: -1, fur: this.coats.length - 1 });
+      return true;
+    }
+    // Rane, pesci e insetti hanno già il loro piccolo corpo.
+    if (!(kind in VERT)) return this.minuto(b, prey.kind, x, y, z - this.paesaggio.rl.sopra(x, y), verso + 1.2, 0.8 * prey.genes.size * Math.sqrt(resta), prey.genes.hue, alpha, 0, 1, 0.8, false, false, undefined, '', 0);
+    if (!this.furs.pronta(kind) || kind === 'biscia' || kind === 'vipera') return false;
+    let o = this.inerti.get(kind);
+    if (!o) {
+      const m = new Moto(inBocca(kind));
+      m.pose[C.dead] = 1;
+      const altro = haForma(kind);
+      const u = altro ? SIZE[kind] * forma(kind).lungo : unita(kind, SIZE[kind]);
+      const corpo = altro ? new Vivente(kind, m) : new Corpo3D(kind, m);
+      const w = { dir: 0, ritta: false, unita: u, testa: 1 };
+      corpo.avanza(0, 0, 0.1, w);
+      this.inerti.set(kind, (o = { u, bones: corpo.posa(w).slice() }));
+    }
+    const s = Math.min(SIZE[kind] * prey.genes.size * (prey.id ? this.growth(prey as Animal & { kind: Beast }) : 1), room * 0.75);
+    const k = (s / SIZE[kind]) * resta;
+    this.coats.push({
+      px: this.px, sole: 1, gira: -(verso + storta), kind, x, y, z: z - s * (terra ? 0 : 0.09), unit: o.u * k, bones: o.bones, tint: WHITE, alpha, lid: 1, horns: true, stripe: 0, above: b === this.top, glow: 0.28 * this.notte, ferite: 0.35,
+    });
+    b.spans.push({ at: b.n, from: -1, to: -1, fur: this.coats.length - 1 });
+    return true;
   }
 
   /**
@@ -1476,7 +1611,23 @@ export class Renderer {
     }
   }
 
+  /** Dove sta chi ha il muso su un altro corpo: davanti al punto più vicino della schiena, alla distanza a cui i denti toccano il pelo. */
+  private addosso(m: Moto, size: number, x: number, y: number, cx: number, cy: number, dir: number, s: number, largo: number): [number, number, number] {
+    const [ux, uy] = [Math.cos(dir), Math.sin(dir)];
+    const lungo = Math.max(-0.24 * s, Math.min(0.24 * s, (x - cx) * ux + (y - cy) * uy));
+    const [px, py] = [cx + ux * lungo, cy + uy * lungo];
+    const h = Math.atan2(y - py, x - px);
+    const kind = m.a.kind as Beast;
+    const c = m.corpo;
+    const u = c instanceof Corpo3D ? unita(kind, size) : c ? size * forma(kind).lungo : 0;
+    const muso = c ? Math.min(0.5 * size, Math.max(0.12 * size, Math.hypot(c.muso[0], c.muso[1]) * u)) : 0.36 * size;
+    const d = muso + largo * s;
+    return [px + Math.cos(h) * d, py + Math.sin(h) * d, h + Math.PI];
+  }
+
   private beast(w: World, a: Animal & { kind: Beast }, k: number, visible: (x: number, y: number, m?: number) => boolean): void {
+    // Il proprio corpo non si vede.
+    if (a.id === this.occhio && this.paesaggio.occhi) return;
     const v = VERT[a.kind];
     // I cicognini stanno sul nido, in vista e un po' stretti.
     const chick = a.age < v.wean;
@@ -1507,7 +1658,12 @@ export class Renderer {
       if (!m.shot || m.shot === 'balzo') m.play('morso');
       m.meals = a.meals;
     }
-    if (a.cargo > 0 && !m.prey && a.state === 'porta cibo ai piccoli') {
+    if (a.bocca) {
+      if (m.prey?.kind !== a.bocca) m.prey = inBocca(a.bocca);
+      m.preyT = 0.25;
+      // Un boccone alla volta, quel che si tiene in bocca finisce.
+      m.resta = a.pasto > 0 ? Math.min(1, 0.45 + a.pasto / 4) : 1;
+    } else if (a.cargo > 0 && !m.prey && a.state === 'porta cibo ai piccoli') {
       m.prey = { kind: v.mass > 0.35 || a.kind === 'allocco' ? 'topo' : 'bruco', genes: a.genes } as Animal;
       m.preyT = 0.5;
     } else if (m.prey && !m.prey.id && a.cargo > 0) m.preyT = 0.5;
@@ -1528,9 +1684,33 @@ export class Renderer {
     let ty = aside?.oy ?? 0;
     let tz = 0;
     m.dir = null;
-    if (m.act === 'strappa') {
-      const c = w.corpses.find((o) => o.full && Math.abs(o.x - a.x) + Math.abs(o.y - a.y) < 6);
-      if (c) m.dir = Math.atan2(c.y - (y + ty), c.x - (x + tx));
+    m.presa = null;
+    if (m.act === 'strappa' && !m.prey) {
+      let c: Corpse | undefined;
+      let near = 16;
+      for (const o of w.corpses) {
+        const d = o.full && o.meat > 0 ? Math.hypot(o.x - a.x, o.y - a.y) : 99;
+        if (d < near) {
+          near = d;
+          c = o;
+        }
+      }
+      if (c) {
+        const s = SIZE[c.kind as Beast];
+        const p = this.addosso(m, size, x, y, c.x + (this.fallen.get(c)?.m?.ox ?? 0), c.y, c.dir, s, 0.075);
+        [tx, ty, m.dir] = [p[0] - x, p[1] - y, p[2]];
+        // Man mano che la si mangia il muso scende.
+        m.presa = s * (0.03 + 0.085 * (c.meat / c.full));
+      }
+    } else if (m.act === 'azzanna' && a.target) {
+      const p = w.animal(a.target);
+      const o = p && this.moti.get(p.id);
+      if (p && o && Math.hypot(o.x - x, o.y - y) < 18) {
+        const s = SIZE[p.kind as Beast] * p.genes.size * this.growth(p as Animal & { kind: Beast });
+        const q = this.addosso(m, size, x, y, o.x + o.ox, o.y + o.oy, p.dir, s, 0.06);
+        [tx, ty, m.dir] = [q[0] - x, q[1] - y, q[2]];
+        m.presa = s * (0.2 + 0.05 * ((a.id * 7) % 3)) * (1 - 0.55 * o.pose[C.lie]);
+      }
     }
     const rival = a.rival ? w.animal(a.rival) : undefined;
     if (rival && (m.act === 'cozza' || m.act === 'pugni')) {
@@ -1582,6 +1762,13 @@ export class Renderer {
     const k2 = (1 + 0.75 * (1 - smooth(1.6, 5.5, this.px))) * a.genes.size * grown * (0.8 + 0.2 * alpha);
     const leap = Math.max(0, m.get(C.dz)) * size;
     const bagnato = z < 0.6 && !v.bird ? this.profondo(x, y) : 0;
+    // Chi esce dall'acqua, o si ritrova il pelo zuppo quando spiove, se la scrolla di dosso.
+    if (bagnato > 0.5 || (this.pioggia > 0.3 && !shut)) m.zuppo = Math.min(1, m.zuppo + this.dt * (bagnato > 0.5 ? 1 : 0.08));
+    else if (m.zuppo > 0.6 && !a.moving && !m.shot && m.pose[C.lie] < 0.2 && m.act !== 'azzanna' && m.act !== 'dimena') {
+      m.play('scrollata');
+      m.zuppo = 0;
+    }
+    if (this.cam.zoom > 7 && !this.lens && !shut && z < 0.6) this.solleva(w, m, x, y, size);
     if (bagnato > 0.3) for (let i = 0; i < 2; i++) {
       // Chi entra in acqua la muove: cerchi che si allargano, più fitti se avanza.
       const t = (this.tempo * (a.moving ? 0.9 : 0.35) + a.id * 0.37 + i * 0.5) % 1;
@@ -2018,7 +2205,7 @@ export class Renderer {
     const { gl, coats, cam, px } = this;
     const v = kind in VERT ? VERT[kind as Beast] : null;
     const quanti = coats.length;
-    const a = { id: 3, kind, name: '', genes: { size: 1, hue: p.hue, cold: 1, dry: 1 }, age: v ? (p.young ? v.wean + (v.adult - v.wean) * 0.2 : v.adult * 1.5) : 400, female: kind === 'cavalletta' || kind === 'rana', state: 'esplora', moving: false, x: cam.x, y: cam.y, z: 0, px: cam.x, py: cam.y, pz: 0, dir: 0, energy: 1, meals: 0, partner: 0, target: 0, rival: 0, cargo: 0, load: 0, memory: [] } as unknown as Animal;
+    const a = { id: 3, kind, ferite: 0, name: '', genes: { size: 1, hue: p.hue, cold: 1, dry: 1 }, age: v ? (p.young ? v.wean + (v.adult - v.wean) * 0.2 : v.adult * 1.5) : 400, female: kind === 'cavalletta' || kind === 'rana', state: 'esplora', moving: false, x: cam.x, y: cam.y, z: 0, px: cam.x, py: cam.y, pz: 0, dir: 0, energy: 1, meals: 0, partner: 0, target: 0, rival: 0, cargo: 0, load: 0, memory: [] } as unknown as Animal;
     const scarto = new Batch();
     this.px = 60;
     let c: Manto | undefined;
@@ -2122,8 +2309,9 @@ export class Renderer {
     const around = (c: number): number => Math.max(0, 1 - Math.abs(((phase - c + 6) % 4) - 2));
     (q.luce.u.uStagione.value as THREE.Vector4).set(sat(around(0.5)), sat(around(1.5)), smooth(1.9, 2.5, phase) * (1 - smooth(2.9, 3.5, phase)), sat(smooth(2.8, 3.3, phase) + (1 - smooth(0, 0.35, phase))));
     (q.luce.u.uNevi.value as Float32Array).set(w.snows);
-    q.luce.imposta(hour, this.pioggia);
+    q.luce.imposta(hour, this.pioggia, w.nebbia);
     this.season = w.season;
+    this.apri(w, k);
     this.mira();
     this.compose(w, k, now, night);
 

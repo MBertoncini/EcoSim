@@ -6,7 +6,7 @@ import './ui/style.css';
 import { Operatore } from './render/operatore.ts';
 import { SIZE, Renderer } from './render/renderer.ts';
 import { isBeast } from './sim/fauna.ts';
-import { ANIMALS, type Beast } from './sim/species.ts';
+import { ANIMALS, VERT, type Beast } from './sim/species.ts';
 import { BUSHES } from './sim/frutti.ts';
 import { H, W, World, YEAR, hidden, measure, type Animal, type Nest, type Plant, type Tree } from './sim/world.ts';
 import { SAVE, restore } from './sim/memoria.ts';
@@ -22,6 +22,7 @@ import { Nuvole } from './ui/ricordi.ts';
 const canvas = document.querySelector<HTMLCanvasElement>('#prato')!;
 const root = document.querySelector<HTMLElement>('#hud')!;
 const MAX_ZOOM = 72;
+const MAMMIFERI = new Set<Beast>(['topo', 'lepre', 'riccio', 'volpe', 'capriolo', 'lupo', 'orso', 'pipistrello', 'camoscio', 'marmotta', 'scoiattolo', 'cinghiale']);
 
 const WORDS_A = ['timo', 'salvia', 'malva', 'ortica', 'menta', 'felce', 'ginestra', 'erica', 'viola', 'cardo', 'lino', 'avena'];
 const WORDS_B = ['rugiada', 'brezza', 'aurora', 'nebbia', 'ombra', 'miele', 'luna', 'pioggia', 'sole', 'vento', 'brina', 'fonte'];
@@ -52,6 +53,7 @@ function farewell(a: Animal): string {
   if (a.state === 'predato') return a.kind === 'uovo' ? `${who} sono state mangiate ${KILLERS[a.killer!] ?? ''}` : `${who} è stat${o} catturat${o} ${KILLERS[a.killer!] ?? ''}`;
   const why: Record<string, string> = {
     vecchiaia: 'ha vissuto fino in fondo',
+    ferite: 'le ferite della lotta erano troppo profonde',
     sete: 'è morto di sete',
     fame: 'non ha trovato cibo',
     gelo: 'il freddo è stato troppo',
@@ -91,12 +93,46 @@ async function start(): Promise<void> {
   /** Dove la telecamera sta andando. */
   const goal = { x: W / 2, y: H / 2, zoom: 8, giro: 0, alza: 0, z: 0 };
 
+  /** Si guarda con gli occhi dell'animale scelto. */
+  let dentro = false;
+  const occhio = (v: boolean): void => {
+    if (v && (!animal || animal.kind === 'uovo')) return hud.toast('Prima scegli un animale: poi si guarda con i suoi occhi');
+    dentro = v;
+    if (v) hud.invito.chiudi();
+    renderer.occhio = v ? animal!.id : 0;
+    renderer.testa.giro = renderer.testa.alza = 0;
+    // Ai mammiferi mancano i coni del rosso: per loro il papavero è scuro quanto l'erba.
+    canvas.style.filter = v && isBeast(animal!) && MAMMIFERI.has(animal!.kind) ? 'url(#due-coni)' : '';
+    hud.setOcchio(v);
+    guardato = 0;
+  };
+  let guardato = 0;
+  /** Dice chi ha davanti chi presta gli occhi: lo stesso conto con cui la simulazione decide cacce e fughe. */
+  const guarda = (): void => {
+    const a = animal!;
+    const titolo = `Con gli occhi di ${a.name}`;
+    if (hidden(a)) return hud.racconta(titolo, 'È al riparo, e da lì non si vede niente. Quando esce, si guarda con lui.');
+    const visti = world.vista.intorno(a, hidden);
+    // Quasi tutti vedono anche di lato, dove lo schermo non arriva.
+    const dove = (b: Animal): string => {
+      const g = Math.atan2(b.y - a.y, b.x - a.x) - a.dir;
+      const l = Math.atan2(Math.sin(g), Math.cos(g));
+      return Math.abs(l) < 0.6 ? '' : Math.abs(l) > 2.4 ? ' alle spalle' : l < 0 ? ' a sinistra' : ' a destra';
+    };
+    const nomi = visti.slice(0, 3).map((b) => `${VERT[b.kind as Beast].article} a ${Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 6.5)} metri${dove(b)}`);
+    const altri = visti.length - nomi.length;
+    const aria = world.nebbia > 0.25 ? ' C’è nebbia.' : world.light < 0.3 ? ' È buio.' : '';
+    hud.racconta(titolo, !isBeast(a) ? 'Trascina per girare la testa.' : (visti.length ? `Vede ${nomi.join(', ')}${altri ? ` e ${altri === 1 ? 'un altro' : `altri ${altri}`}` : ''}.` : 'Non vede nessuno.') + aria);
+  };
+
   const select = (a?: Animal, p?: Plant, n?: Nest): void => {
+    const resta = dentro && !!a && a.kind !== 'uovo';
     animal = a;
     plant = p;
     nest = n;
     renderer.selected = a?.id ?? 0;
     ponte.segui(renderer.selected);
+    if (dentro) occhio(resta);
   };
   const visit = (x: number, y: number, zoom = 30): void => {
     goal.x = x;
@@ -387,6 +423,7 @@ async function start(): Promise<void> {
       visit(a.x, a.y, isBeast(a) ? ritratto(a) : 30);
     },
     xray,
+    occhio: () => occhio(!dentro),
     storia: (s) => vaiA(s),
     layer: (l) => {
       renderer.layer = l;
@@ -473,6 +510,7 @@ async function start(): Promise<void> {
     goal.y = Math.min(H - hy, Math.max(hy, goal.y));
   };
   const zoomAt = (sx: number, sy: number, f: number): void => {
+    if (dentro) return;
     const old = goal.zoom;
     goal.zoom = Math.min(MAX_ZOOM, Math.max(renderer.minZoom, goal.zoom * f));
     if (animal) return;
@@ -495,6 +533,13 @@ async function start(): Promise<void> {
   };
   /** Gira attorno al punto che si guarda, e alza o abbassa lo sguardo. */
   const ruota = (giro: number, alza: number): void => {
+    if (dentro) {
+      const { testa } = renderer;
+      testa.giro = Math.min(2.6, Math.max(-2.6, testa.giro + giro));
+      testa.alza = Math.min(0.9, Math.max(-0.9, testa.alza + alza));
+      guardato = clock;
+      return;
+    }
     operatore.tocca(clock);
     goal.giro += giro;
     goal.alza = Math.min(1.1, Math.max(-0.55, goal.alza + alza));
@@ -536,6 +581,7 @@ async function start(): Promise<void> {
   };
 
   const pick = (sx: number, sy: number): void => {
+    if (dentro) return;
     direct(false);
     for (const l of [...renderer.lenses].reverse()) {
       if (Math.hypot(l.x - sx, l.y - sy) > l.r) continue;
@@ -611,7 +657,7 @@ async function start(): Promise<void> {
     if (pointers.size === 1 && travel > 5) {
       canvas.classList.add('trascina');
       // Girando si può continuare a seguire un animale; spostandosi no.
-      if (gira) return ruota(-dx * 0.0045, dy * 0.0035);
+      if (gira || dentro) return ruota(-dx * 0.0045, dy * 0.0035);
       if (regia) direct(false);
       if (animal) select();
       slide(-dx, -dy, true);
@@ -651,13 +697,14 @@ async function start(): Promise<void> {
       '3': () => setSpeed(16),
       h: () => hud.toggle(),
       r: () => void xray(),
+      o: () => occhio(!dentro),
       d: () => direct(!regia),
       m: () => hud.nextLayer(),
       e: () => void hud.book.toggle(),
       p: () => hud.meadows.toggle(),
       c: () => hud.cronache.toggle(),
       f: () => (daScattare = { testo: animal ? `${animal.name}, ${ANIMALS[animal.kind].name.toLowerCase()}: ${animal.state}` : `Il prato, ${season(world.time).toLowerCase()}`, who: animal?.id ?? 0, mio: true }),
-      Escape: () => (hud.invito.aperto ? hud.invito.chiudi() : hud.meadows.open ? hud.meadows.toggle(false) : hud.book.open ? void hud.book.toggle(false) : hud.cronache.open ? hud.cronache.toggle(false) : select()),
+      Escape: () => (dentro ? occhio(false) : hud.invito.aperto ? hud.invito.chiudi() : hud.meadows.open ? hud.meadows.toggle(false) : hud.book.open ? void hud.book.toggle(false) : hud.cronache.open ? hud.cronache.toggle(false) : select()),
       ArrowLeft: () => slide(-90, 0),
       ArrowRight: () => slide(90, 0),
       ArrowUp: () => slide(0, -90),
@@ -675,6 +722,10 @@ async function start(): Promise<void> {
     };
     const fn = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (!fn) return;
+    if (dentro && e.key.startsWith('Arrow')) {
+      e.preventDefault();
+      return ruota(e.key === 'ArrowLeft' ? -0.2 : e.key === 'ArrowRight' ? 0.2 : 0, e.key === 'ArrowUp' ? 0.12 : e.key === 'ArrowDown' ? -0.12 : 0);
+    }
     if (e.key.startsWith('Arrow') && animal) select();
     e.preventDefault();
     fn();
@@ -726,8 +777,11 @@ async function start(): Promise<void> {
     const g = 1 - Math.exp(-dt * 9);
     cam.giro += (goal.giro - cam.giro) * g;
     cam.alza += (goal.alza - cam.alza) * g;
-    renderer.senzaCerchio = !!daScattare;
+    renderer.senzaCerchio = !!daScattare || dentro;
+    // Lasciata stare, la testa torna a guardare avanti.
+    if (dentro && clock - guardato > 4 && !pointers.size) for (const c of ['giro', 'alza'] as const) renderer.testa[c] *= Math.exp(-dt * 1.2);
     renderer.draw(world, k, clock);
+    clouds.canvas.style.visibility = dentro ? 'hidden' : '';
     clouds.draw(world, renderer, k, clock);
     if (daScattare) {
       // Subito dopo il disegno: più tardi il quadro non è più sulla tela.
@@ -741,6 +795,7 @@ async function start(): Promise<void> {
       uiTimer = 0.2;
       const { width: vw, height: vh } = renderer;
       hud.update(world, animal, plant, nest, [[0, 0], [vw, 0], [vw, vh], [0, vh]].map(([x, y]) => renderer.toWorld(x, y)));
+      if (dentro && animal) guarda();
       racconta(clock);
       vedere -= 0.2;
       if (vedere <= 0) {
@@ -754,7 +809,16 @@ async function start(): Promise<void> {
       const owls = sound.on && world.light < 0.4 ? world.animals.filter((a) => a.kind === 'allocco' && !hidden(a)).length : 0;
       const frogs = sound.on ? world.animals.filter((a) => a.state === 'gracida').length : 0;
       const heard = (state: string): number => (sound.on ? world.animals.filter((a) => a.state === state).length : 0);
-      sound.update({ frogs, owls, wolves: heard('ulula'), crows: heard('gracchia'), peckers: heard('tambura sul tronco'), cuckoos: heard('canta: cu-cù'), light: world.light, act: world.act, rain: world.rain > 0, bees, time: clock });
+      // La lotta si sente solo da vicino.
+      let [ringhi, grugniti] = [0, 0];
+      if (sound.on && cam.zoom > 3) for (const a of world.animals) {
+        const lupo = a.kind === 'lupo' && (a.state === 'azzanna la preda' || a.state === 'accerchia la preda');
+        if (!lupo && !/^si (difende|divincola)/.test(a.state)) continue;
+        const forte = Math.min(1, cam.zoom / 14) * Math.max(0, 1 - Math.hypot(a.x - cam.x, a.y - cam.y) / 90);
+        if (lupo) ringhi = Math.max(ringhi, forte);
+        else if (a.kind === 'cinghiale') grugniti = Math.max(grugniti, forte);
+      }
+      sound.update({ ringhi, grugniti, frogs, owls, wolves: heard('ulula'), crows: heard('gracchia'), peckers: heard('tambura sul tronco'), cuckoos: heard('canta: cu-cù'), light: world.light, act: world.act, rain: world.rain > 0, bees, time: clock });
     }
   };
   requestAnimationFrame(frame);

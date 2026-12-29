@@ -7,6 +7,7 @@ import { Stirpe } from './stirpe.ts';
 import { Paura } from './paura.ts';
 import { Frutti } from './frutti.ts';
 import { Cronaca } from './cronaca.ts';
+import { zoppia } from './lotta.ts';
 import { Salute, type Ill } from './salute.ts';
 import { Mente, type Impegno, type Lampo, type Ricordo } from './mente.ts';
 import { OUTLET, SPRING, TORRENT, makeAcqua, type Acqua, type Pond, type Site } from './acqua.ts';
@@ -16,15 +17,17 @@ import { HOPPER_ADULT, hopper, stockHoppers } from './cavallette.ts';
 import { around, settle, solid } from './ostacoli.ts';
 import { falcata, GAMBE, scivola } from './passo.ts';
 import { Rilievo } from './rilievo.ts';
+import { Massi } from './massi.ts';
+import { Vista } from './vista.ts';
 import { Clima, LEAD, PLACES, parseCode } from './clima.ts';
 import { ANIMALS, EGGS, FLOWERS, SEASONS, VERT, makeName, type Beast, type Kind, type Layer } from './species.ts';
 
-/** Lato dei prati nuovi rispetto a quelli della prima edizione: l'area è quasi sette volte tanto, e gli animali si incontrano di rado. */
-export const SCALE = 2.6;
+/** Lato dei prati nuovi rispetto a quelli della prima edizione: l'area è quindici volte tanto, e gli animali sono pochi e lontani. */
+export const SCALE = 3.9;
 /** Le misure di ogni edizione, dalla prima: i salvataggi di allora restano apribili. */
-export const EDIZIONI: readonly number[] = [1, 26 / 15, SCALE];
-/** Un valore per ogni edizione del prato. */
-export const perScala = <T>(scale: number, primo: T, secondo: T, terzo: T): T => (scale > 2 ? terzo : scale > 1 ? secondo : primo);
+export const EDIZIONI: readonly number[] = [1, 26 / 15, 2.6, SCALE];
+/** Un valore per ogni edizione del prato; il quarto, se manca, è come il terzo. */
+export const perScala = <T>(scale: number, primo: T, secondo: T, terzo: T, quarto: T = terzo): T => (scale > 3 ? quarto : scale > 2 ? terzo : scale > 1 ? secondo : primo);
 export const CELL = 2;
 /** Misure del mondo aperto. Cambiano solo passando a un prato di un'altra edizione. */
 export let W = 1200;
@@ -89,6 +92,8 @@ export const FLOOD = 1.5;
 /** Chi guada anche in piena, e chi è troppo lento perché valga la pena raccontarlo. */
 const BIG = new Set<Kind>(['capriolo', 'lupo', 'orso', 'camoscio', 'cinghiale']);
 const SLOW = new Set<Kind>(['lucertola', 'riccio', 'vipera']);
+/** Quanta acqua attraversa a nuoto di sua volontà, in unità di mondo. L'orso non ci pensa nemmeno: ci entra e basta. */
+const NUOTO: Partial<Record<Beast, number>> = { capriolo: 120, cinghiale: 130, lupo: 110, volpe: 65, camoscio: 45, lepre: 40, marmotta: 14, scoiattolo: 14, riccio: 14, topo: 10 };
 
 export interface Genes {
   hue: number;
@@ -264,6 +269,13 @@ export interface Animal {
   scars: number;
   /** Zecche addosso, 0..1. */
   ticks: number;
+  /** Ferite aperte, 0..1: rallentano, poi si chiudono. */
+  ferite: number;
+  /** Ciò che tiene in bocca o tra gli artigli: chi era, o un pezzo di carne. */
+  bocca: Kind | 'carne' | '';
+  /** Secondi di pasto che gli restano, e quanta energia ne ricaverà ancora. */
+  pasto: number;
+  boccone: number;
   /** Semi mangiati, da lasciare altrove. */
   seeds: { sp: number; t: number } | null;
   /** Il canto imparato da giovane, 0..1. */
@@ -280,7 +292,7 @@ export interface Animal {
   errand: Impegno | null;
 }
 /** Ciò che un animale appena nato non ha ancora. Serve anche ai prati salvati prima. */
-export const unmarked = (): Pick<Animal, 'fear' | 'breath' | 'vel' | 'sostaX' | 'sostaY' | 'fermo' | 'giro' | 'giroX' | 'giroY' | 'ill' | 'scars' | 'ticks' | 'seeds' | 'song' | 'rival' | 'band' | 'story' | 'memory' | 'recall' | 'errand'> => ({ fear: 0, breath: 1, vel: 0, sostaX: 0, sostaY: 0, fermo: 0, giro: 0, giroX: 0, giroY: 0, ill: null, scars: 0, ticks: 0, seeds: null, song: 0.5, rival: 0, band: 0, story: [], memory: [], recall: null, errand: null });
+export const unmarked = (): Pick<Animal, 'fear' | 'breath' | 'vel' | 'sostaX' | 'sostaY' | 'fermo' | 'giro' | 'giroX' | 'giroY' | 'ill' | 'scars' | 'ticks' | 'ferite' | 'bocca' | 'pasto' | 'boccone' | 'seeds' | 'song' | 'rival' | 'band' | 'story' | 'memory' | 'recall' | 'errand'> => ({ fear: 0, breath: 1, vel: 0, sostaX: 0, sostaY: 0, fermo: 0, giro: 0, giroX: 0, giroY: 0, ill: null, scars: 0, ticks: 0, ferite: 0, bocca: '', pasto: 0, boccone: 0, seeds: null, song: 0.5, rival: 0, band: 0, story: [], memory: [], recall: null, errand: null });
 
 export interface Queen {
   name: string;
@@ -326,6 +338,8 @@ export interface Corpse {
   meat: number;
   full: number;
   dir: number;
+  /** La tana di chi l'ha abbattuta: quella carne è loro. */
+  di?: number;
 }
 
 export interface Spray {
@@ -430,7 +444,7 @@ const FROG_FOOD = new Set<Kind>(['ape', 'fuco', 'regina', 'farfalla', 'formica',
 /** Anni per arrivare alla piena altezza. */
 const GROW = 5;
 /** Quanti alberi al massimo: nel mondo grande il bosco è più ampio, ma anche più rado. */
-export const maxTrees = (scale: number): number => perScala(scale, 950, 2100, 4300);
+export const maxTrees = (scale: number): number => perScala(scale, 950, 2100, 4300, 9400);
 export const TREES = [
   { one: 'Una vecchia quercia', end: 'a' },
   { one: 'Una vecchia betulla', end: 'a' },
@@ -530,6 +544,8 @@ export class World extends Sheet {
   diary: DiaryEntry[] = [];
   history: Counts[] = [];
   rain = 0;
+  /** Nebbia, 0..1: accorcia la vista di tutti, anche di chi guarda. */
+  nebbia = 0;
   drought = 0;
   snow = 0;
   /** Neve per fasce di quota, dalla pianura alle vette. */
@@ -557,9 +573,18 @@ export class World extends Sheet {
   /** Per ogni cella: caldo, aridità, stagno, torrente, quale stagno, quale corso, quota, umidità abituale. */
   #place = new Float32Array(0);
   #rilievo: Rilievo | null = null;
+  #massi: Massi | null = null;
+  #vista: Vista | null = null;
   /** Il terreno vero, con creste e conche: ci cammina chi vive e lo dipinge chi disegna. Si ricava dal codice del prato. */
   get rilievo(): Rilievo {
     return (this.#rilievo ??= new Rilievo(this));
+  }
+  get massi(): Massi {
+    return (this.#massi ??= new Massi(this));
+  }
+  /** Chi vede chi, da dove si trova. */
+  get vista(): Vista {
+    return (this.#vista ??= new Vista(this));
   }
   /** Le piante di ogni casella come liste concatenate, con la posizione a portata di mano. */
   #first = new Int32Array(0);
@@ -664,7 +689,8 @@ export class World extends Sheet {
         this.baseMoist[k] = clamp(m, 0.05, 1);
         this.wet[k] = this.baseMoist[k];
         const rich = 1 - 0.5 * arid[k] * (1 - bank) - 0.6 * rock[k] - 0.2 * smooth(0.4, 0.7, height[k]) + 0.08 * forest[k] - 0.18 * karst[k] + 0.4 * doline[k] + 0.14 * (1 - smooth(1, 8, stream[k]));
-        if (scale > 1) this.patch[k] = smooth(perScala(scale, 0, 0.44, 0.5), perScala(scale, 0, 0.52, 0.58), tufts(x * 0.02, y * 0.02) + 0.05 * bank);
+        // Più terra, ma gli stessi fiori: stanno raccolti in meno radure, o api e farfalle volerebbero a vuoto dall'uno all'altro.
+        if (scale > 1) this.patch[k] = smooth(perScala(scale, 0, 0.44, 0.5, 0.59), perScala(scale, 0, 0.52, 0.58, 0.67), tufts(x * 0.02, y * 0.02) + 0.05 * bank);
         this.baseSoil[k] = clamp(0.55 * rich, 0.12, 0.7);
         this.soil[k] = clamp((0.35 + n2(x * 0.045, y * 0.045) * 0.6) * rich, 0.12, 1);
       }
@@ -708,20 +734,20 @@ export class World extends Sheet {
       spots.push([x, y, how]);
       grid[this.plot(x, y)].push([x, y]);
     };
-    const [tries, wood, junipers, lone] = perScala(this.scale, [30000, 700, 46, 46], [90000, 1500, 90, 105], [260000, 3400, 160, 190]);
+    const [tries, wood, junipers, lone] = perScala(this.scale, [30000, 700, 46, 46], [90000, 1500, 90, 105], [260000, 3400, 160, 190], [700000, 7600, 250, 330]);
     for (let i = 0; i < tries && spots.length < wood; i++) {
       const x = r.range(9, W - 9);
       const y = r.range(10, H - 10);
       if (r.chance(forest[this.cell(x, y)]) && room(x, y, 14)) put(x, y, 0);
     }
-    for (let i = 0, n = 0; i < 9000 && n < junipers; i++) {
+    for (let i = 0, n = 0; i < 20000 && n < junipers; i++) {
       const x = r.range(12, W - 12);
       const y = r.range(12, H - 12);
       if (arid[this.cell(x, y)] < 0.6 || !room(x, y, 20)) continue;
       put(x, y, 1);
       n++;
     }
-    for (let i = 0, n = 0; i < 9000 && n < lone; i++) {
+    for (let i = 0, n = 0; i < 20000 && n < lone; i++) {
       const x = r.range(20, W - 20);
       const y = r.range(40, H - 14);
       const k = this.cell(x, y);
@@ -1075,6 +1101,7 @@ export class World extends Sheet {
   private updateSky(): void {
     const sun = Math.sin(((this.hour - 6) / 12) * Math.PI);
     this.light = smooth(-0.12, 0.35, sun);
+    this.nebbia = this.foschia();
     // Il giorno dura più della notte: senza toglierne la media, ogni mese sarebbe più caldo del dovuto.
     const sole = sun * 4 - SOLE;
     if (this.clima) {
@@ -1089,6 +1116,20 @@ export class World extends Sheet {
     const frost = 3 * Math.max(0, Math.sin((this.yearPhase - 0.72) * Math.PI * 3.6));
     this.temp = seasonal - frost + sole + (this.rain > 0 ? -3 : 0) + (this.drought > 0 ? 4 : 0);
     this.act = smooth(4, 12, this.temp);
+  }
+
+  /**
+   * La nebbia si alza prima dell'alba, d'autunno e d'inverno più spesso, e il sole la scioglie; certe mattine ci mette fino a mezzogiorno.
+   * Dipende solo dal codice del prato e dal giorno: non sposta la sorte di nient'altro.
+   */
+  private foschia(): number {
+    const pioggia = this.rain > 0 ? 0.2 : 0;
+    const caso = (k: number): number => new Rng(hashCode(`nebbia-${this.code}-${Math.floor(this.time / DAY)}-${k}`)).next();
+    const freddo = this.season > 1;
+    // Il primo giorno di un prato nuovo è sempre limpido: chi lo apre deve vederlo.
+    if (this.time < 2 * DAY || this.drought > 0 || caso(0) > [0.35, 0.15, 0.6, 0.45][this.season]) return pioggia;
+    const fine = 8.5 + (freddo ? 4.5 : 1.5) * caso(2);
+    return Math.max(pioggia, (0.35 + 0.65 * caso(1)) * smooth(2.5, 5.5, this.hour) * (1 - smooth(fine - 2, fine, this.hour)));
   }
 
   /** Temperatura di un posto: scende con la quota, sale nella terra arida, che di notte però gela prima. */
@@ -1328,7 +1369,7 @@ export class World extends Sheet {
   private populate(): void {
     const r = this.rng;
     // I fiori nascono in macchie, come in un prato vero.
-    const [clumps, hives, hills, moths, ladybugs, spiders, frogs, hoppers] = perScala(this.scale, [1500, 14, 42, 260, 250, 180, 70, 260], [3600, 18, 105, 260, 420, 180, 60, 260], [5800, 24, 150, 320, 560, 230, 64, 320]);
+    const [clumps, hives, hills, moths, ladybugs, spiders, frogs, hoppers] = perScala(this.scale, [1500, 14, 42, 260, 250, 180, 70, 260], [3600, 18, 105, 260, 420, 180, 60, 260], [5800, 24, 150, 320, 560, 230, 64, 320], [13500, 26, 150, 340, 560, 240, 64, 330]);
     for (let c = 0; c < clumps; c++) {
       const cx = r.range(10, W - 10);
       const cy = r.range(10, H - 10);
@@ -2179,10 +2220,10 @@ export class World extends Sheet {
   }
 
   /** Lascia un corpo; `share` è la parte non ancora mangiata. */
-  carcass(a: Animal, share: number): void {
+  carcass(a: Animal, share: number, di = 0): void {
     const big = isBeast(a) && !dependent(a) ? VERT[a.kind].mass : 0;
     if (isBeast(a) && big < 0.5) return;
-    this.corpses.push({ x: a.x, y: a.y, kind: a.kind, t: 0, taken: false, meat: big * share, full: big, dir: a.dir });
+    this.corpses.push({ x: a.x, y: a.y, kind: a.kind, t: 0, taken: false, meat: big * share, full: big, dir: a.dir, ...(di && { di }) });
   }
 
   /** Muove verso un punto; restituisce la distanza rimasta. */
@@ -2208,6 +2249,7 @@ export class World extends Sheet {
     if (a.kind === 'aquila') return volaAquila(this, a, x, y, z, speed, DT, W, H);
     let v = speed * a.genes.speed * DT;
     if (a.ill) v *= this.salute.vigor(a);
+    if (a.ferite > 0) v *= zoppia(a);
     a.z += (z - a.z) * (d < 2 ? 0.3 : 0.08);
     if (d < 0.02) return d;
     let heading = Math.atan2(dy, dx);
@@ -2217,9 +2259,12 @@ export class World extends Sheet {
     if (wading) v *= 0.5;
     // Chi si ritrova dentro uno stagno nuota, e pensa solo alla riva più vicina.
     const swimming = beast && !flies && a.kind !== 'biscia' && !wading && this.isWater(a.x, a.y);
-    if (swimming) v *= 0.42;
+    if (swimming) {
+      v *= 0.5;
+      a.vel = v / DT;
+    }
     // Chi ha zampe e corpo segue la fisica del passo; gli altri, una regola più semplice.
-    const corre = beast && z < 1.2 && GAMBE[a.kind] !== undefined && solid(a);
+    const corre = beast && !swimming && z < 1.2 && GAMBE[a.kind] !== undefined && solid(a);
     if (corre) v *= 1 - 0.3 * this.snowAt(a.x, a.y);
     else if (!flies) {
       // In salita e nella neve alta si fatica.
@@ -2246,6 +2291,8 @@ export class World extends Sheet {
         a.moving = false;
         return d;
       }
+    } else if (wades && this.isWater(nx, ny) && beast && this.nuota(a, goalX, goalY, swimming)) {
+      // Attraversa: tira dritto verso l'altra riva.
     } else if (wades && this.isWater(nx, ny)) {
       // Chi cammina costeggia lo stagno, sempre dallo stesso lato. Dove la riva rientra si scosta quel tanto che basta.
       const { pond } = this.basin(a.x, a.y);
@@ -2279,6 +2326,40 @@ export class World extends Sheet {
     a.moving = true;
     if (beast) this.paura.tread(a);
     return dist(goalX - a.x, goalY - a.y);
+  }
+
+  /**
+   * Quasi tutti i mammiferi sanno nuotare. Ci si butta se dall'altra parte c'è dove si vuole andare e il giro sarebbe lungo;
+   * chi scappa o insegue ci pensa meno. Il gelo toglie la voglia a tutti.
+   */
+  private nuota(a: Animal & { kind: Beast }, x: number, y: number, dentro: boolean): boolean {
+    const osa = NUOTO[a.kind];
+    if (!osa) return false;
+    const preme = a.state === 'fugge' || a.target > 0;
+    if (!preme && this.isWater(x, y)) return false;
+    const max = osa * (preme ? 2 : 1) * (this.temp < 3 && !preme ? 0.3 : 1) * (dentro ? 2.5 : 1);
+    const d = dist(x - a.x, y - a.y);
+    const [ux, uy] = [(x - a.x) / (d || 1), (y - a.y) / (d || 1)];
+    const fin = preme ? max + 12 : Math.min(d, max + 12);
+    let largo = 0;
+    let riva = 0;
+    for (let s = 1.5; s <= fin && !riva; s += 3) {
+      if (!this.inside(a.x + ux * s, a.y + uy * s, 6)) return false;
+      if (this.isWater(a.x + ux * s, a.y + uy * s)) largo = s;
+      else if (largo) riva = s;
+    }
+    if (largo > max || (!riva && (preme || d > fin))) return false;
+    if (dentro || preme) return true;
+    // A piedi si va al doppio: conviene nuotare solo se la riva fa un giro largo.
+    const { pond } = this.basin(a.x + (ux * largo) / 2, a.y + (uy * largo) / 2);
+    let giro = Math.atan2((y - pond.y) / pond.ry, (x - pond.x) / pond.rx) - Math.atan2((a.y - pond.y) / pond.ry, (a.x - pond.x) / pond.rx);
+    giro = Math.abs(giro - 2 * Math.PI * Math.round(giro / (2 * Math.PI)));
+    if (largo * 2 > giro * ((pond.rx + pond.ry) / 2) * 1.5) return false;
+    if (largo > 14) {
+      this.tell(a, 'ha attraversato il lago a nuoto');
+      this.noteOnce(`nuoto-${a.kind}`, YEAR, `${VERT[a.kind].article.replace(/^./, (c) => c.toUpperCase())} attraversa il lago a nuoto: è ${a.name}, e fuori dall’acqua si vedono solo la testa e la schiena.`, 'nota', a);
+    }
+    return true;
   }
 
   /**

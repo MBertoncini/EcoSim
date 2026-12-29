@@ -24,6 +24,40 @@ export interface Saved {
   salute?: Fields;
   mente?: Fields;
   cronaca?: Fields;
+  /** Nella mappa più grande, le griglie quasi vuote. */
+  griglie?: { shade: Tratti; trail: Tratti };
+}
+
+/** Una griglia quasi vuota scritta a tratti: solo dove non è zero. */
+type Tratti = { dove: Int32Array; cosa: Float32Array };
+function tratti(g: Float32Array): Tratti {
+  const dove: number[] = [];
+  let n = 0;
+  const altro = (k: number): boolean => !Object.is(g[k], 0);
+  for (let k = 0; k < g.length; k++) {
+    if (!altro(k)) continue;
+    const da = k;
+    while (k < g.length && altro(k)) k++;
+    dove.push(da, k - da);
+    n += k - da;
+  }
+  const cosa = new Float32Array(n);
+  for (let i = 0, q = 0; i < dove.length; q += dove[i + 1], i += 2) cosa.set(g.subarray(dove[i], dove[i] + dove[i + 1]), q);
+  return { dove: Int32Array.from(dove), cosa };
+}
+function stendi(t: Tratti, g: Float32Array): void {
+  const guasto = (): never => {
+    throw new Error('Salvataggio non valido: griglie');
+  };
+  if (!(t?.dove instanceof Int32Array) || !(t.cosa instanceof Float32Array)) guasto();
+  g.fill(0);
+  let q = 0;
+  for (let i = 0; i < t.dove.length; i += 2) {
+    const [da, n] = [t.dove[i], t.dove[i + 1]];
+    if (da < 0 || !(n > 0) || da + n > g.length || q + n > t.cosa.length) guasto();
+    g.set(t.cosa.subarray(q, q + n), da);
+    q += n;
+  }
 }
 
 /** Lo stato completo del mondo. Contiene riferimenti vivi: va clonato o impacchettato subito. */
@@ -31,9 +65,17 @@ export function snapshot(w: World): Saved {
   const { code, rng, fauna, stirpe, paura, frutti, salute, mente, cronaca, actor: _actor, clima: _clima, terra: _terra, acqua: _acqua, pondAt: _near, baseSoil: _soil, patch: _patch, ...world } = w as unknown as Fields & { code: string; rng: { state: number }; fauna: Fields; stirpe: Fields };
   // Nella mappa più grande anche queste due griglie, che rinascono uguali dal codice, peserebbero milioni di byte a ogni salvataggio.
   if (w.scale > 2) for (const k of ['pond', 'baseMoist']) delete (world as Fields)[k];
-  const { w: _, posts: _posts, ...den } = fauna;
+  const { w: _, posts: _posts, lotta: _lotta, ...den } = fauna;
   const { brush: _brush, ...fruit } = frutti as Fields;
-  return { ecosim: SAVE, code, rng: rng.state, world, fauna: den, paura: { ...(paura as Fields) }, frutti: fruit, salute: { ...(salute as Fields) }, mente: { ...(mente as Fields) }, cronaca: { ...(cronaca as Fields) }, stirpe: { ...stirpe, forme: { ...(stirpe.forme as Fields) } } };
+  const fear = { ...(paura as Fields) };
+  let griglie: Saved['griglie'];
+  if (w.scale > 3) {
+    // L'ombra è solo nel bosco, i sentieri solo dove si passa.
+    griglie = { shade: tratti(w.shade), trail: tratti(w.paura.trail) };
+    delete (world as Fields).shade;
+    delete fear.trail;
+  }
+  return { ecosim: SAVE, code, rng: rng.state, ...(griglie && { griglie }), world, fauna: den, paura: fear, frutti: fruit, salute: { ...(salute as Fields) }, mente: { ...(mente as Fields) }, cronaca: { ...(cronaca as Fields) }, stirpe: { ...stirpe, forme: { ...(stirpe.forme as Fields) } } };
 }
 
 const tag = (v: unknown): string => Object.prototype.toString.call(v);
@@ -156,6 +198,10 @@ export function restore(s: Saved): World {
   overlay(stirpe, kin, 'stirpe');
   if (forme) overlay(stirpe.forme, forme as Fields, 'forme');
   for (const k of ['paura', 'frutti', 'salute', 'mente', 'cronaca'] as const) if (s[k]) overlay(w[k], s[k], k);
+  if (s.griglie) {
+    stendi(s.griglie.shade, w.shade);
+    stendi(s.griglie.trail, w.paura.trail);
+  }
   w.gather();
   rng.state = s.rng;
   climateGenes(w);

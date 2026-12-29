@@ -78,7 +78,7 @@ const TREE = ['vivo', 'secco', 'tronco'] as const;
 const [MOVING, FEMALE, WARY, GONE, DEAD, WARM] = [1, 2, 4, 8, 16, 32];
 /** Valori per animale a ogni notizia, e quelli che per gli insetti arrivano una volta su otto. */
 const HOT = 10;
-const COOL = 20;
+const COOL = 23;
 /** Piante e suolo si raccontano a turno: a passo normale un ventesimo per volta, di corsa due. */
 const TURNS = 20;
 const slotsFor = (n: number): number => (n >= TURNS ? TURNS : Math.min(2, n));
@@ -180,7 +180,7 @@ export class Cronista {
 
     // Quanto spazio serve al massimo: meglio qualcosa in più che ricominciare.
     const reals = 400 + this.gauges.reduce((s, g) => s + g.length, 0) + this.loose.reduce((s, [, k]) => s + k.length, 0)
-      + list.length * (HOT + COOL) + this.count * 9 + w.plants.length * 9 + this.sprouts + w.corpses.length * 9 + (wood ? w.trees.length * 11 : 0);
+      + list.length * (HOT + COOL) + this.count * 9 + w.plants.length * 9 + this.sprouts + w.corpses.length * 10 + (wood ? w.trees.length * 11 : 0);
     const bytes = reals * 8 + (rows * GW * 2 + paths * wide) * 4;
     const dati = vecchio && vecchio.byteLength >= bytes ? vecchio : new ArrayBuffer(Math.ceil(bytes * 1.15 / 8) * 8);
     const d = new Float64Array(dati);
@@ -210,7 +210,8 @@ export class Cronista {
       d[p + 6] = c.meat;
       d[p + 7] = c.full;
       d[p + 8] = c.dir;
-      p += 9;
+      d[p + 9] = c.di ?? 0;
+      p += 10;
     }
     d[p++] = wood ? w.trees.length : -1;
     if (wood) for (const t of w.trees) {
@@ -339,6 +340,9 @@ export class Cronista {
         d[p + 17] = a.ill ? a.ill.load : 0;
         d[p + 18] = a.ill ? a.ill.t : 0;
         d[p + 19] = a.ill ? a.ill.force : 0;
+        d[p + 20] = a.ferite;
+        d[p + 21] = a.bocca ? this.word(a.bocca) : 0;
+        d[p + 22] = a.pasto;
         p += COOL;
       }
       if (i >= kept) continue;
@@ -476,7 +480,7 @@ export class Specchio {
 
     const left = new Map<number, Corpse>();
     w.corpses = [];
-    for (let i = d[p++]; i > 0; i--, p += 9) {
+    for (let i = d[p++]; i > 0; i--, p += 10) {
       const c = this.corpses.get(d[p]) ?? ({} as Corpse);
       c.x = d[p + 1];
       c.y = d[p + 2];
@@ -486,6 +490,7 @@ export class Specchio {
       c.meat = d[p + 6];
       c.full = d[p + 7];
       c.dir = d[p + 8];
+      if (d[p + 9]) c.di = d[p + 9];
       left.set(d[p], c);
       w.corpses.push(c);
     }
@@ -592,6 +597,9 @@ export class Specchio {
         a.ill.t = d[p + 18];
         a.ill.force = d[p + 19];
       }
+      a.ferite = d[p + 20];
+      a.bocca = d[p + 21] ? (words[d[p + 21]] as Kind | 'carne') : '';
+      a.pasto = d[p + 22];
       p += COOL;
     }
     return p;

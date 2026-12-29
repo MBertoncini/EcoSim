@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Rng, hashCode } from '../sim/rng.ts';
-import { H, W, YEAR, perScala, type Tree, type World } from '../sim/world.ts';
+import { H, W, YEAR, type Tree, type World } from '../sim/world.ts';
 import { BUSHES } from '../sim/frutti.ts';
 import { LUCE, NEVE, RUMORE, type Luce } from './luce.ts';
 import { ALTO, type Rilievo } from '../sim/rilievo.ts';
@@ -373,11 +373,11 @@ export class Alberi {
       const sp = r.next() < liscia(20, 90, z) * 0.8 + 0.15 ? 2 : r.chance(0.35) ? 1 : 0;
       this.lontani.push({ x, y, z: z - 0.4, s: ALBERO * r.range(0.6, 1.15), b: [r.range(0, 6.28), sp, r.next(), r.range(0.9, 1.15)], c: [1, 0, 0, 0] });
     }
-    this.boschi.push(this.rocce(w, rl, luce, taglio, r));
+    this.boschi.push(this.rocce(w, luce, taglio));
     for (const b of this.boschi) this.gruppo.add(...b.maglie);
   }
 
-  private rocce(w: World, rl: Rilievo, luce: Luce, taglio: THREE.IUniform, r: Rng): Bosco {
+  private rocce(w: World, luce: Luce, taglio: THREE.IUniform): Bosco {
     const base = new THREE.IcosahedronGeometry(1, 2);
     const p = base.getAttribute('position') as THREE.BufferAttribute;
     const v = new THREE.Vector3();
@@ -395,21 +395,8 @@ export class Alberi {
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', p);
     g.setAttribute('normal', base.getAttribute('normal'));
-    const e: Pianta[] = [];
-    for (let i = 0; i < 90000 && e.length < perScala(w.scale, 2100, 2100, 3400); i++) {
-      const x = r.range(10, W - 10);
-      const y = r.range(10, H - 10);
-      const k = w.cell(x, y);
-      const st = w.acqua.stream[k];
-      const riva = w.pond[k] > 0.93 && w.pond[k] < 1.16;
-      const f = Math.max(st > -1.5 && st < 3 ? 0.5 : 0, riva ? 0.3 : 0, w.terra.rock[k] * 0.3, w.terra.height[k] > 0.22 ? 0.05 : 0.004);
-      if (!r.chance(f)) continue;
-      const ripido = Math.hypot(...rl.pendio(x, y));
-      const s = (0.7 + 3.4 * r.next() ** 3.2) * (w.terra.rock[k] > 0.4 ? 1.5 : 1);
-      // Sulle pareti i sassi rotolano via; dove restano, affondano nel pendio.
-      if (ripido > 1.15) continue;
-      e.push({ x, y, z: rl.z(x, y) + s * (0.12 - 0.45 * ripido), s, b: [r.range(0, 6.28), w.acqua.karst[k], r.next(), r.range(0.55, 0.95)], c: INTERO });
-    }
+    // Dove stanno lo decide il prato: gli animali ci si nascondono dietro.
+    const e = w.massi.tutti.map(({ x, y, z, s, giro, tinta, piatto }): Pianta => ({ x, y, z, s, b: [giro, w.acqua.karst[w.cell(x, y)], tinta, piatto], c: INTERO }));
     const m = new THREE.ShaderMaterial({ uniforms: { ...luce.u, uTaglio: taglio }, vertexShader: VS_ROCCIA, fragmentShader: FS_ROCCIA, side: THREE.DoubleSide });
     this.materiali.push(m);
     const o = new THREE.ShaderMaterial({ uniforms: { uNevi: luce.u.uNevi, uStagione: luce.u.uStagione }, vertexShader: VS_ROCCIA, fragmentShader: 'void main(){gl_FragColor=vec4(gl_FragCoord.z);}', side: THREE.DoubleSide });

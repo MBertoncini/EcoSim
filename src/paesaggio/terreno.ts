@@ -204,25 +204,31 @@ export class Terreno {
     const m = this.materiale(false);
     const q = this.r.quota;
     const lato = 80;
+    // I riquadri uguali condividono lo stesso intreccio: sulla mappa grande sono novanta milioni di byte in meno.
+    const intrecci = new Map<string, THREE.BufferAttribute>();
     for (let j0 = 0; j0 < GH - 1; j0 += lato) for (let i0 = 0; i0 < GW - 1; i0 += lato) {
       const nx = Math.min(lato, GW - 1 - i0) + 1;
       const ny = Math.min(lato, GH - 1 - j0) + 1;
       const p = new Float32Array(nx * ny * 3);
-      const ix = new Uint32Array((nx - 1) * (ny - 1) * 6);
       let o = 0;
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
         p[o++] = (i0 + i + 0.5) * CELL;
         p[o++] = q[(j0 + j) * GW + i0 + i];
         p[o++] = (j0 + j + 0.5) * CELL;
       }
-      o = 0;
-      for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
-        const a = j * nx + i;
-        for (const v of [a, a + nx, a + 1, a + 1, a + nx, a + nx + 1]) ix[o++] = v;
+      let intreccio = intrecci.get(`${nx}-${ny}`);
+      if (!intreccio) {
+        const ix = new Uint16Array((nx - 1) * (ny - 1) * 6);
+        o = 0;
+        for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+          const a = j * nx + i;
+          for (const v of [a, a + nx, a + 1, a + 1, a + nx, a + nx + 1]) ix[o++] = v;
+        }
+        intrecci.set(`${nx}-${ny}`, (intreccio = new THREE.BufferAttribute(ix, 1)));
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-      g.setIndex(new THREE.BufferAttribute(ix, 1));
+      g.setIndex(intreccio);
       g.computeBoundingSphere();
       const riquadro = new THREE.Mesh(g, m);
       riquadro.renderOrder = 3;

@@ -699,6 +699,19 @@ function bird(mesh: Mesh, b: Bird, m: Moto, s: Stage, kind: Beast): void {
 
 /** Una preda inerte che pende: si riconosce chi era. */
 export function carry(mesh: Mesh, prey: Animal, place: Placing, dx: number, dz: number, room: number, t: number): void {
+  if ((prey.kind as string) === 'carne') {
+    // Un pezzo di carne strappato, con l'osso che sporge.
+    const s = Math.min(3.4, room * 0.32);
+    const p: Placing = { ...place, ux: Math.sign(place.ux) || 1, uy: 1, cx: 0, gy: 0, alpha: place.alpha };
+    const o = Math.sin(t * 5) * 0.07;
+    const q = (x: number, y: number): Pt => [dx + (x * Math.cos(o) + y * Math.sin(o)) * s, -dz + (y * Math.cos(o) - x * Math.sin(o)) * s];
+    const box = STRISCE.liscio;
+    mesh.bone(box, q(-0.1, 0.12), q(0.42, 0.62), s * 0.05, s * 0.06, 0, 0, p, [0.8, 0.74, 0.62], [0.72, 0.62, 0.5]);
+    mesh.bone(box, q(-0.18, -0.02), q(0.02, 0.44), s * 0.15, s * 0.2, 0, 0, p, [0.36, 0.1, 0.08], [0.27, 0.07, 0.06]);
+    mesh.bone(box, q(0.04, 0.02), q(0.2, 0.36), s * 0.13, s * 0.16, 0, 0, p, [0.45, 0.16, 0.12], [0.33, 0.09, 0.07]);
+    mesh.bone(box, q(-0.16, 0.1), q(-0.08, 0.36), s * 0.03, s * 0.035, 0, 0, p, [0.68, 0.5, 0.42], [0.58, 0.38, 0.32]);
+    return;
+  }
   const look = CARRIED[prey.kind];
   if (!look) return;
   const [box, scale] = look;

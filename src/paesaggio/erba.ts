@@ -138,13 +138,14 @@ export class Erba {
   }
 
   /** Il tappeto sta davanti a chi guarda, non attorno. */
-  aggiorna(cam: THREE.PerspectiveCamera, meta: THREE.Vector3): void {
+  aggiorna(cam: THREE.PerspectiveCamera, meta: THREE.Vector3, occhi = false): void {
     const d = cam.getWorldDirection(new THREE.Vector3());
     const l = Math.hypot(d.x, d.z) || 1;
     const via = Math.hypot(cam.position.x - meta.x, cam.position.z - meta.z);
     // Da molto in alto i fili sono più sottili di un punto: basta il colore del suolo.
     const lontano = cam.position.distanceTo(meta);
-    this.vicino.value = Math.min(17, Math.max(9, lontano * 0.04));
+    // Con gli occhi di un animale l'erba arriva fin davanti al muso.
+    this.vicino.value = occhi ? 2 : Math.min(17, Math.max(9, lontano * 0.04));
     this.gruppo.children.forEach((m, i) => (m.visible = lontano < [420, 900, 130][i]));
     for (const { u, avanti } of this.centri) {
       const k = Math.min(avanti, via + avanti * 0.4) / l;

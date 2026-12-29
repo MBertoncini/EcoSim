@@ -168,6 +168,19 @@ export class Rilievo {
     return [(this.z(x + passo, y) - this.z(x - passo, y)) / (2 * passo), (this.z(x, y + passo) - this.z(x, y - passo)) / (2 * passo)];
   }
 
+  /** Verso dove si apre una bocca: a valle; in piano, a sud, dove la scalda il sole. Lo stesso conto vale per chi disegna la tana e per chi ci abita. */
+  bocca(x: number, y: number, id: number): [number, number] {
+    const [a, b] = this.pendio(x, y, 5);
+    const g = Math.sin(id * 4.7) * 0.7;
+    return this.inVista(-a * 4 + Math.sin(g) * 0.6, -b * 4 + Math.cos(g) * 0.6);
+  }
+  /** Una bocca rivolta a nord darebbe le spalle a chi guarda: si apre di fianco, a mezza costa. */
+  inVista(vx: number, vy: number): [number, number] {
+    if (vy >= Math.abs(vx) * 0.35) return [vx, vy];
+    const lato = Math.max(Math.abs(vx), Math.abs(vy));
+    return [vx < 0 ? -lato : lato, lato * 0.35];
+  }
+
   /** Le terre oltre il margine: catene di monti a nord, colline intorno. Al confine coincidono con il prato. */
   fuori(x: number, y: number): number {
     const cx = clamp(x, 0, W);

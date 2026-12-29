@@ -11,6 +11,8 @@ import { SPECIE, lunghezza, type Specie, type V3 } from './specie3d.ts';
 const TAU = Math.PI * 2;
 const frac = (v: number): number => v - Math.floor(v);
 const wrap = (a: number): number => a - TAU * Math.round(a / TAU);
+/** Dalla spina alla pelle della schiena: quanto sta sollevato il centro di chi giace a pancia in su. */
+const dorso = (s: Specie): number => Math.max(...s.corpo.map((c) => Math.max(c[2] + c[3], c[5] + c[6]) * (c[0] < 2 ? 1 : 0))) - s.spina[1][1];
 /** Mezza larghezza del tronco: a quell'altezza sta il centro di chi giace sul fianco. */
 const fianco = (s: Specie): number => (Math.max(...s.corpo.map((c) => Math.max(c[3], c[6]))) / s.sy) * 0.92;
 /** Ruota le ossa attorno al punto a terra, dalla verticale alla perpendicolare di un piano con quella pendenza. */
@@ -64,7 +66,7 @@ interface Piede {
   vy: number;
 }
 /** Azioni che portano il muso a terra. */
-const GIU = new Set(['bruca', 'strappa', 'beve', 'fiuta', 'scava', 'pesca', 'sgranocchia', 'carica']);
+const GIU = new Set(['bruca', 'strappa', 'beve', 'fiuta', 'scava', 'pesca', 'sgranocchia', 'carica', 'azzanna']);
 /**
  * Il collo di ogni animale: quanto sa piegarsi verso terra e verso il cielo rispetto al dorso, quanto si china la testa
  * quando il muso è a terra, quanto si abbassano le spalle. Un cinghiale ha il collo corto e rigido: per arrivare a terra
@@ -344,10 +346,16 @@ export class Corpo3D {
     const sal = g[2] + g[3] * 1.3;
     this.bobS = go * H * (g[0] * 0.012 * co(2, 0.12) - g[1] * 0.028 * co(2, -0.23) + sal * 0.055 * co(1, -0.78));
     this.bobH = go * H * (g[0] * 0.012 * co(2, 0.37) - g[1] * 0.028 * co(2, -0.23) + sal * 0.055 * co(1, -0.3));
+    if (mo.a.ferite > 0.2) {
+      // Zoppica: su una spalla non vuole caricare, e a ogni passo ci ricade sopra.
+      const z = go * H * Math.min(0.8, mo.a.ferite) * (1 - 0.6 * g[2]);
+      this.bobS += z * 0.09 * Math.cos(TAU * (P + 0.15));
+      this.bobH -= z * 0.03 * Math.cos(TAU * (P + 0.15));
+    }
     m.zs.to(H * (0.16 * spinta - go * (0.015 * g[1] + 0.03 * sal)), 2.4, 0.5, dt);
     m.zh.to(H * (-0.2 * spinta + 0.025 * go * g[0] - go * (0.015 * g[1] + 0.035 * sal)), 2.4, 0.5, dt);
     this.arco = go * H * (sal * 0.075 * co(1, -0.02) + g[1] * 0.006 * co(2, 0)) + Math.abs(b) * 0.02 * H;
-    m.ro.to(Math.max(-0.3, Math.min(0.3, -(ve * om) / 9.8 / Math.max(H, 0.3))) + go * g[0] * 0.03 * Math.sin(TAU * P), 2, 0.7, dt);
+    m.ro.to(Math.max(-0.3, Math.min(0.3, -(ve * om) / 9.8 / Math.max(H, 0.3))) + go * g[0] * 0.03 * Math.sin(TAU * P) + (mo.shot === 'scrollata' ? 0.34 * mo.blow('scrollata') * Math.sin(mo.t * 34) : 0) + (mo.act === 'dimena' ? 0.2 * (1 - 0.6 * mo.a.ferite) * Math.sin(mo.t * 4.7 + mo.a.id) : 0), 2, 0.7, dt);
 
     // Muso a terra: conta la posa voluta, non gli angoli, che cambiano da corpo a corpo.
     const seduto = v[C.sit] > 0.2 && mo.want[C.rear] > 0.5;
@@ -355,11 +363,17 @@ export class Corpo3D {
     m.gr.to(giu, 0.8, 0.9, dt);
     // Lo sguardo gira di lato: nella figura piatta non si poteva.
     const { a, t } = mo;
-    const ozio = (1 - go) * (1 - sat(m.gr.x)) * (mo.act === 'gela' || v[C.lie] > 0.5 || a.rival ? 0 : 1);
+    const ozio = (1 - go) * (1 - sat(m.gr.x)) * (mo.act === 'gela' || mo.act === 'pulisce' || mo.act === 'orecchio' || mo.act === 'rotola' || v[C.lie] > 0.5 || a.rival ? 0 : 1);
     const svolta = Math.max(-1.1, Math.min(1.1, err));
-    const dorme = mo.act === 'dorme' ? v[C.lie] : 0;
+    const dorme = mo.act === 'dorme' || mo.act === 'cura' ? v[C.lie] : 0;
+    // Chi tiene la presa strattona di lato; chi è preso si torce tutto.
+    const strappo = mo.act === 'azzanna' ? Math.sin(t * 2.3 + a.id * 1.9 + 1) * 0.16 + Math.sin(t * 17) * 0.22 * Math.pow(Math.max(0, Math.sin(t * 0.9 + a.id)), 2) : 0;
+    const torce = mo.act === 'dimena' || mo.act === 'voltata' ? Math.sin(t * 4.1 + a.id) * 0.6 * (1 - 0.6 * a.ferite) : 0;
     this.curva += (dorme - this.curva) * (1 - Math.exp(-dt * 2));
-    m.ny.to(svolta * 0.6 + ozio * glance(a.id, t * 0.45) * 0.65 + m.gr.x * (1 - dorme) * 0.35 * Math.sin(t * 0.7 + a.id) + this.curva * this.lato * 1.05, 1.1, 0.8, dt);
+    // Chi si lecca il fianco o si gratta l'orecchio volta la testa da quella parte, e ce la tiene.
+    const volta = (mo.act === 'pulisce' ? 1.05 : mo.act === 'orecchio' ? -0.5 : 0) * (1 - go) * (Math.sin(a.id * 5.1 + Math.floor(mo.since / 6)) > 0 || mo.act === 'orecchio' ? 1 : -1);
+    if (volta) this.curva += (volta - this.curva) * (1 - Math.exp(-dt * 1.5));
+    m.ny.to(svolta * 0.6 + ozio * glance(a.id, t * 0.45) * 0.65 + m.gr.x * (1 - dorme) * (strappo ? 0 : 0.35) * Math.sin(t * 0.7 + a.id) + strappo + torce + this.curva * this.lato * 1.05, 1.1, 0.8, dt);
     m.hy.to(svolta * 0.35 + ozio * glance(a.id + 5, t * 0.6) * 0.55 + m.gr.x * (1 - dorme) * 0.2 * Math.sin(t * 1.9) + this.curva * this.lato * 0.75, 1.7, 0.75, dt);
     if (frac(t * 0.31 + a.id * 0.37) < dt * 0.31 && v[C.dead] < 0.1) (Math.sin(t * 91) > 0 ? m.eL : m.eR).v += 11;
     const indietro = (mo.act === 'fugge' || mo.act === 'insegue' ? 0.75 : mo.act === 'gela' || mo.act === 'striscia' || mo.act === 'carica' || mo.act === 'cozza' ? 0.6 : 0) + go * g[2] * 0.3;
@@ -503,6 +517,8 @@ export class Corpo3D {
     const collo = Math.max(nuca.giu, Math.min(0.8, get(C.neck))) * (1 - gr) - dead * 0.35 + annuisce * (1 - gr);
     const capo = Math.max(-0.8, Math.min(0.9, get(C.head))) + gr * mo.quick[C.neck] * 0.8;
     let teso = 1;
+    // Chi morde in alto tiene la testa in linea con il collo, non a piombo.
+    const alta = mo.presa === null ? 0 : sat(mo.presa / w.unita / (0.75 * H));
     // `np` è quanto il collo si scosta dalla posa a riposo; `terra` l'inclinazione del collo quando il muso cerca il suolo.
     const calcola = (np: number, terra = 0): number => {
       const S0: V3 = [S0b[0], S0b[1], S0b[2] - calo * 0.12];
@@ -534,7 +550,7 @@ export class Corpo3D {
       const N1 = mad(S3, ypr(A.yc + m.ny.x * 0.5, p3), l3 * al);
       const N2 = mad(N1, ypr(A.yc + m.ny.x * 0.9, p4), l4 * al);
       const [p5, l5] = pend(5, 0);
-      const mento = mo.act === 'dorme' ? Math.max(-0.12, p4 - 0.2) : Math.max(p4 - PIEGA, Math.min(p4 + 0.25, nuca.capo + pit * 0.6));
+      const mento = mo.act === 'dorme' ? Math.max(-0.12, p4 - 0.2) : Math.max(p4 - PIEGA, Math.min(p4 + 0.25, lerp(nuca.capo, -0.12, alta) + pit * 0.6));
       const inc = Math.max(p4 - 1.6, Math.min(p4 + 0.6, lerp(p5 + collo * 0.35, mento, gr) + capo));
       const yh = A.yc + m.ny.x + m.hy.x;
       const N = mad(N2, ypr(yh, Math.max(-1.45, Math.min(1.35, inc))), l5 * w.testa);
@@ -549,7 +565,7 @@ export class Corpo3D {
     };
     if (gr > 0.01) {
       // Il muso arriva a terra: prima il collo, poi le spalle.
-      const terra = (mo.act === 'dorme' ? s.guance[3] * 0.8 : s.nasoR * 1.1) + 0.012 * H + (1 - gr) * 0.4 * H * (1 - lie) + (mo.act === 'fiuta' ? 0.05 * H * (1 + drift(mo.a.id, mo.t * 1.3)) : 0);
+      const terra = (mo.presa !== null ? mo.presa / w.unita : mo.act === 'dorme' ? s.guance[3] * 0.8 : s.nasoR * 1.1) + 0.012 * H + (1 - gr) * 0.4 * H * (1 - lie) + (mo.act === 'fiuta' ? 0.05 * H * (1 + drift(mo.a.id, mo.t * 1.3)) : 0);
       const manca = (): number => q[5][1][2] - terra - suolo(q[5][1][0], q[5][1][1]);
       const cerca = (lo: number, hi: number, n: number, f: (v: number) => void): number => {
         for (let i = 0; i < n; i++) {
@@ -619,7 +635,8 @@ export class Corpo3D {
     });
 
     const rear = sat(v[C.rear]) * (alza > 0.15 ? sat(alza * 2.5) : 0);
-    const kick = sat(v[C.kick]);
+    const kick = sat(get(C.kick));
+    const zampa = sat(v[C.zampa]);
     this.piedi.forEach((f, i) => {
       const j = 10 + i * 4;
       const av = i < 2;
@@ -644,6 +661,13 @@ export class Corpo3D {
         const raspa: V3 = add(P, [fw[0] * colpo * H * 0.14, fw[1] * colpo * H * 0.14, Math.max(0, colpo) * H * 0.12]);
         P = mix(mix(P, raspa, i === 0 || kind2(this.kind) ? kick * (1 - rear) : 0), alta, rear);
         roll = lerp(roll, 0.7, rear);
+      }
+      if (zampa > 0.02 && i === 3) {
+        // Il piede arriva dietro l'orecchio e gratta.
+        const l = l1 + l2;
+        const su = mad(mad(an, fw, l * (0.78 + 0.1 * Math.sin(mo.t * 27))), [0, 0, 1], l * (0.22 + 0.12 * Math.cos(mo.t * 27)));
+        P = mix(P, mad(su, la, -s.ant[0][1] * 1.7), zampa);
+        roll = lerp(roll, 0.5, zampa);
       }
       if (dead > 0) {
         P = mix(P, this.distesa(i, P, fw, la), dead);
@@ -716,13 +740,16 @@ export class Corpo3D {
     }
     let naso = q[5][1];
     // Da qui il corpo si muove tutto insieme: cade su un fianco, oppure sale lungo un tronco.
-    const giraX = dead * (Math.PI / 2) * this.lato;
+    const rotola = sat(v[C.roll]) * vivo;
+    const giraX = (dead + rotola * (1.45 + 0.4 * Math.sin(mo.t * 1.9 + mo.a.id))) * (Math.PI / 2) * this.lato;
     const giraY = m.su.x * vivo;
     if (Math.abs(giraX) > 0.01 || Math.abs(giraY) > 0.01) {
       const asse: V3 = Math.abs(giraX) > 0.01 ? [ux, uy, 0] : [uy, -ux, 0];
       const ang = Math.abs(giraX) > 0.01 ? giraX : giraY;
-      const c: V3 = [this.x, this.y, Math.abs(giraX) > 0.01 ? z0[1] : 0];
-      const giu: V3 = [0, 0, Math.abs(giraX) > 0.01 ? (fianco(s) - z0[1]) * sat(dead * 1.1) : 0];
+      // Chi si rotola si è già coricato: si gira attorno alla schiena dov'è adesso, non dov'era in piedi.
+      const perno = lerp(z0[1], q[1][0][2], rotola);
+      const c: V3 = [this.x, this.y, Math.abs(giraX) > 0.01 ? perno : 0];
+      const giu: V3 = [0, 0, Math.abs(giraX) > 0.01 ? (lerp(fianco(s), Math.hypot(fianco(s) * Math.sin(giraX), dorso(s) * Math.cos(giraX)), rotola) - perno) * sat((dead + rotola) * 1.1) : 0];
       const cs = Math.cos(ang);
       const sn = Math.sin(ang);
       const R3 = [0, 1, 2].map((i) => {

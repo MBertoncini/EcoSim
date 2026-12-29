@@ -91,12 +91,13 @@ export function sorte(k: { name: string; female: boolean; fate: string; killer: 
     case 'gelo':
     case 'freddo': return `Il freddo ha portato via ${k.name}`;
     case 'malattia': return `${k.name} è mort${o} di malattia`;
+    case 'ferite': return `${k.name} è mort${o} per le ferite`;
     case 'partito': return `${k.name} è partit${o} in cerca di un territorio suo`;
     case 'debole': return `${k.name} era troppo debole, e non ce l’ha fatta`;
     default: return `${k.name} non c’è più`;
   }
 }
-const CAUSE: [RegExp, string][] = [[/^fame$/, 'di fame'], [/^sete$/, 'di sete'], [/^(gelo|freddo)$/, 'di freddo'], [/^malattia$/, 'di malattia'], [/^vecchiaia$/, 'di vecchiaia'], [/^predato$/, 'presi da un cacciatore']];
+const CAUSE: [RegExp, string][] = [[/^fame$/, 'di fame'], [/^sete$/, 'di sete'], [/^(gelo|freddo)$/, 'di freddo'], [/^malattia$/, 'di malattia'], [/^vecchiaia$/, 'di vecchiaia'], [/^ferite$/, 'di ferite'], [/^predato$/, 'presi da un cacciatore']];
 const causa = (fate: string): string => CAUSE.find(([r]) => r.test(fate))?.[1] ?? 'altro';
 
 /** Pagine di biografia che non fanno avanzare una storia. */

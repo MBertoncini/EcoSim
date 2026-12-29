@@ -7,6 +7,7 @@ import { Erba } from './erba.ts';
 import { Carte, Luce } from './luce.ts';
 import { Pittura } from './pittura.ts';
 import { Rilievo } from '../sim/rilievo.ts';
+import { chiaro } from '../sim/vista.ts';
 import { Tane } from './tane.ts';
 import { Terreno } from './terreno.ts';
 
@@ -51,6 +52,8 @@ export class Paesaggio implements Sguardo {
   readonly occhio = this.cam.position;
   /** Inclinazione di adesso: 0 è l'orizzonte, 1.57 dall'alto. */
   alto = 0.5;
+  /** Se c'è, si guarda dagli occhi di un animale: dove sono, da che parte guarda, quanto alza la testa, quanto è largo il campo. */
+  occhi: { x: number; y: number; z: number; giro: number; alza: number; campo: number } | null = null;
   /** Quanto si rimpicciolisce la tela quando la scheda fatica. */
   scala = 1;
   /** Durante le misure la tela non cambia. */
@@ -135,7 +138,27 @@ export class Paesaggio implements Sguardo {
   }
 
   inquadra(c: Inquadratura, w: number, h: number): void {
-    const { rl, cam, meta } = this;
+    const { rl, cam, meta, occhi: o } = this;
+    if (o) {
+      // Il campo è largo sul lato lungo dello schermo.
+      cam.fov = (2 * Math.atan(Math.tan((o.campo * Math.PI) / 360) / Math.max(1, w / h)) * 180) / Math.PI;
+      cam.aspect = w / h;
+      cam.near = 0.5;
+      cam.updateProjectionMatrix();
+      this.via = 30;
+      this.largo = 110;
+      this.alto = 0.05;
+      this.punto = h / (2 * Math.tan((cam.fov * Math.PI) / 360));
+      const q = Math.cos(o.alza);
+      cam.position.set(o.x, Math.max(o.z, rl.sopra(limita(o.x, 0, W), limita(o.y, 0, H)) + 0.3), o.y);
+      meta.set(o.x + Math.cos(o.giro) * q * 30, cam.position.y + Math.sin(o.alza) * 30, o.y + Math.sin(o.giro) * q * 30);
+      cam.lookAt(meta);
+      cam.updateMatrixWorld();
+      this.pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      this.piani.setFromProjectionMatrix(this.pv);
+      return;
+    }
+    cam.fov = FOV;
     const [x, y] = [limita(c.x, 0, W), limita(c.y, 0, H)];
     meta.set(c.x, rl.sopra(x, y) + 1.5 + c.z, c.y);
     this.punto = h / (2 * TAN);
@@ -213,11 +236,12 @@ export class Paesaggio implements Sguardo {
     // Il pelo dell'acqua lo leggono solo gli animali: Three da sé non lo caricherebbe.
     r.initTexture(luce.carte.pelo);
     // Dall'alto si guarda attraverso molta più aria: la foschia si dirada, o tutto sbiadirebbe.
-    luce.u.uDens.value = luce.ora.densita * Math.min(1, 300 / this.via);
+    // La nebbia invece chiude lo sguardo alla stessa distanza a cui lo chiude agli animali; dall'alto se ne vede solo il velo.
+    luce.u.uDens.value = luce.ora.densita * Math.min(1, 300 / this.via) + (5160 / chiaro(w.nebbia)) * Math.min(1, 45 / this.via) ** 1.2;
     alberi.aggiorna(w, this, veli, mappa ? 0.8 : 0, this.via);
     this.tane.aggiorna(this, this.punto);
     erba.gruppo.visible = !mappa;
-    erba.aggiorna(cam, meta);
+    erba.aggiorna(cam, meta, !!this.occhi);
     this.calpestio.vai(meta, cam.getWorldDirection(new THREE.Vector3()), this.via, !mappa);
     for (const o of buio.children) o.visible = (o.userData.di as THREE.Mesh).visible;
     // Le ombre precise coprono ciò che si guarda: poco e fini da vicino, tanto e larghe da lontano.

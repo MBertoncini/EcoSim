@@ -5,7 +5,7 @@ import { hidden, type Animal, type World } from '../sim/world.ts';
 
 /** Cosa si può sorprendere un animale a fare. */
 export const GESTI: [string, RegExp][] = [
-  ['a caccia', /^(insegue (?!la regina)|piomba|affonda|scatta (su|e|dal)|scivola verso una preda|caccia|plana su|in agguato|pesca|scende in)/],
+  ['a caccia', /^(insegue (?!la regina)|piomba|affonda|scatta (su|e|dal)|scivola verso una preda|caccia|plana su|in agguato|pesca|scende in|accerchia|azzanna)/],
   ['a tavola', /^(mangia|bruca|sgranocchia|succhia|bottina|raccoglie|si nutre|strappa)/],
   ['mentre beve', /^(beve|sorseggia)/],
   ['mentre dorme', /^(dorme|riposa)/],
@@ -13,7 +13,8 @@ export const GESTI: [string, RegExp][] = [
   ['mentre gioca', /^gioca/],
   ['in amore', /^(si accoppia|corteggia|valuta un pretendente|volo nuziale)/],
   ['coi piccoli', /^(allatta|imbecca|cova|porta cibo)/],
-  ['in duello', /^(si scontra|si batte|fa a pugni|carica)/],
+  ['in duello', /^(si scontra|si batte|fa a pugni|carica|si difende|accorre)/],
+  ['in cura di sé', /^(si (gratta|stira|lecca|lava|rotola|liscia))/],
   ['in fuga', /^(fugge|corre al riparo|guizza via)/],
   ['al lavoro', /^(scava|seppellisce|costruisce|tesse|avvolge)/],
 ];
