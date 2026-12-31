@@ -1,3 +1,4 @@
+import * as cervelli from './cervelli/insetti-acqua.ts';
 import { ANIMALS, type Kind } from './species.ts';
 import { DT, EDIZIONI, LUCE, YEAR, dist, type Animal, type World } from './world.ts';
 
@@ -90,7 +91,7 @@ export function swim(w: World, a: Animal, x: number, y: number, speed: number): 
 }
 
 /** Un punto dentro uno specchio d'acqua; `from` e `to` dicono quanto vicino alla riva, 1 è il bordo. */
-function pondSpot(w: World, i: number, from: number, to: number, x?: number, y?: number, r = 0): [number, number] | null {
+export function pondSpot(w: World, i: number, from: number, to: number, x?: number, y?: number, r = 0): [number, number] | null {
   const p = w.ponds[i];
   for (let n = 0; n < 30; n++) {
     const px = x !== undefined && r ? x + w.rng.range(-r, r) : p.x + w.rng.range(-1.35, 1.35) * p.rx;
@@ -102,7 +103,7 @@ function pondSpot(w: World, i: number, from: number, to: number, x?: number, y?:
   return null;
 }
 /** Un altro tratto dello stesso corso, a poche bracciate. Con `up` risale la corrente. */
-function reach(w: World, a: Animal, up = false): [number, number] | null {
+export function reach(w: World, a: Animal, up = false): [number, number] | null {
   const near = w.acqua.fords.filter((f) => {
     const d = dist(f.x - a.x, f.y - a.y);
     return d > 4 && d < 28 && w.isWater(f.x, f.y);
@@ -424,7 +425,6 @@ function hold(w: World, a: Animal, f: FishInfo, inBrook: boolean): void {
 
 // ---------------------------------------------------------------- insetti
 
-const NYMPH_FOOD = new Set<Kind>(['girino', 'larvetta', 'scardola', 'trota', 'ninfa']);
 /** Due anni in uno: la ninfa di libellula caccia sul fondo per mesi prima di mettere le ali. */
 function nymph(w: World, a: Animal, cold: boolean): void {
   if (stranded(w, a)) return;
@@ -432,10 +432,11 @@ function nymph(w: World, a: Animal, cold: boolean): void {
     a.state = 'sverna nel fango del fondo';
     return;
   }
-  a.state = 'in agguato sul fondo';
   a.load = Math.min(1, a.load + (DT * w.here) / 200);
   if (a.load >= 1 && within(w, [0.05, 0.5]) && w.here > 0.6 && w.light > 0.6 && w.rain <= 0 && w.rng.chance(0.05 * DT)) {
     w.turn(a, 'libellula');
+    // Occhi e ali nuovi: ciò che aveva in mente sul fondo non le serve più.
+    a.cervello = null;
     a.state = 'esce dalla vecchia pelle';
     a.timer = 6;
     a.cooldown = 14;
@@ -443,31 +444,7 @@ function nymph(w: World, a: Animal, cold: boolean): void {
     w.noteOnce('libellule', YEAR, 'Una ninfa si è arrampicata su una canna e la pelle si è aperta sul dorso: ne è uscita una libellula.', 'nascita');
     return;
   }
-  if (a.cooldown <= 0 && (w.tick + a.id) % 8 === 0) {
-    let prey: Animal | undefined;
-    w.around(a.x, a.y, 2.4 * a.genes.sense, (b) => {
-      if (b === a || !NYMPH_FOOD.has(b.kind) || (isFish(b.kind) && b.age > 25) || (b.kind === 'ninfa' && b.load > a.load - 0.4)) return;
-      prey = b;
-    });
-    if (prey) {
-      a.cooldown = 12;
-      a.state = 'proietta la mascella';
-      a.dir = Math.atan2(prey.y - a.y, prey.x - a.x);
-      if (w.rng.chance(0.45)) {
-        w.eat('ninfa', prey, a);
-        a.load = Math.min(1, a.load + 0.05);
-      }
-    }
-  }
-  a.timer -= DT;
-  if (a.timer <= 0) {
-    a.timer = w.rng.range(6, 18);
-    a.tx = a.x + w.rng.gauss() * 4;
-    a.ty = a.y + w.rng.gauss() * 3;
-  }
-  const t = a.timer;
-  if (dist(a.tx - a.x, a.ty - a.y) > 0.5) swim(w, a, a.tx, a.ty, ANIMALS.ninfa.speed);
-  a.timer = t;
+  cervelli.ninfa(w, a);
 }
 
 function dragonfly(w: World, a: Animal, cold: boolean): void {
@@ -482,6 +459,7 @@ function dragonfly(w: World, a: Animal, cold: boolean): void {
   const rest = cold || w.light < 0.25 || w.rain > 0;
   a.energy -= (DT / 170) * (rest ? 0.12 : 1) * w.toll;
   if (a.energy <= 0) return w.kill(a, 'fame');
+  if (rest && a.cervello?.caldo) a.cervello.caldo *= 0.995;
   if (rest) return w.shelter(a, w.light < 0.25 ? 'dorme aggrappata a uno stelo' : 'aspetta il sole');
   const { index, d, level } = w.basin(a.x, a.y);
   // Sull'acqua l'aria è piena di moscerini.
@@ -497,41 +475,7 @@ function dragonfly(w: World, a: Animal, cold: boolean): void {
     a.timer = 0;
     return;
   }
-  if (a.energy > 0.5 && w.courtship(a, 55 * a.genes.sense, speed * 1.1)) return;
-  let prey = a.target ? w.animal(a.target) : undefined;
-  if (prey && (prey.dead || a.timer <= 0)) {
-    prey = undefined;
-    a.target = 0;
-  }
-  if (!prey && a.energy < 0.9 && (w.tick + a.id) % 8 === 0) {
-    w.around(a.x, a.y, 9 * a.genes.sense, (b) => {
-      if (b.kind === 'effimera' || (b.kind === 'farfalla' && b.moving && b.genes.size < 0.95 && w.rng.chance(0.05))) prey = b;
-    });
-    const found = prey as Animal | undefined;
-    if (found) {
-      a.target = found.id;
-      a.timer = 4;
-    }
-  }
-  if (prey) {
-    a.state = 'caccia in volo';
-    a.timer -= DT;
-    if (w.go(a, prey.x, prey.y, prey.z, speed * 1.3) > 0.9) return;
-    a.target = 0;
-    a.timer = 0;
-    if (!w.rng.chance(0.55)) return;
-    w.eat('libellula', prey, a);
-    a.energy = Math.min(1, a.energy + 0.16);
-    return;
-  }
-  a.state = 'pattuglia la riva';
-  a.timer -= DT;
-  if (a.timer <= 0 || dist(a.tx - a.x, a.ty - a.y) < 1.5) {
-    a.timer = w.rng.range(3, 9);
-    const f = w.rng.chance(0.2) ? reach(w, a) : null;
-    [a.tx, a.ty] = f ?? pondSpot(w, index, 0.6, 1.5, a.x, a.y, 30) ?? w.shore(a.x, a.y);
-  }
-  w.go(a, a.tx, a.ty, 2.6 + 1.6 * Math.sin(w.time * 0.8 + a.id), speed);
+  cervelli.libellula(w, a);
 }
 
 function mayflyLarva(w: World, a: Animal, cold: boolean): void {
@@ -617,7 +561,7 @@ function strider(w: World, a: Animal, cold: boolean): void {
     if (w.go(a, a.tx, a.ty, 0, 2.4) < 0.8 || a.timer <= 0) a.state = label;
     return;
   }
-  a.energy = Math.min(1, a.energy + (0.0062 * w.here - 1 / 300) * DT);
+  a.energy = Math.min(1, a.energy + (0.0036 * w.here - 1 / 300) * DT);
   if (a.energy <= 0) return w.kill(a, 'fame');
   // Rientrato di un soffio non ricomincia subito a pattinare: sul bordo andrebbe avanti e indietro.
   if (!w.isWater(a.x, a.y) || (a.state === 'torna sull’acqua' && !w.isWater(a.x + Math.cos(a.dir) * 3, a.y + Math.sin(a.dir) * 3))) {
@@ -633,26 +577,5 @@ function strider(w: World, a: Animal, cold: boolean): void {
     a.state = 'ha deposto le uova';
     return;
   }
-  if (w.season < 2 && w.courtship(a, 45, 3.4)) return;
-  if ((w.tick + a.id) % 10 === 0) {
-    let prey: Animal | undefined;
-    w.around(a.x, a.y, 2.6, (b) => {
-      if (b.kind === 'effimera' && b.z < 0.5) prey = b;
-    });
-    if (prey) {
-      w.eat('gerride', prey, a);
-      a.energy = Math.min(1, a.energy + 0.2);
-    }
-  }
-  a.state = 'pattina sull’acqua';
-  a.timer -= DT;
-  if (a.timer <= 0) {
-    a.timer = w.rng.range(0.6, 2.6);
-    const h = a.dir + w.rng.gauss() * 1.2;
-    const [x, y] = [a.x + Math.cos(h) * 4.5, a.y + Math.sin(h) * 3.5];
-    if (w.isWater(x, y) && w.isWater(x + Math.cos(h) * 1.5, y + Math.sin(h) * 1.5) && w.isWater((x + a.x) / 2, (y + a.y) / 2)) [a.tx, a.ty] = [x, y];
-    else a.dir += 1.9;
-  }
-  // Uno scatto, poi scivola.
-  if (dist(a.tx - a.x, a.ty - a.y) > 0.3) w.go(a, a.tx, a.ty, 0, ANIMALS.gerride.speed);
+  cervelli.gerride(w, a);
 }

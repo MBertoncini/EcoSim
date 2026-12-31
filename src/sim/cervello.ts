@@ -46,6 +46,8 @@ export interface Idea {
   rischio: number;
   /** Pancia a terra: ha senso solo se è già coperto, o a pochi passi. */
   basso?: boolean;
+  /** Per gli insetti: cosa si aspetta, a parole. */
+  dice?: string;
 }
 /** Com'è andata con una specie: insegna quanto è difficile, e da quanto lontano si accorge di lui. */
 export interface Prova {
@@ -66,6 +68,14 @@ export interface Cervello {
   /** A chi ha appena rinunciato, e fino a quando non ci ripensa. */
   no: number;
   finoA: number;
+  /** Per gli insetti: il posto che sente suo e quanto gli rende, dove sta andando, il calore dei muscoli, fino a quando non corteggia. */
+  casaX?: number;
+  casaY?: number;
+  resa?: number;
+  giroX?: number;
+  giroY?: number;
+  caldo?: number;
+  nonAma?: number;
 }
 export const vergine = (): Cervello => ({ t: -9, traccia: null, idee: [], scelta: null, corsa: 1, prove: {}, no: 0, finoA: 0 });
 export const cervello = (a: Animal): Cervello => (a.cervello ??= vergine());

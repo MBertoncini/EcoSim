@@ -1,3 +1,4 @@
+import { PENSA_ACQUA, stimoliAcqua } from './cervelli/insetti-acqua.ts';
 import { FOES } from './fauna.ts';
 import { ANIMALS, VERT, type Beast, type Kind } from './species.ts';
 import { dist, hidden, type Animal, type World } from './world.ts';
@@ -22,6 +23,7 @@ const un = (k: Kind): string => (k in VERT ? VERT[k as Beast].article : ANIMALS[
 const vicino = (d: number, r: number): number => clamp(1.15 - d / r);
 
 export function stimoli(w: World, a: Animal): Stimolo[] {
+  if (PENSA_ACQUA.has(a.kind)) return stimoliAcqua(w, a);
   const out: Stimolo[] = [];
   const di = (gruppo: Gruppo, nome: string, forza: number, zona: Zona): void => void (forza > 0.12 && out.push({ gruppo, nome, forza: clamp(forza), zona }));
   const bestia = a.kind in VERT;
