@@ -2,6 +2,7 @@ import { EGGS, ANIMALS, SIZE, VERT, type Beast, type Kind } from './species.ts';
 import { girth, isFish } from './pesci.ts';
 import { DT, H, SINGERS, W, YEAR, dist, hidden, hueDist, mature, type Animal, type Corpse, type Plant, type Tree, type World } from './world.ts';
 import { ASPETTA, NONFUGGE, PENSA, cervello, decideFuga, fiatone, immagina, impara, percepisce, progetta, respiro, scoperto, sente, brucia, type Attesa, type Compagno } from './cervello.ts';
+import { RAPACI, rapace } from './cervelli/rapaci.ts';
 import { CREEP, FREEZES, HIDING, STILL, WIND } from './paura.ts';
 import { BERRY } from './frutti.ts';
 import { AZZANNA, ACCERCHIA, Lotta, assalito, braccio, grossa } from './lotta.ts';
@@ -175,7 +176,7 @@ const VOYAGE: Partial<Record<Beast, { off: string; lost: string; back: (name: st
 };
 
 /** Probabilità di prendere una preda raggiunta. */
-const CATCH: Partial<Record<Animal['kind'], number>> = { lepre: 0.45, topo: 0.6, farfalla: 0.65, capriolo: 0.3, lucertola: 0.55, biscia: 0.6, rana: 0.5, scardola: 0.45, trota: 0.35, luccio: 0.25, libellula: 0.3, effimera: 0.8, marmotta: 0.42, camoscio: 0.28, scoiattolo: 0.4, vipera: 0.5, pipistrello: 0.35, cavalletta: 0.6, cinghiale: 0.26, orso: 0.05, volpe: 0.35, riccio: 0.5, cicogna: 0.2, corvo: 0.15 };
+export const CATCH: Partial<Record<Animal['kind'], number>> = { lepre: 0.45, topo: 0.6, farfalla: 0.65, capriolo: 0.3, lucertola: 0.55, biscia: 0.6, rana: 0.5, scardola: 0.45, trota: 0.35, luccio: 0.25, libellula: 0.3, effimera: 0.8, marmotta: 0.42, camoscio: 0.28, scoiattolo: 0.4, vipera: 0.5, pipistrello: 0.35, cavalletta: 0.6, cinghiale: 0.26, orso: 0.05, volpe: 0.35, riccio: 0.5, cicogna: 0.2, corvo: 0.15 };
 const LABEL: Partial<Record<Beast, string>> = {
   volpe: 'scatta', lupo: 'insegue con il branco', allocco: 'piomba in silenzio', rondine: 'caccia in volo', cicogna: 'affonda il becco', biscia: 'scivola verso una preda', lucertola: 'scatta su un insetto', corvo: 'plana su una preda',
   pipistrello: 'insegue l’eco di una preda', aquila: 'scende in picchiata', gruccione: 'caccia in volo', vipera: 'scatta e morde',
@@ -2672,6 +2673,7 @@ export class Fauna {
 
   private hunt(a: Animal & { kind: Beast }, provide: boolean): void {
     const w = this.w;
+    if (RAPACI.has(a.kind)) return rapace(w, a, provide);
     const v = VERT[a.kind];
     let prey = a.target ? w.animal(a.target) : undefined;
     a.timer -= DT;
@@ -2763,7 +2765,6 @@ export class Fauna {
         if (a.kind === 'scoiattolo') this.bury(a);
       } else if (a.kind === 'rondine') this.swoop(a, 'caccia moscerini in volo');
       else if (a.kind === 'pipistrello') this.swoop(a, 'caccia zanzare con l’eco');
-      else if (a.kind === 'aquila') this.soar(a);
       else {
         a.state = a.timer > 0 && a.breath < 0.3 ? 'riprende fiato' : SEEK[a.kind]!;
         const t = a.timer;
@@ -3297,22 +3298,6 @@ export class Fauna {
     }
   }
 
-  /** L'aquila gira in cerchio nell'aria che sale lungo i pendii, senza battere le ali. */
-  private soar(a: Animal & { kind: Beast }): void {
-    const w = this.w;
-    const den = this.denById.get(a.home) ?? this.settle(a, a.kind);
-    a.state = 'volteggia sopra le cime';
-    a.stay -= DT;
-    if (a.stay <= 0) {
-      a.stay = w.rng.range(25, 50);
-      a.tx = Math.min(W - 45, Math.max(45, den.x + w.rng.gauss() * 130));
-      a.ty = Math.min(H - 45, Math.max(45, den.y + w.rng.gauss() * 80));
-    }
-    // Cerchi larghi, una ventina di secondi l'uno, salendo e calando piano con l'aria.
-    const t = w.time * 0.31 * (a.id % 2 ? 1 : -1) + a.id;
-    w.go(a, a.tx + Math.cos(t) * 36, a.ty + Math.sin(t) * 33, 26 + 6 * Math.sin(w.time * 0.07 + a.id), VERT.aquila.walk);
-  }
-
   /** Vola basso e a zigzag sopra il prato e sull'acqua. */
   private swoop(a: Animal & { kind: Beast }, label: string): void {
     const w = this.w;
@@ -3362,9 +3347,9 @@ export class Fauna {
 
   private idle(a: Animal & { kind: Beast }): void {
     const w = this.w;
+    if (RAPACI.has(a.kind)) return rapace(w, a, false, true);
     if (a.kind === 'rondine') return this.swoop(a, 'volteggia sull’acqua');
     if (a.kind === 'pipistrello') return this.swoop(a, 'vola a zigzag nel buio');
-    if (a.kind === 'aquila') return this.soar(a);
     if (a.kind === 'scoiattolo') {
       this.bury(a);
       return this.perch(a, 'si guarda intorno');
@@ -3470,4 +3455,4 @@ const NEST: Partial<Record<Beast, number>> = { cinciallegra: 12, allocco: 19, pi
 const KEEP: Partial<Record<Beast, string>> = { biscia: 'alla biscia', corvo: 'al corvo', cicogna: 'alla cicogna', volpe: 'alla volpe', vipera: 'alla vipera' };
 const clampP = (p: number): number => Math.min(0.95, Math.max(0.05, p));
 const RICCIO = new Set(['larva', 'bruco', 'formica', 'uovo', 'rana', 'coccinella', 'cavalletta', 'vipera']);
-const MEAL: Partial<Record<Animal['kind'], number>> = { lepre: 0.9, topo: 0.42, rana: 0.25, bruco: 0.3, farfalla: 0.3, crisalide: 0.3, ragno: 0.2, capriolo: 0.5, girino: 0.15, larva: 0.12, formica: 0.06, coccinella: 0.12, vespa: 0.15, ape: 0.12, fuco: 0.14, lucertola: 0.3, biscia: 0.45, scardola: 0.4, trota: 0.45, luccio: 0.5, ninfa: 0.1, libellula: 0.16, effimera: 0.07, gerride: 0.05, cavalletta: 0.12, orso: 0.6, volpe: 0.6, riccio: 0.35, cicogna: 0.45, corvo: 0.35, marmotta: 0.7, camoscio: 0.6, scoiattolo: 0.4, vipera: 0.35, pipistrello: 0.25, cinghiale: 0.55 };
+export const MEAL: Partial<Record<Animal['kind'], number>> = { lepre: 0.9, topo: 0.42, rana: 0.25, bruco: 0.3, farfalla: 0.3, crisalide: 0.3, ragno: 0.2, capriolo: 0.5, girino: 0.15, larva: 0.12, formica: 0.06, coccinella: 0.12, vespa: 0.15, ape: 0.12, fuco: 0.14, lucertola: 0.3, biscia: 0.45, scardola: 0.4, trota: 0.45, luccio: 0.5, ninfa: 0.1, libellula: 0.16, effimera: 0.07, gerride: 0.05, cavalletta: 0.12, orso: 0.6, volpe: 0.6, riccio: 0.35, cicogna: 0.45, corvo: 0.35, marmotta: 0.7, camoscio: 0.6, scoiattolo: 0.4, vipera: 0.35, pipistrello: 0.25, cinghiale: 0.55 };
