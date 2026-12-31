@@ -153,7 +153,7 @@ const VS = `
 attribute vec3 normale;attribute vec4 asse,q,iA,iB,iC;varying vec3 vP,vN;varying vec4 vQ;varying vec2 vB;varying vec4 vC;uniform float uTempo;${NEVE}
 void main(){
  // iC: quante foglie, quanto sono dorate, quanto è velato, quanto è vecchio o secco.
- vC=vec4(iC.yzw,neveA(iA.y/${ALTO}.));
+ vC=vec4(iC.yzw,neveA(iA.y/${ALTO}.));float preso=step(1.5,iC.z);vC.y-=2.*preso;
  float c=cos(iB.x),s=sin(iB.x);mat3 R=mat3(c,0.,-s,0.,1.,0.,s,0.,c);
  // Un tronco caduto segue il pendio: iC.x, oltre il 10, dice quanto sale.
  vec3 p=position;if(iC.x>5.)p.y+=(iC.x-10.)*p.x;p=R*p*iA.w;p.xz*=iB.w;vec3 w=iA.xyz+p;
@@ -168,8 +168,8 @@ void main(){
  vP=w;vN=normalize(R*normale);vQ=q;vB=iB.yz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
  // Le foglie cadono una per una, sempre nello stesso ordine.
  if(q.z>-.5&&fract(dot(position,vec3(517.3,371.7,911.1)))>iC.x)gl_Position=vec4(2.,2.,2.,1.);
- // Chi si fa da parte lascia solo il piede del tronco.
- if(q.z<-.5)vC.y*=smoothstep(.1,.24,position.y);if(vC.y>.985)gl_Position=vec4(2.,2.,2.,1.);}`;
+ // Chi si fa da parte lascia solo il piede del tronco; tutto il tronco e i rami, se qualcuno ci è aggrappato.
+ if(q.z<-.5)vC.y*=smoothstep(.1,.24,position.y)*(1.-preso);if(vC.y>.985)gl_Position=vec4(2.,2.,2.,1.);}`;
 const TAGLIO = `
  vec4 t=vec4(1.);if(vQ.z>-.5){vec2 z=vec2(mod(vQ.z,2.),floor(vQ.z*.5));t=texture2D(uImpr,(z+vQ.xy*.48+.5)*.5);
  float mip=max(length(dFdx(vQ.xy)),length(dFdy(vQ.xy)))*128.;if(t.a*(1.+max(0.,log2(mip))*.22)<.5)discard;t.rgb/=max(t.a,.2);}`;
@@ -445,6 +445,8 @@ export class Alberi {
   readonly velati = new Set<number>();
   /** Il tronco su cui lavora chi si sta guardando: quello resta, o resterebbe appeso nel vuoto. */
   tenuto = 0;
+  /** Gli alberi su cui qualcuno si arrampica: se si fanno da parte, il tronco resta. */
+  readonly scalati = new Set<number>();
 
   /** Il bosco di adesso: cresce, perde le foglie, cade. `veli` dice chi si fa trasparente per lasciar vedere. */
   aggiorna(w: World, g: Sguardo, veli: Map<number, [number]>, velo: number, via: number): void {
@@ -486,7 +488,7 @@ export class Alberi {
       let [f, oro] = foglie(t.sp, lag);
       if (secco) f = t.sp >= 2 ? 0.3 : 0;
       else f *= 1 - 0.45 * liscia(0.85, 1, t.age / t.maxAge);
-      boschi[t.sp].metti(d < 250, t.x, t.y, z - 0.3, s, b, f, oro, v, secco ? 1 : 0);
+      boschi[t.sp].metti(d < 250, t.x, t.y, z - 0.3, s, b, f, oro, this.scalati.has(t.id) ? v + 2 : v, secco ? 1 : 0);
     }
     for (const t of this.lontani) {
       if (!g.vede(t.x, t.y, t.z + t.s * 0.5, t.s * 0.75)) continue;

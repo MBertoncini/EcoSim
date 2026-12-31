@@ -120,7 +120,7 @@ Il prato si salva da solo, ogni mezzo minuto e quando chiudi il gioco, e al rito
 - **Aquile**: poche coppie, con il nido sulle rocce. Volteggiano senza battere le ali e prendono marmotte, lepri, scoiattoli e piccoli camosci.
 - **Gruccioni**: tornano dall’Africa in primavera e scavano cunicoli nella terra arida. Mangiano cavallette, api e perfino calabroni asiatici.
 - **Vipere**: stanno tra i sassi della terra arida e dell’altopiano. Non depongono uova: i piccoli nascono già formati.
-- **Scoiattoli**: vivono sugli alberi e in autunno nascondono ghiande e pigne. Quelle dimenticate diventano querce e abeti.
+- **Scoiattoli**: vivono sugli alberi: salgono e scendono aggrappati alla corteccia, anche a testa in giù. In autunno nascondono ghiande e pigne. Quelle dimenticate diventano querce e abeti.
 - **Cinghiali**: rivoltano la terra col grugno in cerca di ghiande, radici e larve, e nella terra smossa germogliano semi. I più audaci tengono testa ai lupi.
 - **Pettirossi**: nidificano bassi, tra i cespugli. Seguono i cinghiali per prendere ciò che la terra smossa scopre.
 - **Cuculi**: non fanno il nido. La femmina scambia un uovo di pettirosso o cinciallegra con il suo; il piccolo nasce prima e spinge fuori gli altri.

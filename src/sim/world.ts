@@ -36,6 +36,8 @@ export let H = 800;
 export let GW = W / CELL;
 export let GH = H / CELL;
 export const DT = 0.1;
+/** Da quanto lontano uno scoiattolo si aggrappa al tronco della sua meta. */
+const PRESA = 2.4;
 export const SEASON = 120;
 export const YEAR = SEASON * 4;
 /** Due giorni per stagione: abbastanza lunghi perché ognuno mangi, beva e si muova prima di notte. */
@@ -2236,6 +2238,29 @@ export class World extends Sheet {
     this.corpses.push({ x: a.x, y: a.y, kind: a.kind, t: 0, taken: false, meat: big * share, full: big, dir: a.dir, ...(di && { di }) });
   }
 
+  /**
+   * Lo scoiattolo su un tronco: sale e scende con le unghie, e lascia la corteccia solo quando è a terra.
+   * Restituisce la distanza dalla meta, mai piccola finché non è alla quota giusta.
+   */
+  private arrampica(a: Animal, x: number, y: number, z: number, speed: number): number {
+    const [dx, dy] = [x - a.x, y - a.y];
+    const d = dist(dx, dy);
+    const qui = d <= PRESA;
+    const meta = qui ? Math.max(0, z) : 0;
+    let v = Math.min(9, speed * a.genes.speed) * DT;
+    if (a.ill) v *= this.salute.vigor(a);
+    if (a.ferite > 0) v *= zoppia(a);
+    a.z += clamp(meta - a.z, -v, v);
+    a.moving = true;
+    if (qui && d > 0.02) {
+      const m = Math.min(v, d);
+      a.x += (dx / d) * m;
+      a.y += (dy / d) * m;
+      a.dir = Math.atan2(dy, dx);
+    }
+    return Math.max(dist(x - a.x, y - a.y), Math.abs(meta - a.z) > 0.05 ? PRESA : 0);
+  }
+
   /** Muove verso un punto; restituisce la distanza rimasta. */
   go(a: Animal, x: number, y: number, z: number, speed: number): number {
     // Una meta oltre il bordo non si raggiunge mai: chi la inseguiva restava appeso lì per ore.
@@ -2255,6 +2280,7 @@ export class World extends Sheet {
       d = dist(dx, dy);
       if (d < 1.5) a.giro = 0;
     }
+    if (a.kind === 'scoiattolo' && (a.z > 0 || (z > 0 && d <= PRESA))) return this.arrampica(a, x, y, z, speed);
     if (info.fins) return swim(this, a, x, y, speed);
     if (a.kind === 'aquila') return volaAquila(this, a, x, y, z, speed, DT, W, H);
     let v = speed * a.genes.speed * DT;

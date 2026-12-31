@@ -4,6 +4,7 @@ import { postureCapriolo, rumina } from './capriolo.ts';
 import { postureLepre } from './lepre.ts';
 import { SPECIE, lunghezza } from './specie3d.ts';
 import type { Corpo3D } from './moto3d.ts';
+import type { Scalata } from './scalata.ts';
 import type { Vivente } from './vivi3d.ts';
 
 /**
@@ -200,6 +201,8 @@ export class Moto {
   trail: [number, number][] = [];
   run = 0;
   fresh = true;
+  /** L'albero su cui si arrampica. */
+  scala: Scalata | null = null;
   /** Il corpo in tre dimensioni. */
   corpo: Corpo3D | Vivente | null = null;
   /** L'ultima posa, e da quanto dura: da lontano si rinnova una volta ogni tanto. */
@@ -217,6 +220,14 @@ export class Moto {
     this.flap = a.id;
     this.t = (a.id * 7.31) % 60;
     this.meals = a.meals;
+  }
+
+  /** Aggrappato alla corteccia: schiacciato sul tronco, senza le pose che si fanno solo in piano. */
+  aggrappa(): void {
+    for (const c of [C.sit, C.lie, C.rear, C.pitch, C.dz, C.roll, C.kick, C.zampa, C.arch, C.dx]) this.want[c] = this.quick[c] = 0;
+    this.want[C.crouch] = 0.65;
+    this.want[C.spread] = 0.5;
+    this.want[C.neck] = Math.max(0.1, this.want[C.neck]);
   }
 
   /** Avanza di un fotogramma. `dt` è il tempo dell'animazione, `sim` quello trascorso nella simulazione. */

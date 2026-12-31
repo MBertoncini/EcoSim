@@ -131,7 +131,7 @@ export class Razzie {
     if (!vola && a.z < d.z - 0.05 && SALE.has(a.kind)) {
       // Su per il tronco si sale un pezzo alla volta, e intanto chi è a casa ha tempo di accorgersene.
       a.z = Math.min(d.z, a.z + SCALA * DT);
-      a.moving = false;
+      a.moving = a.kind === 'scoiattolo';
       if ((w.tick + a.id) % 10 === 0) this.scaccia(a, d);
       d.assalto = w.time;
       d.nemico = a.id;

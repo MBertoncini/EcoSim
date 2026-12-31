@@ -12,8 +12,9 @@ import { hidden, mature, oraDi, H, W, World, type Animal, type Corpse } from '..
 import { carry, crawl, crawls, drawFigure, swim, think } from './figure.ts';
 import { Mesh, VERT_N, type Placing, type Span } from './maglia.ts';
 import { NUDI, drawAnatomy } from './membra.ts';
-import { C, Moto, duel } from './moto.ts';
+import { C, Moto, drift, duel } from './moto.ts';
 import { Corpo3D, unita } from './moto3d.ts';
+import { Scalata } from './scalata.ts';
 import { OSSA } from './pelle3d.ts';
 import { Zolle } from './zolle.ts';
 import { forma, haForma } from './forme3d.ts';
@@ -1575,14 +1576,17 @@ export class Renderer {
       // Le zampe poggiano sul terreno vero.
       const u = wish.unita;
       const { rl } = this.paesaggio;
-      body.terreno = z < 0.6 ? (px, py) => (rl.sopra(px * u, -py * u) - (giu ? Math.min(alta, this.profondo(px * u, -py * u)) : 0)) / u : null;
+      const { scala } = m;
+      body.piega = scala?.piega ?? null;
+      body.terreno = scala ? (px, py) => scala.corteccia(px * u, -py * u) / u : z < 0.6 ? (px, py) => (rl.sopra(px * u, -py * u) - (giu ? Math.min(alta, this.profondo(px * u, -py * u)) : 0)) / u : null;
       body.acqua = giu ? (px, py) => Math.min(alta, this.profondo(px * u, -py * u)) / u : null;
     }
     // Di chi è piccolo sullo schermo basta una posa ogni quattro fotogrammi: nessuno vede la differenza.
     const nuova = !m.ossa || px * size > (this.aTurno ? 60 : 34) || (this.frame + a.id) % (this.aTurno && px * size < 24 ? 8 : 4) === 0;
     m.attesa += this.dt;
     if (nuova) {
-      body.avanza(x, y, m.attesa, wish);
+      if (m.scala && !this.lens) body.avanza(m.scala.vx, m.scala.vy, m.attesa, wish);
+      else body.avanza(x, y, m.attesa, wish);
       m.attesa = 0;
     }
     const io = a.id === this.occhio && !!this.paesaggio.occhi;
@@ -1737,6 +1741,12 @@ export class Renderer {
     const chosen = this.selected ? w.animal(this.selected) : undefined;
     const casa = chosen?.home ? w.fauna.den(chosen.home) : undefined;
     this.paesaggio.alberi.tenuto = casa?.tree && (casa.kind === 'pettirosso' || !APERTI.has(casa.kind)) && Math.hypot(chosen!.x - casa.x, chosen!.y - casa.y) < 4 && Math.abs(chosen!.z - casa.z) < 6 ? casa.tree : 0;
+    const { scalati } = this.paesaggio.alberi;
+    scalati.clear();
+    for (const m of this.moti.values()) if (m.scala) scalati.add(m.scala.tree);
+    // Chi si segue si vede anche tra le fronde: resta solo il legno.
+    const sopra = chosen && this.moti.get(chosen.id)?.scala;
+    if (sopra && this.cam.zoom > 2.5) hide.set(sopra.tree, 1);
     if (chosen && this.cam.zoom > 2.5) look(mix(chosen.px, chosen.x, k), mix(chosen.py, chosen.y, k), mix(chosen.pz, chosen.z, k), true);
     // Si schiariscono e tornano pieni con calma, mai di scatto.
     const e = 1 - Math.exp(-this.vero * 4);
@@ -1801,12 +1811,17 @@ export class Renderer {
     m.stamp = this.frame;
     // Entra ed esce dalla tana in mezzo secondo, abbassandosi.
     m.seen = sat(m.seen + (shut ? -this.dt : this.dt) * 2.2);
+    // Nel nido non si sta aggrappati: chi ne esce ricomincia dal suo lato del tronco.
+    if (nido || stanza || m.seen <= 0) m.scala = null;
     if (m.seen <= 0) return void m.advance(x, y, z, this.dt, this.sim);
     const grown = this.growth(a);
     // Dall'alto un capriolo sarebbe un punto: come sulle carte dipinte, chi è lontano si disegna un po' più grande.
     const size = SIZE[a.kind] * a.genes.size * grown;
 
     // Chi veleggia sale e scende rispetto all'orizzonte, non al pendio che ha sotto.
+    const scala = nido || stanza ? null : this.arrampica(w, a, m, x, y, z, size, met);
+    // Sul tronco la strada si misura lungo la corteccia.
+    if (scala) [m.x, m.y] = [x - scala.passo, y];
     const moved = m.advance(x, y, z, this.dt, this.sim, a.kind === 'aquila' ? this.paesaggio.rl.sopra(x, y) : 0);
     if (a.meals > m.meals) {
       if (!m.shot || m.shot === 'balzo') m.play('morso');
@@ -1824,6 +1839,7 @@ export class Renderer {
     think(m, a.kind, size, moved, this.dt, false);
     if ((nido || stanza) && m.act === 'niente') m.want[C.crouch] = 0.85;
     if (m.seen < 1) m.want[C.crouch] = Math.max(m.want[C.crouch], 0.8);
+    if (scala) m.aggrappa();
     // L'ultimo salto sulla preda.
     if (m.act === 'insegue' && a.target && !m.shot && (a.kind === 'volpe' || a.kind === 'lupo') && m.since > 0.4) {
       const prey = w.animal(a.target);
@@ -1897,6 +1913,12 @@ export class Renderer {
       }
       if (v.bird) tz = size * 0.3 + Math.abs(Math.sin(this.tempo * 5)) * size * 0.03;
     }
+    if (scala) {
+      tx = m.ox = scala.x - x;
+      ty = m.oy = scala.y - y;
+      tz = 0;
+      m.dir = scala.dir;
+    }
     const e = 1 - Math.exp(-this.dt * 8);
     m.ox += (tx - m.ox) * e;
     m.oy += (ty - m.oy) * e;
@@ -1935,10 +1957,10 @@ export class Renderer {
       const s = size * 1.25 + Math.sin(this.tempo * 3) * 0.2;
       this.top.add(x, y, z + size * (a.kind === 'cinciallegra' ? 0.2 : 0.35), S.ring, s, s, 0.5, 0.5, 0, 0, 0, 1, [0.68, 0.14, 0.08], this.cerchio(10, 0));
     }
-    if (!a.moving && z > 3 && (a.kind === 'picchio' || a.kind === 'scoiattolo')) m.side = a.id % 2 ? -1 : 1;
+    if (!a.moving && z > 3 && a.kind === 'picchio') m.side = a.id % 2 ? -1 : 1;
     this.coat(a);
     this.px = vicino;
-    if (!a.moving && z > 3 && (a.kind === 'picchio' || a.kind === 'scoiattolo')) [x, y] = this.davanti(x, y, 1.5);
+    if (!a.moving && z > 3 && a.kind === 'picchio') [x, y] = this.davanti(x, y, 1.5);
     this.figure(this.mid, m, x, y, z, k2, alpha);
     this.tone = null;
     const now = this.tempo;
@@ -1949,6 +1971,37 @@ export class Renderer {
         this.aria.add(x + 1.6 + t * 2.4, y, z + size * 0.7 + t * 2.6 + Math.sin(now * 3 + i) * 0.3, N.song, 1.5, 1.5, 0.5, 0.5, Math.sin(now * 2 + i) * 0.2, 0, 0, 0.3, hsl(a.song * 0.85, 0.9, 1.4), Math.sin(t * Math.PI) * 0.9);
       }
     }
+  }
+
+  /** Lo scoiattolo sale e scende con le unghie nella corteccia: qui si decide su quale tronco e da che lato. */
+  private arrampica(w: World, a: Animal, m: Moto, x: number, y: number, z: number, size: number, met: boolean): Scalata | null {
+    if (a.kind !== 'scoiattolo') return null;
+    const { alberi, rl } = this.paesaggio;
+    let s = m.scala;
+    let t = z > 0.02 && m.pose[C.dead] < 0.1 ? (s ? w.tree(s.tree) : undefined) : undefined;
+    if (t && (t.state === 'tronco' || Math.hypot(t.x - x, t.y - y) > 6)) t = undefined;
+    if (!t && z > 0.02 && m.pose[C.dead] < 0.1) {
+      let vicino = 5;
+      w.treesNear(x, y, 5, (o, d) => {
+        if (d >= vicino || !w.sturdy(o)) return;
+        vicino = d;
+        t = o;
+      });
+    }
+    if (s && (!t || t.id !== s.tree)) {
+      if (m.corpo instanceof Corpo3D) m.corpo.trasloca(s.vx, s.vy, s.x, s.y, s.girato);
+      s = m.scala = null;
+    }
+    if (!t) return null;
+    const [px, py] = s ? [s.x, s.y] : [x + m.ox, y + m.oy];
+    const f = alberi.fusto(t, z + rl.sopra(px, py) - rl.z(t.x, t.y));
+    // Chi torna a casa sale dalla parte del nido, gli altri dove si vedono.
+    const den = a.home ? w.fauna.den(a.home) : undefined;
+    const casa = den?.tree === t.id && (hidden(a) || a.state === 'torna al nido' || a.state === 'porta materiale a casa');
+    const meta = casa ? Math.PI / 2 - Math.sin(den!.id * 2.3) * 1.1 : Math.atan2(-this.verso.z, -this.verso.x) + (a.id % 2 ? 0.8 : -0.8);
+    s ??= m.scala = new Scalata(t.id, f, px, py, size * 0.34, meta, !met || z > size);
+    s.avanza(f, z, meta, drift(a.id, m.t * 0.12), this.dt);
+    return s;
   }
 
   /** Un vertebrato dentro una lente: dorme, cova, allatta. */

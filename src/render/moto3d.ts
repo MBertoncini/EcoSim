@@ -196,6 +196,8 @@ export class Corpo3D {
   terreno: ((x: number, y: number) => number) | null = null;
   /** Quanta acqua c'è sopra quel terreno: chi beve con le zampe a mollo si ferma al pelo dell'acqua, non al fondo. */
   acqua: ((x: number, y: number) => number) | null = null;
+  /** Per chi si arrampica: come il piano su cui cammina è girato nel mondo, per righe. */
+  piega: readonly number[] | null = null;
   private th = 0;
   private psi = 0;
   private x = 0;
@@ -204,7 +206,7 @@ export class Corpo3D {
   private p = 0;
   private pronto = false;
   private piedi: Piede[] = [];
-  private m = { ny: new Molla(), hy: new Molla(), gr: new Molla(), zs: new Molla(), zh: new Molla(), ro: new Molla(), eL: new Molla(), eR: new Molla(), su: new Molla() };
+  private m = { ny: new Molla(), hy: new Molla(), gr: new Molla(), zs: new Molla(), zh: new Molla(), ro: new Molla(), eL: new Molla(), eR: new Molla() };
   private f = { apre: new Molla(), ringhio: new Molla(), lingua: new Molla(), punta: new Molla(), lato: new Molla(), piega: new Molla(), alza: new Molla(), orecchie: [0, 1].map(() => ({ dietro: new Molla(), fuori: new Molla(), gira: new Molla(), cima: new Molla() })), naso: 0, storta: 0 };
   private porta: Portamento | undefined;
   private coda = [0, 1, 2, 3].map(() => ({ y: new Molla(), p: new Molla() }));
@@ -312,6 +314,26 @@ export class Corpo3D {
     const n = Math.min(6, Math.max(1, Math.ceil(dt * 90)));
     const [x0, y0] = [this.x, this.y];
     for (let i = 1; i <= n; i++) this.passo(lerp(x0, X, i / n), lerp(y0, Y, i / n), dt / n, w);
+  }
+  /** Il piano su cui camminava torna a essere il prato: tutto il corpo ruota di `giro` attorno a (x, y) e si sposta in (ax, ay), senza muovere un passo. */
+  trasloca(x: number, y: number, ax: number, ay: number, giro: number): void {
+    if (!this.pronto) return;
+    const u = this.U;
+    const [c, s] = [Math.cos(giro), Math.sin(-giro)];
+    const porta = (px: number, py: number): [number, number] => {
+      const [dx, dy] = [px - x / u, py + y / u];
+      return [ax / u + dx * c - dy * s, -ay / u + dx * s + dy * c];
+    };
+    [this.x, this.y] = porta(this.x, this.y);
+    for (const f of this.piedi) {
+      [f.x, f.y] = porta(f.x, f.y);
+      [f.hx, f.hy] = porta(f.hx, f.hy);
+      f.da = porta(f.da[0], f.da[1]);
+      [f.vx, f.vy] = [f.vx * c - f.vy * s, f.vx * s + f.vy * c];
+    }
+    this.th -= giro;
+    this.psi -= giro;
+    for (const k of this.coda) k.y.x -= giro;
   }
   private nasce(X: number, Y: number, w: Voglia): void {
     this.pronto = true;
@@ -500,9 +522,6 @@ export class Corpo3D {
         o.cima.to(o.dietro.x + m.zs.v * 0.5 + this.bobS * go * 6, 2.6, 0.28, dt);
       });
     }
-    // Lo scoiattolo sul tronco si mette in verticale.
-    const sale = this.kind === 'scoiattolo' && mo.z > 0.4 && Math.abs(mo.climb) > 0.8 ? Math.sign(mo.climb) * 1.3 : 0;
-    m.su.to(sale, 1.8, 0.9, dt);
 
     let yy = A.yp + Math.PI;
     let pp = 0;
@@ -931,19 +950,17 @@ export class Corpo3D {
     this.apreBocca(vivo);
     let presa = s.muso ? punto(MANDIBOLA, nelMuso(s.muso, ...((p): [number, number, number] => [p[0], 0, p[1]])(s.muso.testa?.().presa ?? [0.235, -0.018]))) : q[5][1];
     let naso = q[5][1];
-    // Da qui il corpo si muove tutto insieme: cade su un fianco, oppure sale lungo un tronco.
+    // Da qui il corpo si muove tutto insieme: cade su un fianco, o si rotola.
     const rotola = sat(v[C.roll]) * vivo;
     const giraX = (dead + rotola * (1.45 + 0.4 * Math.sin(mo.t * 1.9 + mo.a.id))) * (Math.PI / 2) * this.lato;
-    const giraY = m.su.x * vivo;
-    if (Math.abs(giraX) > 0.01 || Math.abs(giraY) > 0.01) {
-      const asse: V3 = Math.abs(giraX) > 0.01 ? [ux, uy, 0] : [uy, -ux, 0];
-      const ang = Math.abs(giraX) > 0.01 ? giraX : giraY;
+    if (Math.abs(giraX) > 0.01) {
+      const asse: V3 = [ux, uy, 0];
       // Chi si rotola si è già coricato: si gira attorno alla schiena dov'è adesso, non dov'era in piedi.
       const perno = lerp(z0[1], q[1][0][2], rotola);
-      const c: V3 = [this.x, this.y, Math.abs(giraX) > 0.01 ? perno : 0];
-      const giu: V3 = [0, 0, Math.abs(giraX) > 0.01 ? (lerp(fianco(s), Math.hypot(fianco(s) * Math.sin(giraX), dorso(s) * Math.cos(giraX)), rotola) - perno) * sat((dead + rotola) * 1.1) : 0];
-      const cs = Math.cos(ang);
-      const sn = Math.sin(ang);
+      const c: V3 = [this.x, this.y, perno];
+      const giu: V3 = [0, 0, (lerp(fianco(s), Math.hypot(fianco(s) * Math.sin(giraX), dorso(s) * Math.cos(giraX)), rotola) - perno) * sat((dead + rotola) * 1.1)];
+      const cs = Math.cos(giraX);
+      const sn = Math.sin(giraX);
       const R3 = [0, 1, 2].map((i) => {
         const e: V3 = [i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0];
         return add(add(mul(e, cs), mul(cross(asse, e), sn)), mul(asse, dot(asse, e) * (1 - cs)));
@@ -974,18 +991,22 @@ export class Corpo3D {
     }
     this.muso = sub(naso, [this.x, this.y, 0]);
     this.bocca = sub(presa, [this.x, this.y, 0]);
-    if (this.R) {
-      // Oltre una certa pendenza il corpo intero si volta verso la parete.
+    const volta = (f: (p: V3) => V3): void => {
       for (let i = 0; i < B.length; i++) for (let k = 0; k < 4; k++) {
         const o = i * 12 + k;
-        const p = this.fuori([M[o], M[o + 4], M[o + 8]]);
+        const p = f([M[o], M[o + 4], M[o + 8]]);
         M[o] = p[0];
         M[o + 4] = p[1];
         M[o + 8] = p[2];
       }
-      this.muso = this.fuori(this.muso);
-      this.bocca = this.fuori(this.bocca);
-    }
+      this.muso = f(this.muso);
+      this.bocca = f(this.bocca);
+    };
+    // Oltre una certa pendenza il corpo intero si volta verso la parete.
+    if (this.R) volta((p) => this.fuori(p));
+    // Su un tronco il piano su cui cammina è in piedi.
+    const e = this.piega;
+    if (e) volta((p) => [e[0] * p[0] + e[1] * p[1] + e[2] * p[2], e[3] * p[0] + e[4] * p[1] + e[5] * p[2], e[6] * p[0] + e[7] * p[1] + e[8] * p[2]]);
     const [attacco, punta] = B[5];
     const h = norm(sub(punta, attacco));
     const lungo = len(sub(punta, attacco));

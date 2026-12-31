@@ -123,6 +123,8 @@ describe('case e predoni', () => {
   test('la biscia sale al nido un pezzo alla volta, e chi vola ci arriva subito', () => {
     const w = mondo();
     const s = w.animals.find((a) => a.kind === 'biscia' && mature(a)) as Animal & { kind: Beast };
+    // I primi pettirossi scelgono casa attorno al trentesimo secondo: si aspetta che ce ne sia uno.
+    for (let i = 0; i < 60 && !adulto(w, 'pettirosso'); i++) passi(w, 1);
     const p = adulto(w, 'pettirosso');
     const d = casaDi(w, p);
     // Un piccolo nel nido, e i genitori lontani.
