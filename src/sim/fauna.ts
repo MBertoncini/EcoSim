@@ -2,6 +2,7 @@ import { EGGS, ANIMALS, SIZE, VERT, type Beast, type Kind } from './species.ts';
 import { girth, isFish } from './pesci.ts';
 import { DT, H, SINGERS, W, YEAR, dist, hidden, hueDist, mature, type Animal, type Corpse, type Plant, type Tree, type World } from './world.ts';
 import { ASPETTA, NONFUGGE, PENSA, cervello, decideFuga, fiatone, immagina, impara, percepisce, progetta, respiro, scoperto, sente, brucia, type Attesa, type Compagno } from './cervello.ts';
+import { Golosi, SCEGLIE, type Fonte } from './cervelli/volpe-orso.ts';
 import { CREEP, FREEZES, HIDING, STILL, WIND } from './paura.ts';
 import { BERRY } from './frutti.ts';
 import { AZZANNA, ACCERCHIA, Lotta, assalito, braccio, grossa } from './lotta.ts';
@@ -85,7 +86,7 @@ export const FOES: Partial<Record<Beast, { near: number; of: Beast[]; sly: Beast
   topo: { near: 6.5, of: ['volpe', 'cicogna'], sly: ['allocco', 'biscia', 'corvo', 'vipera'] },
   lepre: { near: 13, of: ['volpe', 'lupo'], sly: ['aquila'] },
   capriolo: { near: 19, of: ['lupo'], sly: [] },
-  volpe: { near: 15, of: ['lupo'], sly: [] },
+  volpe: { near: 15, of: ['lupo'], sly: ['aquila'] },
   lucertola: { near: 4, of: ['cicogna', 'volpe'], sly: ['biscia', 'corvo', 'vipera'] },
   biscia: { near: 6, of: ['cicogna'], sly: ['corvo'] },
   camoscio: { near: 20, of: ['lupo'], sly: ['aquila'] },
@@ -233,6 +234,8 @@ export class Fauna {
   /** Costruire, riparare, traslocare; e chi va a prendere i piccoli degli altri. */
   readonly casa: Casa;
   readonly razzie: Razzie;
+  /** Volpe e orso scelgono cosa mangiare e come difendersi: vedi cervelli/volpe-orso.ts. */
+  readonly golosi: Golosi;
   /** Rami e stecchi caduti, zona per zona, 0..1. */
   legna = new Float32Array(zoneLegna()).fill(1);
   /** Fino a quando chi ha tentato un assalto lascia stare i nidi. */
@@ -262,6 +265,18 @@ export class Fauna {
     this.w = w;
     this.casa = new Casa(w);
     this.razzie = new Razzie(w);
+    this.golosi = new Golosi(w, {
+      carcassa: (a, provide, c) => this.scavenge(a, provide, c),
+      scova: (a, cosa) => this.feast(a, cosa),
+      caccia: (a, provide) => this.hunt(a, provide),
+      scorge: (a) => this.scorge(a),
+      fiuta: (a, r) => this.sniff(a, r),
+      attesa: (a, b) => this.attesa(a, b),
+      pasto: (k) => MEAL[k] ?? 0.2,
+      calma: (a) => this.calm(a),
+      ripara: (a, folto) => this.recover(a, folto),
+      avvisa: (a, foe) => this.warn(a, foe),
+    });
   }
   /** Un piccolo cambia casa. */
   sposta(k: Animal, da: number, a: number): void {
@@ -1041,7 +1056,7 @@ export class Fauna {
     if (season && !a.female && DUELS[a.kind] && this.challenge(a)) return vuole(w, a, 'amore');
     if (season && w.courtship(a, this.range(a.kind) * (1 + 2.5 * this.need(a.kind)), v.walk * (a.kind === 'cuculo' || (w.scale > 3 && !v.bird) ? 2.6 : 1.7))) return vuole(w, a, 'amore');
     // Chi ha smesso di mangiare aspetta di avere di nuovo fame, chi ha cominciato si sazia: senza questo scarto cambierebbe idea a ogni passo.
-    if (a.energy < 0.66 || (a.energy < 0.8 && !LAZY.test(a.state))) {
+    if (a.energy < 0.66 || (a.energy < 0.8 && !LAZY.test(a.state)) || this.golosi.ingordo(a)) {
       vuole(w, a, 'fame');
       return this.forage(a, false);
     }
@@ -1405,6 +1420,7 @@ export class Fauna {
       return false;
     }
     const v = VERT[a.kind];
+    if (SCEGLIE.has(a.kind)) return this.golosi.allerta(a);
     if (PENSA.has(a.kind)) return this.prudenza(a);
     const running = a.state === 'fugge';
     const { hunters, posts } = this;
@@ -1445,7 +1461,8 @@ export class Fauna {
       if (d >= reach) continue;
       const k = b.kind as Beast;
       // Un'aquila posata non spaventa nessuno.
-      if (b.dead || b.gone || (k === 'aquila' && !b.moving) || !(foes.of.includes(k) || (b.target === a.id && foes.sly.includes(k))) || hidden(b) || SLEEP.test(b.state)) continue;
+      // Chi gli piomba addosso dall'alto, tra l'erba non lo vede arrivare.
+      if (b.dead || b.gone || (k === 'aquila' && !b.moving) || (k === 'volpe' && b.z > 0.5) || !(foes.of.includes(k) || (b.target === a.id && foes.sly.includes(k))) || hidden(b) || SLEEP.test(b.state)) continue;
       // Chi ha già incontrato una volpe la riconosce prima, e quella volpe prima ancora.
       const conta = d / peso / (running ? 1 : w.mente.knows(w, a, b));
       if (conta >= least) continue;
@@ -2355,6 +2372,7 @@ export class Fauna {
 
   private forage(a: Animal & { kind: Beast }, provide: boolean): void {
     const w = this.w;
+    if (SCEGLIE.has(a.kind)) return this.golosi.mangia(a, provide);
     if (this.razzie.prova(a, provide)) return;
     if (!provide && HOARD.has(a.kind) && this.dig(a)) return;
     if (a.kind in RANK && this.scavenge(a, provide)) return;
@@ -2368,8 +2386,6 @@ export class Fauna {
       case 'camoscio':
       case 'marmotta':
         return this.graze(a);
-      case 'orso':
-        return this.feast(a);
       case 'riccio': {
         // Setaccia il terreno col naso: quasi tutto ciò che mangia non si vede.
         if ((w.tick + a.id) % 5 === 0) {
@@ -2463,10 +2479,10 @@ export class Fauna {
     return true;
   }
   /** L'orso mangia di tutto: bacche, radici, larve, e se trova un alveare anche miele. */
-  private feast(a: Animal & { kind: Beast }): void {
+  private feast(a: Animal & { kind: Beast }, cosa: Fonte): void {
     const w = this.w;
     const v = VERT[a.kind];
-    const hive = w.season < 3 && a.energy < 0.6 ? w.nests.find((n) => n.type === 'alveare' && n.food > 22 && dist(n.x - a.x, n.y - a.y) < 70) : undefined;
+    const hive = cosa === 'miele' && w.season < 3 ? w.nests.filter((n) => n.type === 'alveare' && n.food > 22).sort((p, q) => dist(p.x - a.x, p.y - a.y) - dist(q.x - a.x, q.y - a.y))[0] : undefined;
     if (hive) {
       a.state = 'segue l’odore del miele';
       if (w.go(a, hive.x + 3, hive.y + 0.6, 0, v.walk) > 1) return;
@@ -2476,8 +2492,8 @@ export class Fauna {
       w.noteOnce('miele', YEAR / 2, `L’orso ${a.name} ha infilato la zampa in un alveare. Le api pungono, ma la pelliccia è spessa.`, 'pericolo');
       return;
     }
-    if (this.angle(a)) return;
-    if (w.yearPhase > 0.5 && this.acorns(a, 60, 0.03)) return;
+    if (cosa === 'pesce' && this.angle(a)) return;
+    if (cosa === 'ghiande' && this.acorns(a, 60, 0.03)) return;
     a.state = w.season === 2 ? 'fa scorta di ghiande e bacche' : w.season === 0 ? 'scava radici e larve' : 'cerca bacche';
     a.energy = Math.min(1, a.energy + 0.0085 * DT);
     if ((w.tick + a.id) % 10 === 0) {
@@ -2724,7 +2740,7 @@ export class Fauna {
       a.target = 0;
       a.timer = 3;
     }
-    if (!prey && a.timer <= 0 && (w.tick + a.id) % 8 === 0 && !(prey = this.scorge(a))) {
+    if (!prey && a.kind !== 'volpe' && a.timer <= 0 && (w.tick + a.id) % 8 === 0 && !(prey = this.scorge(a))) {
       let top = 0;
       w.around(a.x, a.y, v.sight * a.genes.sense, (b, d) => {
         let s = this.appetite(a, b) / (8 + d);
@@ -2874,6 +2890,7 @@ export class Fauna {
   }
   /** Tiene il filo di una preda con occhi, orecchie e naso. Falso se l'ha persa. */
   private segue(a: Animal & { kind: Beast }, prey: Animal & { kind: Beast }): boolean {
+    if (a.kind === 'volpe' && prey.kind === 'topo') return this.golosi.ascolta(a, prey);
     const w = this.w;
     const c = cervello(a);
     if (c.traccia?.id !== prey.id) {
@@ -2919,6 +2936,7 @@ export class Fauna {
   }
   /** Il lupo pensa e si muove. Vero se ha la preda sotto i denti. */
   private caccia(a: Animal & { kind: Beast }, prey: Animal & { kind: Beast }): boolean {
+    if (a.kind === 'volpe' && prey.kind === 'topo') return this.golosi.insidia(a, prey);
     const w = this.w;
     const v = VERT[a.kind];
     const c = cervello(a);
@@ -3109,6 +3127,7 @@ export class Fauna {
   private occasione(a: Animal & { kind: Beast }): boolean {
     if (!STALKS.has(a.kind) || hidden(a) || SLEEP.test(a.state) || a.thirst > 1.1) return false;
     if (a.target ? this.w.animal(a.target) : a.state === LOST) return true;
+    if (a.kind === 'volpe') return this.golosi.occasione(a);
     const w = this.w;
     if ((w.tick + a.id) % 8 || a.energy > SAZIO || a.breath < 0.4 || (a.timer > 0 && a.state === 'manca la preda')) return false;
     if (!mature(a) && a.energy > 0.5) return false;

@@ -1,4 +1,5 @@
 import { GAMBE } from './passo.ts';
+import type { Menu } from './cervelli/volpe-orso.ts';
 import { WIND } from './paura.ts';
 import { VERT, type Beast, type Kind } from './species.ts';
 import type { Animal, World } from './world.ts';
@@ -46,6 +47,8 @@ export interface Idea {
   rischio: number;
   /** Pancia a terra: ha senso solo se è già coperto, o a pochi passi. */
   basso?: boolean;
+  /** Come lo direbbe chi guarda, quando non si tratta di prendere qualcuno o di cavarsela. */
+  dice?: string;
 }
 /** Com'è andata con una specie: insegna quanto è difficile, e da quanto lontano si accorge di lui. */
 export interface Prova {
@@ -66,12 +69,14 @@ export interface Cervello {
   /** A chi ha appena rinunciato, e fino a quando non ci ripensa. */
   no: number;
   finoA: number;
+  /** Volpe e orso: cosa c'è da mangiare e chi li minaccia. */
+  menu?: Menu;
 }
 export const vergine = (): Cervello => ({ t: -9, traccia: null, idee: [], scelta: null, corsa: 1, prove: {}, no: 0, finoA: 0 });
 export const cervello = (a: Animal): Cervello => (a.cervello ??= vergine());
 
 /** Chi decide così, per ora. */
-export const PENSA = new Set<Kind>(['lupo', 'lepre']);
+export const PENSA = new Set<Kind>(['lupo', 'lepre', 'volpe', 'orso']);
 
 export const LASCIA = 'lascia perdere';
 export const ASPETTA = 'aspetta e la tiene d’occhio';
