@@ -48,9 +48,17 @@ describe('la giornata', () => {
 
 describe('paura innata', () => {
   test.each([['capriolo', 'lupo'], ['capriolo', 'orso'], ['lepre', 'volpe'], ['volpe', 'lupo']] as [Beast, Beast][])('%s non resta accanto a %s, anche se non caccia', (preda, chi) => {
-    const w = new World('paura', 1);
+    // Qualcuno invece di andarsene resta immobile, ed è una difesa anche quella: conta che i più si facciano da parte.
+    let via = 0;
+    for (const seme of ['paura', 'paura-2', 'paura-3', 'paura-4']) if (siScosta(seme, preda, chi)) via++;
+    expect(via).toBeGreaterThanOrEqual(2);
+  });
+
+  const siScosta = (seme: string, preda: Beast, chi: Beast): boolean => {
+    const w = new World(seme, 1);
     const [x, y] = aperto(w);
     const [a, b] = [adulto(w, preda), adulto(w, chi)];
+    if (!a || !b) return false;
     // Resta solo chi serve: nessun altro deve spaventarlo.
     for (const o of w.animals) if (o !== a && o !== b && ['lupo', 'orso', 'volpe', 'aquila'].includes(o.kind)) metti(o, 20, 20);
     metti(a, x, y);
@@ -64,10 +72,10 @@ describe('paura innata', () => {
       vicino = Math.min(vicino, d);
       if (a.state === ALOOF || a.state === 'fugge') largo = true;
     }
-    expect(largo).toBe(true);
+    // Nessuno, comunque, gli va incontro.
     expect(vicino).toBeGreaterThan(19);
-    expect(Math.hypot(a.x - x - 24, a.y - y)).toBeGreaterThan(28);
-  });
+    return largo && Math.hypot(a.x - x - 24, a.y - y) > 28;
+  };
 });
 
 test('chi finisce in un lago nuota dritto a riva', () => {

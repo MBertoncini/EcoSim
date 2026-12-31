@@ -188,10 +188,14 @@ export class Corpo3D {
   readonly M = new Float32Array(OSSA * 12);
   /** La punta del muso, rispetto al punto a terra, in metri. */
   muso: V3 = [0, 0, 0];
+  /** Appena sopra e dietro gli occhi, attaccato al cranio: da qui guarda chi presta gli occhi mentre beve. */
+  fronte: V3 | null = null;
   /** Dove tiene ciò che ha tra i denti: chi non ha una bocca vera lo tiene sulla punta del muso. */
   bocca: V3 = [0, 0, 0];
   /** Quota del terreno in un punto, in metri del modello (y a nord). Senza, il terreno è piatto. */
   terreno: ((x: number, y: number) => number) | null = null;
+  /** Quanta acqua c'è sopra quel terreno: chi beve con le zampe a mollo si ferma al pelo dell'acqua, non al fondo. */
+  acqua: ((x: number, y: number) => number) | null = null;
   private th = 0;
   private psi = 0;
   private x = 0;
@@ -688,7 +692,8 @@ export class Corpo3D {
     if (gr > 0.01) {
       // Il muso arriva a terra: prima il collo, poi le spalle.
       const terra = (mo.presa !== null ? mo.presa / w.unita : mo.act === 'dorme' ? s.guance[3] * 0.8 : s.nasoR * 1.1) + 0.012 * H + (1 - gr) * 0.4 * H * (1 - lie) + (mo.act === 'fiuta' ? 0.05 * H * (1 + drift(mo.a.id, mo.t * 1.3)) : 0);
-      const manca = (): number => q[5][1][2] - terra - suolo(q[5][1][0], q[5][1][1]);
+      const pelo = mo.act === 'beve' ? this.acqua : null;
+      const manca = (): number => q[5][1][2] - terra - suolo(q[5][1][0], q[5][1][1]) - (pelo ? pelo(q[5][1][0], q[5][1][1]) : 0);
       const cerca = (lo: number, hi: number, n: number, f: (v: number) => void): number => {
         for (let i = 0; i < n; i++) {
           const v2 = (lo + hi) / 2;
@@ -981,6 +986,10 @@ export class Corpo3D {
       this.muso = this.fuori(this.muso);
       this.bocca = this.fuori(this.bocca);
     }
+    const [attacco, punta] = B[5];
+    const h = norm(sub(punta, attacco));
+    const lungo = len(sub(punta, attacco));
+    this.fronte = punto(5, [s.occhio[0] - h[0] * lungo * 1.15 - h[2] * lungo * 0.85, 0, s.occhio[1] - h[2] * lungo * 1.15 + h[0] * lungo * 0.85]);
     return M;
   }
 

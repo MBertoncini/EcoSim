@@ -121,6 +121,7 @@ async function start(): Promise<void> {
     };
     const nomi = visti.slice(0, 3).map((b) => `${VERT[b.kind as Beast].article} a ${Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 6.5)} metri${dove(b)}`);
     const altri = visti.length - nomi.length;
+    if (a.state.startsWith('beve') && isBeast(a)) return hud.racconta(titolo, 'Beve, con la testa china sull’acqua.' + (visti.length ? ` Intorno ha ${VERT[visti[0].kind as Beast].article}.` : ''));
     const aria = world.nebbia > 0.25 ? ' C’è nebbia.' : world.light < 0.3 ? ' È buio.' : '';
     hud.racconta(titolo, !isBeast(a) ? 'Trascina per girare la testa.' : (visti.length ? `Vede ${nomi.join(', ')}${altri ? ` e ${altri === 1 ? 'un altro' : `altri ${altri}`}` : ''}.` : 'Non vede nessuno.') + aria);
   };
@@ -818,7 +819,9 @@ async function start(): Promise<void> {
         if (lupo) ringhi = Math.max(ringhi, forte);
         else if (a.kind === 'cinghiale') grugniti = Math.max(grugniti, forte);
       }
-      sound.update({ ringhi, grugniti, frogs, owls, wolves: heard('ulula'), crows: heard('gracchia'), peckers: heard('tambura sul tronco'), cuckoos: heard('canta: cu-cù'), light: world.light, act: world.act, rain: world.rain > 0, bees, time: clock });
+      // Chi beve si sente da vicino, e più di tutto se si è nella sua testa.
+      const sorsi = animal?.state === 'beve' && !hidden(animal) ? (dentro ? 1 : cam.zoom > 14 ? 0.35 : 0) : 0;
+      sound.update({ ringhi, grugniti, sorsi, frogs, owls, wolves: heard('ulula'), crows: heard('gracchia'), peckers: heard('tambura sul tronco'), cuckoos: heard('canta: cu-cù'), light: world.light, act: world.act, rain: world.rain > 0, bees, time: clock });
     }
   };
   requestAnimationFrame(frame);

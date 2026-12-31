@@ -20,6 +20,7 @@ import { MALADIES, type Malady } from '../sim/salute.ts';
 import { BUSHES } from '../sim/frutti.ts';
 import { haForma } from '../render/forme3d.ts';
 import type { Posa } from '../render/ritratti.ts';
+import { indole, intento } from '../sim/istinto.ts';
 import { PERDUTO, posti, racconta, vivo, type Ricordo } from '../sim/mente.ts';
 import { Album } from './album.ts';
 import { Cronache } from './cronache.ts';
@@ -1347,6 +1348,8 @@ export class Hud {
       if (a.kind === 'uovo') rows.push(['Specie', EGGS[a.of!].name], ['Quante', String(a.clutch)]);
       else rows.push(['Specie', ANIMALS[a.kind].name], ['Sesso', worker ? 'operaia' : a.female ? (a.sire ? 'femmina fecondata' : 'femmina') : 'maschio']);
       if (a.kind === 'bruco') rows.push(['Età larvale', `${Math.min(5, Math.floor(a.load * 5) + 1)}ª di 5`]);
+      const vuole = beast && !pup ? intento(a) : '';
+      if (vuole) rows.push(['Vuole', vuole]);
       if (beast && !mature(a)) rows.push(['Stadio', pup ? (VERT[a.kind as Beast].bird ? 'nel nido, imbeccato' : 'cucciolo') : 'giovane']);
       if (beast && a.sire && a.load > 0) rows.push([VERT[a.kind as Beast].bird ? 'Uova in arrivo' : 'Gravidanza', bar(a.load)]);
       if (a.kind === 'ragno' || a.kind === 'rana' || isFish(a.kind)) rows.push(['Stadio', mature(a) ? (a.female ? 'adulta' : 'adulto') : 'giovane']);
@@ -1361,6 +1364,8 @@ export class Hud {
         if (a.seeds) rows.push(['Porta semi di', BUSHES[a.seeds.sp].name.toLowerCase()]);
         const b = a.genes.bold;
         if (Math.abs(b - 1) > 0.1) rows.push(['Carattere', b > 1.25 ? 'temerario' : b > 1 ? 'audace' : b < 0.78 ? 'timidissimo' : 'prudente']);
+        const modi = indole(a);
+        if (modi) rows.push(['Indole', modi]);
         const kept = a.memory.filter((m) => vivo(a, m, w.time) >= PERDUTO);
         rows.push(['Ricordi', `${kept.length} su ${posti(a)}`]);
         const friend = this.strongest(w, a, kept, 'compagno');

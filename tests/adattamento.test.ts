@@ -6,14 +6,14 @@ import { Rng } from '../src/sim/rng.ts';
 import { TRAITS } from '../src/sim/stirpe.ts';
 import { DT, World, YEAR, type Genes } from '../src/sim/world.ts';
 
-const typical: Genes = { hue: 0, size: 1, speed: 1, sense: 1, cold: 1, dry: 1, immune: 1, bold: 1, mind: 1, idle: 1 };
+const typical: Genes = { hue: 0, size: 1, speed: 1, sense: 1, cold: 1, dry: 1, immune: 1, bold: 1, mind: 1, firm: 1, idle: 1 };
 const g = (change: Partial<Genes>): Genes => ({ ...typical, ...change });
 
 describe('costo dei geni', () => {
   test('ogni gene più forte consuma di più, e un animale tipico consuma quanto prima', () => {
     expect(upkeep('farfalla', typical)).toBe(1);
     // L'audacia non pesa sul corpo: si paga quando il predatore è più svelto.
-    for (const t of TRAITS) if (t !== 'bold' && t !== 'idle') expect(upkeep('lepre', g({ [t]: 1.3 })), t).toBeGreaterThan(1.03);
+    for (const t of TRAITS) if (t !== 'bold' && t !== 'firm' && t !== 'idle') expect(upkeep('lepre', g({ [t]: 1.3 })), t).toBeGreaterThan(1.03);
     // In acqua gelo e siccità non contano, quindi non costano.
     expect(upkeep('trota', g({ cold: 1.4, dry: 1.4 }))).toBe(1);
   });

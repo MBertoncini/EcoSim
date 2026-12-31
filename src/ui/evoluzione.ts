@@ -7,7 +7,7 @@ import { DAY, GH, GW, H, SEASON, W, YEAR, type World } from '../sim/world.ts';
 import { KILLERS } from './parole.ts';
 
 const SPECIES: Kind[] = ['farfalla', 'coccinella', 'ragno', 'ape', 'formica', 'rana', 'cinciallegra', 'topo', 'lepre', 'riccio', 'volpe', 'allocco', 'capriolo', 'lupo', 'orso', 'corvo', 'picchio', 'rondine', 'cicogna', 'lucertola', 'biscia', 'scardola', 'trota', 'luccio', 'libellula', 'effimera', 'gerride', 'cavalletta', 'pipistrello', 'camoscio', 'marmotta', 'aquila', 'gruccione', 'vipera', 'scoiattolo', 'cinghiale', 'pettirosso', 'cuculo'];
-const NAMES: Record<Trait, string> = { size: 'Taglia', speed: 'Velocità', sense: 'Sensi', cold: 'Difesa dal freddo', dry: 'Difesa dalla sete', immune: 'Difesa dalle malattie', bold: 'Audacia', mind: 'Memoria', idle: 'Gene neutro' };
+const NAMES: Record<Trait, string> = { size: 'Taglia', speed: 'Velocità', sense: 'Sensi', cold: 'Difesa dal freddo', dry: 'Difesa dalla sete', immune: 'Difesa dalle malattie', bold: 'Audacia', mind: 'Memoria', firm: 'Tenacia', idle: 'Gene neutro' };
 /** Una tinta per forma, sempre nello stesso ordine: si distinguono anche per chi confonde rosso e verde. */
 const FORM_INK = ['#3f7fb5', '#d0702c', '#8a5aa6', '#7d8c2c'];
 

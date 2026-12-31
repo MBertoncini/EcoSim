@@ -53,7 +53,7 @@ export class Paesaggio implements Sguardo {
   /** Inclinazione di adesso: 0 è l'orizzonte, 1.57 dall'alto. */
   alto = 0.5;
   /** Se c'è, si guarda dagli occhi di un animale: dove sono, da che parte guarda, quanto alza la testa, quanto è largo il campo. */
-  occhi: { x: number; y: number; z: number; giro: number; alza: number; campo: number } | null = null;
+  occhi: { x: number; y: number; z: number; giro: number; alza: number; campo: number; vicino?: number } | null = null;
   /** Quanto si rimpicciolisce la tela quando la scheda fatica. */
   scala = 1;
   /** Durante le misure la tela non cambia. */
@@ -143,7 +143,7 @@ export class Paesaggio implements Sguardo {
       // Il campo è largo sul lato lungo dello schermo.
       cam.fov = (2 * Math.atan(Math.tan((o.campo * Math.PI) / 360) / Math.max(1, w / h)) * 180) / Math.PI;
       cam.aspect = w / h;
-      cam.near = 0.5;
+      cam.near = o.vicino ?? 0.5;
       cam.updateProjectionMatrix();
       this.via = 30;
       this.largo = 110;

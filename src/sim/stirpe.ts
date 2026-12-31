@@ -9,7 +9,7 @@ export const speciesOf = (k: Kind): Kind => ADULT[k] ?? k;
 /** Nelle colonie si riproduce solo la regina: niente alberi genealogici per le operaie. */
 const COLONY = new Set<Kind>(['ape', 'fuco', 'regina', 'formica', 'vespa', 'uovo']);
 
-export const TRAITS = ['size', 'speed', 'sense', 'cold', 'dry', 'immune', 'bold', 'mind', 'idle'] as const;
+export const TRAITS = ['size', 'speed', 'sense', 'cold', 'dry', 'immune', 'bold', 'mind', 'firm', 'idle'] as const;
 export type Trait = (typeof TRAITS)[number];
 export const HUES = 24;
 
@@ -30,6 +30,7 @@ export interface Sample {
   immune: Spread;
   bold: Spread;
   mind: Spread;
+  firm: Spread;
   idle: Spread;
   /** Quante farfalle per ciascuna di 24 tonalità. */
   hues: number[] | null;
@@ -274,7 +275,7 @@ export class Stirpe {
         for (const p of w.plants) if (p.bloom > 0.4) flowers[Math.floor(p.hue * HUES) % HUES]++;
       }
       const list = this.series.get(kind) ?? [];
-      list.push({ time: w.time, n: g.length, gen: g.reduce((m, a) => Math.max(m, a.gen), 0), size: spread('size'), speed: spread('speed'), sense: spread('sense'), cold: spread('cold'), dry: spread('dry'), immune: spread('immune'), bold: spread('bold'), mind: spread('mind'), idle: spread('idle'), hues, flowers });
+      list.push({ time: w.time, n: g.length, gen: g.reduce((m, a) => Math.max(m, a.gen), 0), size: spread('size'), speed: spread('speed'), sense: spread('sense'), cold: spread('cold'), dry: spread('dry'), immune: spread('immune'), bold: spread('bold'), mind: spread('mind'), firm: spread('firm'), idle: spread('idle'), hues, flowers });
       this.series.set(kind, list);
     }
     // Quando la storia si allunga si dirada, ma l'inizio resta sempre.

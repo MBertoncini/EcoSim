@@ -10,6 +10,7 @@ import { Cronaca } from './cronaca.ts';
 import { zoppia } from './lotta.ts';
 import { Salute, type Ill } from './salute.ts';
 import { Mente, type Impegno, type Lampo, type Ricordo } from './mente.ts';
+import { inesperto, type Pratica, type Voglia } from './istinto.ts';
 import { OUTLET, SPRING, TORRENT, makeAcqua, type Acqua, type Pond, type Site } from './acqua.ts';
 import { aloof, attraction, clashing, dryness, frost, misplaced, native, nature, onLand, parched, relief, spend, upkeep, warmth, BEAST, LAND } from './geni.ts';
 import { LAPSE, TREELINE, makeTerra, type Biome, type Terra } from './terra.ts';
@@ -110,6 +111,8 @@ export interface Genes {
   bold: number;
   /** Memoria: quanti ricordi regge e quanto durano. Chi ne ha di più consuma di più. */
   mind: number;
+  /** Tenacia: quanto porta avanti ciò che ha cominciato, anche con la fame. */
+  firm: number;
   /** Non fa nulla e non costa nulla: cambia solo per caso, e serve da confronto. */
   idle: number;
 }
@@ -290,9 +293,15 @@ export interface Animal {
   memory: Ricordo[];
   recall: Lampo | null;
   errand: Impegno | null;
+  /** Cosa vuole, da quando, e se c'è arrivato: vedi istinto.ts. */
+  mira: Voglia;
+  miraDa: number;
+  compiuto: boolean;
+  /** Cosa la vita gli ha insegnato a portare a termine. */
+  pratica: Pratica;
 }
 /** Ciò che un animale appena nato non ha ancora. Serve anche ai prati salvati prima. */
-export const unmarked = (): Pick<Animal, 'fear' | 'breath' | 'vel' | 'sostaX' | 'sostaY' | 'fermo' | 'giro' | 'giroX' | 'giroY' | 'ill' | 'scars' | 'ticks' | 'ferite' | 'bocca' | 'pasto' | 'boccone' | 'seeds' | 'song' | 'rival' | 'band' | 'story' | 'memory' | 'recall' | 'errand'> => ({ fear: 0, breath: 1, vel: 0, sostaX: 0, sostaY: 0, fermo: 0, giro: 0, giroX: 0, giroY: 0, ill: null, scars: 0, ticks: 0, ferite: 0, bocca: '', pasto: 0, boccone: 0, seeds: null, song: 0.5, rival: 0, band: 0, story: [], memory: [], recall: null, errand: null });
+export const unmarked = (): Pick<Animal, 'fear' | 'breath' | 'vel' | 'sostaX' | 'sostaY' | 'fermo' | 'giro' | 'giroX' | 'giroY' | 'ill' | 'scars' | 'ticks' | 'ferite' | 'bocca' | 'pasto' | 'boccone' | 'seeds' | 'song' | 'rival' | 'band' | 'story' | 'memory' | 'recall' | 'errand' | 'mira' | 'miraDa' | 'compiuto' | 'pratica'> => ({ fear: 0, breath: 1, vel: 0, sostaX: 0, sostaY: 0, fermo: 0, giro: 0, giroX: 0, giroY: 0, ill: null, scars: 0, ticks: 0, ferite: 0, bocca: '', pasto: 0, boccone: 0, seeds: null, song: 0.5, rival: 0, band: 0, story: [], memory: [], recall: null, errand: null, mira: '', miraDa: 0, compiuto: true, pratica: inesperto() });
 
 export interface Queen {
   name: string;
@@ -1218,7 +1227,7 @@ export class World extends Sheet {
     const r = this.rng;
     const k = x < 0 ? -1 : this.cell(x, y);
     const at = k < 0 ? { cold: 1, dry: 1 } : native(this.terra.heat[k], dryness(this.baseMoist[k]));
-    return { hue, size: r.range(0.85, 1.15), speed: r.range(0.85, 1.15), sense: r.range(0.85, 1.15), cold: clamp(at.cold + r.range(-0.18, 0.18), 0.6, 1.6), dry: clamp(at.dry + r.range(-0.18, 0.18), 0.6, 1.6), immune: r.range(0.8, 1.2), bold: r.range(0.75, 1.25), mind: r.range(0.75, 1.25), idle: r.range(0.75, 1.25) };
+    return { hue, size: r.range(0.85, 1.15), speed: r.range(0.85, 1.15), sense: r.range(0.85, 1.15), cold: clamp(at.cold + r.range(-0.18, 0.18), 0.6, 1.6), dry: clamp(at.dry + r.range(-0.18, 0.18), 0.6, 1.6), immune: r.range(0.8, 1.2), bold: r.range(0.75, 1.25), mind: r.range(0.75, 1.25), firm: r.range(0.75, 1.25), idle: r.range(0.75, 1.25) };
   }
 
   mixGenes(a: Genes, b: Genes): Genes {
@@ -1234,6 +1243,7 @@ export class World extends Sheet {
       immune: mix(a.immune, b.immune, 0.06),
       bold: mix(a.bold, b.bold, 0.06),
       mind: mix(a.mind, b.mind, 0.06),
+      firm: mix(a.firm, b.firm, 0.06),
       idle: mix(a.idle, b.idle, 0.06),
     };
   }

@@ -1,6 +1,7 @@
 import type { Form } from './forme.ts';
 import { isBeast, type Den } from './fauna.ts';
 import type { Bush, Fungus, Seed } from './frutti.ts';
+import type { Voglia } from './istinto.ts';
 import { intern } from './memoria.ts';
 import type { Ricordo } from './mente.ts';
 import type { Malady } from './salute.ts';
@@ -78,7 +79,7 @@ const TREE = ['vivo', 'secco', 'tronco'] as const;
 const [MOVING, FEMALE, WARY, GONE, DEAD, WARM] = [1, 2, 4, 8, 16, 32];
 /** Valori per animale a ogni notizia, e quelli che per gli insetti arrivano una volta su otto. */
 const HOT = 10;
-const COOL = 23;
+const COOL = 24;
 /** Piante e suolo si raccontano a turno: a passo normale un ventesimo per volta, di corsa due. */
 const TURNS = 20;
 const slotsFor = (n: number): number => (n >= TURNS ? TURNS : Math.min(2, n));
@@ -343,6 +344,7 @@ export class Cronista {
         d[p + 20] = a.ferite;
         d[p + 21] = a.bocca ? this.word(a.bocca) : 0;
         d[p + 22] = a.pasto;
+        d[p + 23] = a.mira ? this.word(a.mira) : 0;
         p += COOL;
       }
       if (i >= kept) continue;
@@ -600,6 +602,7 @@ export class Specchio {
       a.ferite = d[p + 20];
       a.bocca = d[p + 21] ? (words[d[p + 21]] as Kind | 'carne') : '';
       a.pasto = d[p + 22];
+      a.mira = d[p + 23] ? (words[d[p + 23]] as Voglia) : '';
       p += COOL;
     }
     return p;

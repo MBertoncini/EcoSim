@@ -398,15 +398,49 @@ export class Renderer {
     // La simulazione gira a scatti: lo sguardo no.
     const gira = Math.atan2(Math.sin(a.dir - this.verso_), Math.cos(a.dir - this.verso_));
     this.verso_ = this.quale === a.id ? this.verso_ + gira * (1 - Math.exp(-this.dt * 5)) : a.dir;
+    const nuovo = this.quale !== a.id || !q.occhi;
     this.quale = a.id;
     const [x, y, z] = [mix(a.px, a.x, k), mix(a.py, a.y, k), mix(a.pz, a.z, k)];
     // Chi vola guarda in basso.
     const giu = z > 4 ? -0.32 : -0.03;
     const alto = q.rl.sopra(x, y) + z + (this.profondo(x, y) > occhi(a) * 0.7 ? 0.9 : occhi(a));
+    // Per bere si abbassa la testa: lo sguardo scende con lei fino all'acqua, e il muso entra in scena.
+    const beve = isBeast(a) && a.state.startsWith('beve');
+    this.china += ((beve ? 1 : 0) - this.china) * (1 - Math.exp(-this.dt * (beve ? 3.2 : 4.5)));
+    // Chi apre gli occhi di uno che sta già bevendo, anche a tempo fermo, lo trova con la testa sull'acqua.
+    if (nuovo) this.china = beve ? 1 : 0;
+    if (!beve && this.china < 0.01) this.china = 0;
+    if (beve || !this.china) this.posato = a.state === 'beve';
+    if (this.china > 0) {
+      const c = this.china * this.china * (3 - 2 * this.china);
+      const s = SIZE[a.kind as Beast] * a.genes.size * this.growth(a as Animal & { kind: Beast });
+      const vola = !this.posato;
+      const [ux, uy] = [Math.cos(this.verso_), Math.sin(this.verso_)];
+      const m = this.nelMuso.id === a.id ? this.nelMuso : { x: x + ux * s * 0.45, y: y + uy * s * 0.45, z: q.rl.sopra(x + ux * s * 0.45, y + uy * s * 0.45) + z };
+      // Appena dietro e sopra gli occhi, così davanti restano la canna del naso e l'acqua che si muove.
+      const lappa = Math.sin(this.tempo * 7) * 0.006 * s;
+      const o = this.nelMuso.id === a.id && this.fronte ? this.fronte : { x: m.x - ux * s * 0.23, y: m.y - uy * s * 0.23, z: m.z + s * 0.2 };
+      const [ex, ey, ez] = vola ? [x, y, alto] : [o.x, o.y, Math.max(o.z, q.rl.sopra(m.x, m.y) + Math.min(0.6, 0.12 * s)) + lappa];
+      // Lo sguardo segue la canna del naso fino a dove la lingua tocca l'acqua.
+      const avanti = (m.x - ex) * ux + (m.y - ey) * uy;
+      const china = vola ? -0.45 : Math.max(-1.5, Math.min(-0.35, Math.atan2(m.z - ez, Math.max(0.02, avanti)) + 0.12));
+      const lato = vola ? 0 : Math.max(-0.7, Math.min(0.7, Math.atan2((m.y - ey) * ux - (m.x - ex) * uy, Math.max(0.12 * s, avanti))));
+      this.quota = null;
+      q.occhi = { x: mix(x, ex, c), y: mix(y, ey, c), z: mix(alto, ez, c), giro: this.verso_ + lato * c + this.testa.giro * (1 - 0.7 * c), alza: mix(giu, china, c) + this.testa.alza * (1 - 0.7 * c), campo: campo(a), vicino: mix(0.5, 0.08, c) };
+      return;
+    }
     q.occhi = { x, y, z: this.quota === null || Math.abs(alto - this.quota) > 8 ? alto : this.quota + (alto - this.quota) * (1 - Math.exp(-this.dt * 8)), giro: this.verso_ + this.testa.giro, alza: giu + this.testa.alza, campo: campo(a) };
     this.quota = q.occhi.z;
   }
   private quota: number | null = null;
+  /** Quanto chi presta gli occhi ha il capo chino sull'acqua, 0..1. */
+  china = 0;
+  /** Vero se beve a terra: chi beve in volo sfiora l'acqua e di sé non vede niente. */
+  private posato = false;
+  /** Dove aveva la punta del muso all'ultimo disegno. */
+  private nelMuso = { id: 0, x: 0, y: 0, z: 0 };
+  /** E dove aveva la fronte, se la sua forma lo dice. */
+  private fronte: { x: number; y: number; z: number } | null = null;
   /** Posa la telecamera: da qui valgono `toScreen`, `toWorld` e `scala`. */
   mira(): void {
     const { paesaggio: q, dx, su, verso } = this;
@@ -1458,6 +1492,7 @@ export class Renderer {
       const u = wish.unita;
       const { rl } = this.paesaggio;
       body.terreno = z < 0.6 ? (px, py) => (rl.sopra(px * u, -py * u) - (giu ? Math.min(alta, this.profondo(px * u, -py * u)) : 0)) / u : null;
+      body.acqua = giu ? (px, py) => Math.min(alta, this.profondo(px * u, -py * u)) / u : null;
     }
     // Di chi è piccolo sullo schermo basta una posa ogni quattro fotogrammi: nessuno vede la differenza.
     const nuova = !m.ossa || px * size > (this.aTurno ? 60 : 34) || (this.frame + a.id) % (this.aTurno && px * size < 24 ? 8 : 4) === 0;
@@ -1466,16 +1501,31 @@ export class Renderer {
       body.avanza(x, y, m.attesa, wish);
       m.attesa = 0;
     }
+    const io = a.id === this.occhio && !!this.paesaggio.occhi;
+    if (a.state === 'beve' && !this.lens && m.act === 'beve') {
+      // Dove la lingua o il becco toccano l'acqua nascono piccoli cerchi, uno a ogni sorso.
+      const [mx, my] = [x + body.muso[0] * wish.unita, y - body.muso[1] * wish.unita];
+      if (this.profondo(mx, my) > 0.02) for (let i = 0; i < 3; i++) {
+        const t = (this.tempo * 0.75 + a.id * 0.37 + i / 3) % 1;
+        const s = size * (0.05 + 0.5 * t);
+        this.flat.add(mx, my, 0.03, S.ring, s, s * PERSP, 0.5, 0.5, 0, 0, 0, 0, WHITE, 0.55 * (1 - t) * alpha);
+      }
+    }
+    if (io) {
+      const nel = ([nx, ny, nz]: readonly number[]): { x: number; y: number; z: number } => ({ x: x + nx * wish.unita, y: y - ny * wish.unita, z: z + nz * wish.unita + this.paesaggio.rl.sopra(x, y) - giu });
+      this.nelMuso = { id: a.id, ...nel(body.muso) };
+      this.fronte = body.fronte ? nel(body.fronte) : null;
+    }
     // Fuori dallo schermo il corpo si muove, ma non si disegna.
     const [sx, sy] = this.toScreen(x, y, z);
     const edge = size * px * 0.75;
-    if (sx < -edge || sx > this.width + edge || sy < -edge || sy > this.height + edge * 1.4) return;
+    if (!io) if (sx < -edge || sx > this.width + edge || sy < -edge || sy > this.height + edge * 1.4) return;
     const antlers = kind === 'capriolo' ? !a.female && mature(a) && this.season < 3 : kind === 'cinghiale' ? !a.female && mature(a) : true;
     this.coats.push({
       px, sole: 1, gira: this.lens ? this.cam.giro : 0,
       kind, x, y, z: z + this.paesaggio.rl.sopra(x, y) - giu, pelo: giu > 0.08 ? this.paesaggio.rl.sopra(x, y) : undefined, unit: wish.unita, bones: nuova || !m.ossa ? (m.ossa = body.posa(wish)) : m.ossa, tint: this.tone ?? WHITE, alpha, lid: altro ? (m.act === 'dorme' || m.pose[C.dead] > 0.5 || (m.t * 0.27 + a.id * 0.37) % 1 < 0.04 ? 1 : 0) : sat(m.get(C.lid)), horns: antlers,
       ferite: a.ferite, specchio: m.specchio,
-      stripe: kind === 'cinghiale' ? smooth(0.55, 0.35, a.age / VERT.cinghiale.adult) : 0, above: b === this.top, glow: this.lens ? 0.5 : 0.28 * this.notte,
+      stripe: kind === 'cinghiale' ? smooth(0.55, 0.35, a.age / VERT.cinghiale.adult) : 0, above: b === this.top, mio: io, glow: this.lens ? 0.5 : 0.28 * this.notte,
     });
     b.spans.push({ at: b.n, from: -1, to: -1, fur: this.coats.length - 1 });
     if (this.gelo > 0 && !this.lens && this.cam.zoom > 9 && size > 5 && !giu && m.pose[C.dead] < 0.1) {
@@ -1626,15 +1676,18 @@ export class Renderer {
   }
 
   private beast(w: World, a: Animal & { kind: Beast }, k: number, visible: (x: number, y: number, m?: number) => boolean): void {
-    // Il proprio corpo non si vede.
-    if (a.id === this.occhio && this.paesaggio.occhi) return;
+    // Il proprio corpo non si vede, tranne il muso quando si china a bere.
+    const mio = a.id === this.occhio && !!this.paesaggio.occhi;
+    if (mio && !(this.china && this.posato)) return;
     const v = VERT[a.kind];
     // I cicognini stanno sul nido, in vista e un po' stretti.
     const chick = a.age < v.wean;
     let x = mix(a.px, a.x, k) + (chick ? ((a.id % 5) - 2) * 1.2 : 0);
     let y = mix(a.py, a.y, k);
     let z = mix(a.pz, a.z, k);
-    if (!visible(x, y, 14 + z)) return;
+    if (!visible(x, y, 14 + z) && !mio) return;
+    // Da dentro la testa ogni misura sullo schermo sarebbe smisurata: vale quella di chi sta a due passi.
+    if (mio) this.px = 60;
     const vicino = this.px;
     const shut = hidden(a);
     let m = this.moti.get(a.id);

@@ -108,6 +108,8 @@ const beccata = new Map<Beast, number>();
 /** Uccelli, pipistrello, rettili: seguono un `Moto`, come i mammiferi. */
 export class Vivente {
   muso: V3 = [0, 0, 0];
+  /** Appena sopra e dietro gli occhi, come in `Corpo3D`. Chi non è un uccello non ce l'ha. */
+  fronte: V3 | null = null;
   private o: Ossatura;
   private th = 0;
   private piega = 0;
@@ -350,6 +352,12 @@ export class Vivente {
     const M = o.risolvi(R, T);
     const artigli = vola > 0.5 && (kind === 'allocco' || kind === 'aquila');
     this.muso = artigli ? o.punto(16, f.ossa[16].at) : o.punto(3, f.dati.muso);
+    const [cranio, becco] = [f.ossa[3].at, f.dati.muso];
+    const [bx, bz] = [becco[0] - cranio[0], becco[2] - cranio[2]];
+    const l = Math.hypot(bx, bz);
+    const ra = f.vol[4].ra;
+    const [stacco, dietro] = [ra * 2.3 + l * 0.1, 0.1];
+    this.fronte = o.punto(3, [cranio[0] - (bz / l) * stacco - bx * dietro, 0, cranio[2] + (bx / l) * stacco - bz * dietro]);
     void w;
     return M;
   }

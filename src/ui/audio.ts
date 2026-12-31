@@ -15,6 +15,7 @@ export class Ambience {
   private nextDrum = 0;
   private nextRinghio = 0;
   private nextGrugnito = 0;
+  private nextSorso = 0;
   on = false;
 
   toggle(): boolean {
@@ -123,7 +124,7 @@ export class Ambience {
     lfo.stop(t + dura + 0.05);
   }
 
-  update(s: { light: number; act: number; rain: boolean; bees: number; frogs: number; owls: number; wolves: number; crows: number; peckers: number; cuckoos: number; ringhi: number; grugniti: number; time: number }): void {
+  update(s: { light: number; act: number; rain: boolean; bees: number; frogs: number; owls: number; wolves: number; crows: number; peckers: number; cuckoos: number; ringhi: number; grugniti: number; sorsi: number; time: number }): void {
     if (!this.ctx || !this.on) return;
     const t = this.ctx.currentTime;
     const set = (g: GainNode, v: number): void => void g.gain.setTargetAtTime(v, t, 0.8);
@@ -246,6 +247,23 @@ export class Ambience {
       this.nextGrugnito = t + 0.5 + Math.random() * 1.3;
       const strillo = Math.random() < 0.3;
       this.rauco(t, strillo ? 540 + Math.random() * 160 : 105 + Math.random() * 40, strillo ? 0.7 : 0.8, strillo ? 0.45 : 0.17, strillo ? 1700 : 640, (strillo ? 0.022 : 0.06) * s.grugniti, strillo ? 31 : 40);
+    }
+    if (s.sorsi > 0.05 && t > this.nextSorso) {
+      // La lingua nell'acqua: gocce brevi che scendono di tono, tre o quattro al secondo.
+      for (const at of [t, t + 0.27 + Math.random() * 0.04]) {
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        const f = 520 + Math.random() * 260;
+        o.frequency.setValueAtTime(f, at);
+        o.frequency.exponentialRampToValueAtTime(f * 1.9, at + 0.05);
+        g.gain.setValueAtTime(0, at);
+        g.gain.linearRampToValueAtTime(0.07 * s.sorsi, at + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + 0.08);
+        o.connect(g).connect(this.master);
+        o.start(at);
+        o.stop(at + 0.1);
+      }
+      this.nextSorso = t + 0.54;
     }
     if (s.cuckoos > 0 && t > this.nextCuckoo) {
       // Due note, una terza minore: la seconda è la più bassa.

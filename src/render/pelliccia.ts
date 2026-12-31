@@ -136,6 +136,8 @@ export interface Manto {
   ferite?: number;
   /** Nelle lenti e in quota: davanti a tutto. */
   above: boolean;
+  /** Il corpo di chi presta gli occhi: sta a un palmo dalla telecamera e non va avvicinato. */
+  mio?: boolean;
   glow: number;
   /** Colore delle ali e delle pinne, se non è quello del corpo. */
   vela?: [number, number, number];
@@ -309,7 +311,7 @@ export class Pelliccia {
     gl.uniform1f(u.uFerite, m.ferite ?? 0);
     gl.uniform1f(u.uLunga, 1 / len);
     gl.uniform1f(u.uSopra, m.above ? 1 : 0);
-    gl.uniform1f(u.uAvanti, m.above ? 0.09 : (m.acqua ?? 0) > 0 ? 2.5 : Math.min(1.4, 0.35 + this.distanza * 0.004) + (m.resti ? 1.1 : 0));
+    gl.uniform1f(u.uAvanti, m.mio ? 0 : m.above ? 0.09 : (m.acqua ?? 0) > 0 ? 2.5 : Math.min(1.4, 0.35 + this.distanza * 0.004) + (m.resti ? 1.1 : 0));
     gl.uniform1f(u.uInSole, m.sole);
     gl.uniform2f(u.uGira, Math.cos(m.gira), -Math.sin(m.gira));
     gl.uniform1f(u.uUnit, m.unit);

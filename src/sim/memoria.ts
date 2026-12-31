@@ -99,6 +99,7 @@ function climateGenes(w: World): void {
     if (!Number.isFinite(g.immune)) g.immune = w.rng.range(0.8, 1.2);
     if (!Number.isFinite(g.bold)) g.bold = w.rng.range(0.75, 1.25);
     if (!Number.isFinite(g.mind)) g.mind = w.rng.range(0.75, 1.25);
+    if (!Number.isFinite(g.firm)) g.firm = w.rng.range(0.75, 1.25);
     if (!Number.isFinite(g.idle)) g.idle = w.rng.range(0.75, 1.25);
     if (Number.isFinite(g.cold)) return;
     const mix = mum && dad && Number.isFinite(mum.cold) && Number.isFinite(dad.cold) ? w.mixGenes(mum, dad) : w.freshGenes();

@@ -148,7 +148,7 @@ I prati salvati prima degli ampliamenti restano grandi com’erano, 1200 per 800
 ## Prede e predatori
 
 - **La vista**: chi caccia e chi scappa vedono davvero. Dagli occhi di uno al corpo dell’altro si tira una linea sul terreno: la fermano dossi, tronchi, massi, cespugli ed erba alta, e l’accorciano il buio, la pioggia e la nebbia. Un lupo scorge un capriolo allo scoperto da centinaia di passi, una lepre da molto meno, e alle spalle non vede; da vicino gli bastano naso e orecchie. Mettendosi al suo posto si vede quello che vede lui.
-- **L'occhio**: sul cartellino di ogni animale c'è un occhio. Mette la telecamera all'altezza dei suoi, con lo stesso campo, la stessa erba davanti al muso e la stessa nebbia, e dice chi sta vedendo in quel momento secondo il conto con cui decide se cacciare o fuggire. Ai mammiferi manca il rosso, e il prato appare come appare a loro.
+- **L'occhio**: sul cartellino di ogni animale c'è un occhio. Mette la telecamera all'altezza dei suoi, con lo stesso campo, la stessa erba davanti al muso e la stessa nebbia, e dice chi sta vedendo in quel momento secondo il conto con cui decide se cacciare o fuggire. Ai mammiferi manca il rosso, e il prato appare come appare a loro. Quando beve, lo sguardo scende con la testa: si vedono il muso e i cerchi che fa nell'acqua, e si sente lappare.
 - **La nebbia**: si alza prima dell’alba, soprattutto d’autunno e d’inverno, ristagna in basso e si scioglie col sole.
 - **Cosa caccia un lupo**: tutto, secondo la fame e il branco. Il capriolo piace sempre, il cinghiale adulto si affronta in compagnia, l’orso solo in quattro o più e con la fame; lepri e marmotte riempiono un buco, un topo si mangia quando non c’è altro. Se vede una preda la insegue anche se non era uscito a caccia, a meno che sia sazio o abbia una carcassa da finire. Nel branco basta che la veda uno.
 - **La lotta**: una preda grande non muore al primo contatto. Il branco la insegue, la circonda e la azzanna ai fianchi e alle cosce; lei si divincola, il cinghiale si gira e colpisce con le zanne, l’orso si alza e mena zampate, il capriolo scalcia. Ogni morso rallenta e toglie fiato. Un lupo solo spesso ci rinuncia, chi viene colpito arretra zoppicando, e a volte la preda si libera e scappa ferita. Se cede, cade prima sulle ginocchia e poi su un fianco.
@@ -191,6 +191,14 @@ Lupi con una coppia che guida il branco, lepri che si prendono a pugni, maschi c
 - **Piccoli al seguito**: usciti dalla tana, i giovani di otto specie di mammiferi seguono la madre in fila e imparano da lei i posti buoni e quelli pericolosi.
 - **Lutto**: chi perde un compagno lo veglia, e se non lo trova più va a cercarlo dove l’ha visto l’ultima volta.
 
+## Cosa vogliono
+
+Gli istinti hanno un ordine, come lo descrissero Lorenz e Tinbergen: prima salvarsi la pelle, poi la prole, poi il corpo, poi la compagnia, e per ultimo l'ozio. Chi ha scelto una cosa la porta avanti: una cicogna diretta al nido non si ferma a cercare rane a un metro dalle uova. Più la meta è vicina, meno si lascia distrarre; appena arrivata, resta almeno un po'. Solo chi è allo stremo lascia tutto e mangia.
+
+- **Quanto tiene duro** è in parte ereditato, con il gene della tenacia, e in parte imparato: chi porta a termine una cova o sfama i piccoli la volta dopo insiste di più, chi li ha lasciati a metà un po' meno.
+- **Quando fame e paura si equivalgono**, un mammifero che esce dal nascondiglio non fa né l'una né l'altra cosa: si gratta. Gli etologi la chiamano attività di sostituzione.
+- **Si legge sul cartellino**: «Vuole» dice cosa sta cercando di fare, e se lo fa nonostante la fame; «Indole» dice se è tenace o incostante e se è un genitore esperto.
+
 ## La memoria
 
 Ogni vertebrato ha i suoi ricordi: inseguimenti, pasti, scorte sepolte, duelli, compagni, perdite. Quanti ne tiene dipende dalla specie (due una biscia, sedici un corvo) e da un gene. Sbiadiscono col tempo, si rinforzano se vengono confermati e, quando non c’è più posto, il più debole cade.
@@ -225,7 +233,7 @@ In un prato isolato, prima o poi sono tutti cugini. I vertebrati evitano di soli
 
 ## L'evoluzione
 
-Ogni animale ha nove geni: colore, taglia, velocità, sensi, resistenza al freddo, alla sete e alle malattie, audacia, memoria. Un decimo gene non fa nulla e serve da confronto: cambia solo per caso. Nessuno è gratis: corpi grandi, veloci, attenti o ben protetti consumano di più, l’audacia si paga quando il predatore è più svelto, e chi è fatto per il gelo soffre prima il caldo. Sui monti e nella terra arida vince chi in pianura sarebbe svantaggiato. Chi è adatto al freddo è più scuro, chi è adatto alla sete ha il colore della sabbia.
+Ogni animale ha dieci geni: colore, taglia, velocità, sensi, resistenza al freddo, alla sete e alle malattie, audacia, memoria, tenacia. Un undicesimo gene non fa nulla e serve da confronto: cambia solo per caso. Nessuno è gratis: corpi grandi, veloci, attenti o ben protetti consumano di più, l’audacia si paga quando il predatore è più svelto, la tenacia quando si resta sul nido a pancia vuota, e chi è fatto per il gelo soffre prima il caldo. Sui monti e nella terra arida vince chi in pianura sarebbe svantaggiato. Chi è adatto al freddo è più scuro, chi è adatto alla sete ha il colore della sabbia.
 
 Il quaderno (`E`) mostra come cambiano negli anni, dice se in quella specie ricordare di più ha portato più figli di un gene che non fa nulla (spesso, dopo pochi anni, non si distingue ancora dal caso) e, per le farfalle, mette i colori delle ali accanto a quelli dei fiori aperti. La pagina «Famiglia» disegna nonni, genitori e figli di un animale; ci si arriva anche dal suo cartellino.
 
@@ -271,6 +279,7 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/sim/pesci.ts`: alghe, pesci e insetti acquatici
 - `src/sim/cavallette.ts`: la vita delle cavallette
 - `src/sim/paura.ts`: paura, nascondigli, erba e sentieri
+- `src/sim/istinto.ts`: cosa vuole ogni animale, quanto ci tiene e cosa gli insegna la vita
 - `src/sim/mente.ts`: i ricordi di ogni animale, come nascono, sbiadiscono, riaffiorano e si insegnano
 - `src/sim/frutti.ts`: cespugli, bacche, ghiande, funghi e semi portati dagli animali
 - `src/sim/salute.ts`: malattie, parassiti e immunità
@@ -296,7 +305,7 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/ui/cronache.ts`, `album.ts`, `voce.ts`, `invito.ts`: il libro del prato, ciò che si è visto, le frasi in basso e il benvenuto
 - `src/sim/memoria.ts`: lo stato completo di un mondo, casualità compresa; se una modifica rende illeggibili i vecchi salvataggi va aumentato `SAVE`
 - `src/ui/`: interfaccia, suoni e archivio; `ricordi.ts` disegna le scenette
-- `tests/`: dodici mondi simulati per quattro anni e tre con un clima vero, più territorio, la caccia grossa e i suoi pasti, le piccole abitudini, acqua, pesci, specie dei monti e delle grotte, ereditarietà, cicli vitali, vertebrati, inverno, migrazioni, paesaggio, consanguineità, evoluzione, adattamento, memoria degli animali, ostacoli e corpi in tre dimensioni, salvataggio (`npm test`)
+- `tests/`: dodici mondi simulati per quattro anni e tre con un clima vero, più territorio, la caccia grossa e i suoi pasti, le piccole abitudini, acqua, pesci, specie dei monti e delle grotte, ereditarietà, cicli vitali, vertebrati, inverno, migrazioni, paesaggio, consanguineità, evoluzione, adattamento, memoria degli animali, istinti e propositi, ostacoli e corpi in tre dimensioni, salvataggio (`npm test`)
 - `scripts/lunga.mjs`: dodici anni su tre mondi, per i declini lenti che quattro anni non mostrano (`npm run prova:lunga`, una decina di minuti)
 - `scripts/bilancio.ts`: andamento delle popolazioni da terminale (`npm run bilancio -- 5 alfa beta`)
 - `scripts/memoria.ts`: quanto rende il gene della memoria rispetto a quello neutro (`npm run memoria -- 3 4`: anni e numero di prati)
