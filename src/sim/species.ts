@@ -118,8 +118,8 @@ export const EGGS: Record<Layer, { name: string; clutch: [number, number]; time:
   scardola: { name: 'Uova di scardola', clutch: [10, 16], time: 14, hatch: 'scardola', half: 12, cap: 150 },
   trota: { name: 'Uova di trota', clutch: [7, 11], time: 46, hatch: 'trota', half: 5, cap: 70 },
   luccio: { name: 'Uova di luccio', clutch: [6, 10], time: 20, hatch: 'luccio', half: 1.5, cap: 8 },
-  libellula: { name: 'Uova di libellula', clutch: [8, 13], time: 22, hatch: 'ninfa', half: 8, cap: 150 },
-  effimera: { name: 'Uova di effimera', clutch: [18, 28], time: 24, hatch: 'larvetta', half: 26, cap: 480 },
+  libellula: { name: 'Uova di libellula', clutch: [8, 13], time: 22, hatch: 'ninfa', half: 8, cap: 135 },
+  effimera: { name: 'Uova di effimera', clutch: [18, 28], time: 24, hatch: 'larvetta', half: 26, cap: 445 },
   gerride: { name: 'Uova di gerride', clutch: [6, 10], time: 16, hatch: 'gerride', half: 8, cap: 110 },
   cavalletta: { name: 'Uova di cavalletta', clutch: [7, 12], time: 60, hatch: 'cavalletta', half: 9, cap: 330 },
   aquila: { name: 'Uova di aquila', clutch: [1, 3], time: 34, hatch: 'aquila', half: 0 },
@@ -256,3 +256,12 @@ export function makeName(id: number, female: boolean): string {
   const mid = SYLL_B[(h >>> 5) % SYLL_B.length].replace(/[aeiou]+$/, '');
   return SYLL_A[h % SYLL_A.length] + mid + ends[(h >>> 12) % ends.length];
 }
+
+/** Ciò che si porta a casa per costruirla. */
+export type Materia = 'stecchi' | 'rami' | 'foglie' | 'muschio' | 'fieno' | 'piume';
+/** Ciò che si può tenere in bocca: una preda, un pezzo di carne, un carico, un piccolo. */
+export type Boccone = Materia | 'carne' | `piccolo_${Beast}` | '';
+export const MATERIE: readonly Materia[] = ['stecchi', 'rami', 'foglie', 'muschio', 'fieno', 'piume'];
+const TUTTE = new Set<string>(MATERIE);
+export const materia = (b: string): b is Materia => TUTTE.has(b);
+export const inBraccio = (b: string): boolean => b.startsWith('piccolo_');

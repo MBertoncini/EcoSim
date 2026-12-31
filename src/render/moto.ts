@@ -27,6 +27,11 @@ export type Act =
   | 'orecchio' | 'stira' | 'pulisce' | 'lava' | 'rotola' | 'ritto' | 'liscia' | 'rumina';
 
 const ACTS: [RegExp, Act][] = [
+  [/^scava il (nido nel tronco|cunicolo)/, 'tambura'],
+  [/^(raspa un giaciglio|scava )/, 'scava'],
+  [/^(fruga nella casa|ha sentito dei piccoli|batte la zona|cerca (stecchi|rami|foglie|muschio|erba|piume))/, 'fiuta'],
+  [/^(intreccia|imbottisce|ammucchia|prepara la lestra|ripulisce|raccoglie materiale)/, 'bruca'],
+  [/^difende i piccoli/, 'carica'],
   [/^azzanna/, 'azzanna'],
   [/^si divincola/, 'dimena'],
   [/^si difende a/, 'voltata'],

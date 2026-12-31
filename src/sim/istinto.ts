@@ -10,7 +10,7 @@ import type { Animal, World } from './world.ts';
  * Quanto un proposito resiste dipende da tre cose: la specie (l'evoluzione di tutti), il gene della tenacia (quella della sua
  * famiglia) e la pratica (la sua vita: ciò che gli è riuscito lo rifà più convinto, ciò che ha lasciato a metà un po' meno).
  */
-export type Voglia = '' | 'parto' | 'cova' | 'figli' | 'inverno' | 'viaggio' | 'sonno' | 'sete' | 'fame' | 'amore' | 'legami' | 'ozio';
+export type Voglia = '' | 'parto' | 'cova' | 'figli' | 'casa' | 'inverno' | 'viaggio' | 'sonno' | 'sete' | 'fame' | 'amore' | 'legami' | 'ozio';
 
 /** I propositi in cui si migliora con la vita. Da -1, sempre lasciati a metà, a 1, sempre compiuti. */
 export interface Pratica {
@@ -67,12 +67,12 @@ export function limite(w: World, a: Animal, v: Voglia, parte: number, resta: num
 }
 
 /** Chi è preso da questo non si ferma a salutare né a ricordare. */
-const PRESO = new Set<Voglia>(['parto', 'cova', 'figli', 'inverno', 'sete']);
+const PRESO = new Set<Voglia>(['parto', 'cova', 'figli', 'casa', 'inverno', 'sete']);
 export const preso = (a: Animal): boolean => PRESO.has(a.mira) || (a.mira === 'sonno' && !a.compiuto);
 
 const FUGA = /^(fugge|corre al riparo|si nasconde|resta immobile|si tiene alla larga|trattiene il fiato|al sicuro|si finge morta|si divincola|si difende)/;
 const PAROLE: Record<Exclude<Voglia, ''>, string> = {
-  parto: 'mettere al mondo i piccoli', cova: 'covare le uova', figli: 'sfamare i piccoli', inverno: 'essere nella tana prima del gelo', viaggio: 'cambiare terra con la stagione',
+  parto: 'mettere al mondo i piccoli', cova: 'covare le uova', figli: 'sfamare i piccoli', casa: 'finire la sua casa', inverno: 'essere nella tana prima del gelo', viaggio: 'cambiare terra con la stagione',
   sonno: 'riposare al sicuro', sete: 'bere', fame: 'mangiare', amore: 'trovare compagnia', legami: 'stare con i suoi', ozio: 'niente: è tranquillo',
 };
 

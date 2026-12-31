@@ -600,7 +600,7 @@ export class Specchio {
         a.ill.force = d[p + 19];
       }
       a.ferite = d[p + 20];
-      a.bocca = d[p + 21] ? (words[d[p + 21]] as Kind | 'carne') : '';
+      a.bocca = d[p + 21] ? (words[d[p + 21]] as Animal['bocca']) : '';
       a.pasto = d[p + 22];
       a.mira = d[p + 23] ? (words[d[p + 23]] as Voglia) : '';
       p += COOL;

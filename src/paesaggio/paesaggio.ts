@@ -53,7 +53,7 @@ export class Paesaggio implements Sguardo {
   /** Inclinazione di adesso: 0 è l'orizzonte, 1.57 dall'alto. */
   alto = 0.5;
   /** Se c'è, si guarda dagli occhi di un animale: dove sono, da che parte guarda, quanto alza la testa, quanto è largo il campo. */
-  occhi: { x: number; y: number; z: number; giro: number; alza: number; campo: number; vicino?: number } | null = null;
+  occhi: { x: number; y: number; z: number; giro: number; alza: number; campo: number; vicino?: number; capovolto?: boolean; dentro?: boolean } | null = null;
   /** Quanto si rimpicciolisce la tela quando la scheda fatica. */
   scala = 1;
   /** Durante le misure la tela non cambia. */
@@ -150,7 +150,8 @@ export class Paesaggio implements Sguardo {
       this.alto = 0.05;
       this.punto = h / (2 * Math.tan((cam.fov * Math.PI) / 360));
       const q = Math.cos(o.alza);
-      cam.position.set(o.x, Math.max(o.z, rl.sopra(limita(o.x, 0, W), limita(o.y, 0, H)) + 0.3), o.y);
+      cam.up.set(0, o.capovolto ? -1 : 1, 0);
+      cam.position.set(o.x, o.dentro ? o.z : Math.max(o.z, rl.sopra(limita(o.x, 0, W), limita(o.y, 0, H)) + 0.3), o.y);
       meta.set(o.x + Math.cos(o.giro) * q * 30, cam.position.y + Math.sin(o.alza) * 30, o.y + Math.sin(o.giro) * q * 30);
       cam.lookAt(meta);
       cam.updateMatrixWorld();
@@ -158,6 +159,7 @@ export class Paesaggio implements Sguardo {
       this.piani.setFromProjectionMatrix(this.pv);
       return;
     }
+    cam.up.set(0, 1, 0);
     cam.fov = FOV;
     const [x, y] = [limita(c.x, 0, W), limita(c.y, 0, H)];
     meta.set(c.x, rl.sopra(x, y) + 1.5 + c.z, c.y);

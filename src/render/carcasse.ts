@@ -1,4 +1,4 @@
-import { VERT, type Beast } from '../sim/species.ts';
+import { VERT, type Beast, type Materia } from '../sim/species.ts';
 import { forma, haForma } from './forme3d.ts';
 import { OSSA, PASSO_V, add, cross, dot, mad, mix, mul, norm, rivesti, scheletro, scrivi, sub, type Modello, type Pelle, type Prim, type Segmento } from './pelle3d.ts';
 import { SPECIE, lunghezza, type Specie, type V3 } from './specie3d.ts';
@@ -347,6 +347,36 @@ export function boccone(fine: boolean): Pelle {
     volume(0, [0.05, 0.02, -0.06], 0.05, [0.12, 0.01, -0.13], 0.026, 0.035, 1.3, h),
     volume(0, [-0.08, -0.02, -0.05], 0.036, [-0.1, -0.01, -0.12], 0.016, 0.03, 1.5, h),
   ], h, () => 0.02, muscolo(70), () => 0);
+  return K.fatto(K.tri.length);
+}
+
+/** Ciò che si porta a casa per costruirla: un carico di traverso nel becco o tra i denti. */
+export function fascio(m: Materia, fine: boolean): Pelle {
+  const K = new Banco(fine, fine ? 0 : 0.004);
+  const w = (): Pesi => [[0, 0, 0, 0], [1, 0, 0, 0]];
+  const caso = (i: number): number => {
+    const s = Math.sin(i * 12.9898 + m.length * 7.1) * 43758.5453;
+    return (s - Math.floor(s)) * 2 - 1;
+  };
+  const LEGNA: V3 = [0.33, 0.22, 0.13];
+  if (m === 'rami') {
+    K.tubo([[[-0.52, 0.03, -0.03], 0.017], [[-0.1, 0, 0], 0.015], [[0.28, -0.02, 0.01], 0.012], [[0.6, 0.03, -0.02], 0.004]], w, LEGNA);
+    K.tubo([[[0.16, -0.01, 0], 0.009], [[0.36, 0.09, 0.09], 0.003]], w, LEGNA);
+    K.tubo([[[-0.2, 0.01, 0], 0.01], [[-0.36, -0.08, 0.1], 0.003]], w, LEGNA);
+  } else if (m === 'stecchi') {
+    for (let i = 0; i < 4; i++) K.tubo([[[-0.3 + 0.06 * caso(i), 0.02 * caso(i + 9), 0.05 * caso(i + 5)], 0.008], [[0.32 + 0.06 * caso(i + 3), 0.02 * caso(i + 7), 0.06 * caso(i + 2)], 0.005]], w, mix(LEGNA, [0.45, 0.33, 0.2], 0.5 + 0.5 * caso(i)));
+  } else if (m === 'fieno') {
+    for (let i = 0; i < (fine ? 16 : 9); i++) {
+      const l = 0.26 + 0.08 * caso(i);
+      K.tubo([[[-l, 0.05 * caso(i + 3), -0.07 + 0.05 * caso(i + 1)], 0.0035], [[0, 0.012 * caso(i + 6), 0.01 * caso(i + 8)], 0.004], [[l, 0.05 * caso(i + 4), -0.08 + 0.05 * caso(i + 2)], 0.002]], w, mix([0.6, 0.47, 0.23], [0.75, 0.63, 0.36], 0.5 + 0.5 * caso(i + 11)));
+    }
+  } else {
+    // Un batuffolo di muschio, un mazzo di foglie secche, qualche piuma.
+    const [n, largo, r, a, b]: [number, number, V3, V3, V3] = m === 'muschio' ? [8, 0.09, [0.055, 0.05, 0.045], [0.17, 0.25, 0.06], [0.31, 0.38, 0.11]]
+      : m === 'foglie' ? [7, 0.12, [0.09, 0.05, 0.008], [0.36, 0.19, 0.07], [0.6, 0.37, 0.14]]
+        : [4, 0.09, [0.1, 0.022, 0.012], [0.8, 0.78, 0.72], [0.93, 0.92, 0.88]];
+    for (let i = 0; i < n; i++) K.uovo([largo * caso(i), 0.04 * caso(i + 4), -0.01 + 0.05 * caso(i + 8)], [r[0] * (1 + 0.3 * caso(i + 2)), r[1], r[2] * (1 + 0.3 * caso(i + 5))], w(), mix(a, b, 0.5 + 0.5 * caso(i + 13)));
+  }
   return K.fatto(K.tri.length);
 }
 

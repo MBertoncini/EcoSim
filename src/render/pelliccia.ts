@@ -1,4 +1,4 @@
-import type { Beast, Kind } from '../sim/species.ts';
+import { MATERIE, materia, type Beast, type Kind } from '../sim/species.ts';
 import { CARCASSE, ventre } from './carcasse.ts';
 import { ALTRI, forma, haForma } from './forme3d.ts';
 import { OSSA, PASSO_V, type Modello } from './pelle3d.ts';
@@ -188,7 +188,7 @@ export class Pelliccia {
     this.ombra = make(VS, FS_OMBRA);
     try {
       const fucina = new Worker(new URL('./fucina.ts', import.meta.url), { type: 'module' });
-      let mancano = (TUTTI.length + 1 + CARCASSE.length) * 2;
+      let mancano = (TUTTI.length + 1 + MATERIE.length + CARCASSE.length) * 2;
       fucina.onmessage = (e: MessageEvent<Modello>) => {
         this.carica(e.data);
         if (!--mancano) fucina.terminate();
@@ -279,7 +279,8 @@ export class Pelliccia {
     const { p, u } = this.pieno;
     const altro = haForma(m.kind) ? forma(m.kind) : null;
     // Un pezzo di carne: niente pelo, solo un velo di umido.
-    const carne = (m.kind as string) === 'carne';
+    const carico = materia(m.kind);
+    const carne = (m.kind as string) === 'carne' || carico;
     const len = altro ? 1 : carne ? 0.42 : lunghezza(SPECIE[m.kind as keyof typeof SPECIE]!);
     // Pixel per metro del modello: decide quanto dettaglio serve.
     const ppm = m.unit * m.px;
@@ -300,7 +301,7 @@ export class Pelliccia {
     gl.uniform1f(u.uBlink, m.lid);
     gl.uniform3f(u.uTint, ...m.tint);
     gl.uniform3f(u.uVela, ...(m.vela ?? m.tint));
-    gl.uniform1f(u.uLustro, altro?.lustro ?? (carne ? 0.4 : 0));
+    gl.uniform1f(u.uLustro, altro?.lustro ?? (carne && !carico ? 0.4 : 0));
     gl.uniform1f(u.uSquame, altro?.squame ?? 0);
     gl.uniform1f(u.uAcqua, m.acqua ?? 0);
     gl.uniform1f(u.uFilo, m.pelo ?? -1e4);

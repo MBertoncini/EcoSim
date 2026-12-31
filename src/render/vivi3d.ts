@@ -93,7 +93,7 @@ const attorno = (R: R3, p: V3, q: V3): V3 => {
 };
 const LATI = [1, -1];
 /** Azioni con cui il becco arriva a terra. */
-const BECCA = new Set(['strappa', 'sgranocchia', 'bruca', 'fiuta', 'toglie', 'beve', 'pesca']);
+const BECCA = new Set(['strappa', 'sgranocchia', 'bruca', 'fiuta', 'toglie']);
 const SENZA_CODA = 0.12;
 
 /** Quanto si abbassa in volo la testa di chi ha il collo corto. */
@@ -119,6 +119,8 @@ export class Vivente {
   private y = 0;
   /** Aggrappato a un tronco, che gli sta davanti. */
   tronco = false;
+  /** Il tronco su cui un serpente si arrampica: centro, raggio, e da che parte tiene la testa. */
+  fusto: { x: number; y: number; r: number; verso: number } | null = null;
 
   constructor(readonly kind: Beast, readonly moto: Moto) {
     this.o = new Ossatura(forma(kind));
@@ -178,7 +180,15 @@ export class Vivente {
 
     // ---- posato
     let becca = 0;
-    if (BECCA.has(m.act) && m.z < 0.6) {
+    if (m.act === 'beve' && m.z < 0.6) {
+      // Gli uccelli non succhiano: riempiono il becco, poi rovesciano la testa e lasciano scendere l'acqua.
+      const c = frac(t * 0.4 + a.id * 0.3);
+      becca = smooth(0, 0.14, c) * (1 - smooth(0.5, 0.64, c));
+      const manda = smooth(0.6, 0.74, c) * (1 - smooth(0.86, 1, c));
+      g.neck += manda * 0.12;
+      g.head += manda * 0.42;
+    } else if (m.act === 'pesca' && m.z < 0.6) becca = Math.pow(Math.max(0, Math.sin(frac(t * 0.9 + a.id * 0.3) * TAU)), 1.2);
+    else if (BECCA.has(m.act) && m.z < 0.6) {
       // Nella figura piatta bastava chinarsi; qui il becco deve toccare davvero.
       const c = frac(t * (kind === 'corvo' ? 0.62 : 0.9) + a.id * 0.3);
       becca = Math.pow(Math.max(0, Math.sin(c * TAU)), 1.2);
@@ -532,6 +542,22 @@ export class Vivente {
       const davanti = colpo * Math.max(0, 1 - i / 6) * 1.2 * u;
       return [lerp(ax, Math.cos(g) * rr, spira) + Math.cos(a.dir) * davanti, -(lerp(ay, Math.sin(g) * rr, spira) + Math.sin(a.dir) * davanti), z];
     });
+    const { fusto } = this;
+    if (fusto) {
+      // In salita sta avvolto al tronco: la testa in cima, il corpo che gli gira sotto fino a terra.
+      const su = smooth(0.1, 1.2, m.z);
+      const giro = fusto.r + r;
+      let g = fusto.verso;
+      let z = r;
+      for (let i = 0; i <= n; i++) {
+        const terra = z <= r * 0.95 - m.z;
+        const largo = giro + (i ? 0 : r * 0.8) + (terra ? r * 1.6 : 0);
+        const q: V3 = [fusto.x - X + Math.cos(g) * largo, -(fusto.y - Y + Math.sin(g) * largo), z];
+        P[i] = P[i].map((v, e) => lerp(v, q[e], su)) as V3;
+        g += (passo * (terra ? 1 : 0.84)) / largo;
+        z = Math.max(r * 0.95 - m.z, z - passo * 0.54);
+      }
+    }
     const M = o.M;
     for (let i = 0; i <= n; i++) {
       const p = P[Math.max(0, i - 1)];

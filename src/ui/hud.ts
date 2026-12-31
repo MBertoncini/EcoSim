@@ -13,7 +13,8 @@ import { S, stamp } from '../render/sprites.ts';
 import { onLand } from '../sim/geni.ts';
 import { title as formName } from '../sim/forme.ts';
 import { speciesOf } from '../sim/stirpe.ts';
-import { place } from './parole.ts';
+import { place, rifugio } from './parole.ts';
+import { opera, stato, viaggi } from '../sim/casa.ts';
 import { N } from '../render/nuovi.ts';
 import { LAYERS, type Layer } from '../render/renderer.ts';
 import { MALADIES, type Malady } from '../sim/salute.ts';
@@ -1356,6 +1357,12 @@ export class Hud {
       if (!still && a.kind !== 'girino' && a.kind !== 'ninfa' && a.kind !== 'larvetta' && a.kind !== 'effimera' && a.kind !== 'regina' && (a.kind !== 'fuco' || !a.home)) rows.push(['Energia', bar(a.energy)]);
       if (beast && !pup && haSete(a.kind)) rows.push(['Sete', bar(Math.min(1, a.thirst))]);
       if (beast && a.ferite > 0.06) rows.push(['Ferite', a.ferite > 0.6 ? 'gravi' : a.ferite > 0.3 ? 'profonde, zoppica' : 'si stanno chiudendo']);
+      const casa = beast && a.home ? w.fauna.den(a.home) : undefined;
+      if (casa && ANIMALS[casa.kind] && opera(casa.kind)) {
+        rows.push([rifugio(casa.kind).replace(/^./, (c) => c.toUpperCase()), casa.fatto < 1 ? bar(casa.fatto) : stato(casa)]);
+        const n = viaggi(casa);
+        if (n) rows.push(['Materiale', n === 1 ? 'manca un viaggio' : `mancano ${n} viaggi`]);
+      }
       if (a.ill) rows.push(['Malattia', `${MALADIES[a.ill.of].name.toLowerCase()}${a.ill.load > 0.6 ? ', grave' : a.ill.load < 0.25 ? ', agli inizi' : ''}`]);
       if (beast && !pup) {
         if (a.fear > 0.08) rows.push(['Paura', bar(a.fear)]);

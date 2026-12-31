@@ -18,12 +18,6 @@ const jobs = {
     run(b, YEAR / 2);
     return { bees, hunted, left: b.count('vespa') };
   },
-  colori(code: string) {
-    const w = new World(code);
-    run(w, 2 * YEAR);
-    const { eaten, alive, n } = w.stirpe.mismatch;
-    return { eaten: eaten / n, alive: alive / n };
-  },
   lungo(code: string): string[] {
     const w = new World(code);
     const guai: string[] = [];

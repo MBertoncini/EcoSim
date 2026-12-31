@@ -279,11 +279,45 @@ export class Forma {
     this.pelle([giro(0.86, 0.06), giro(0.5, 0.05), giro(0, 0.05)], () => [0, 0, -2], 1, (i) => [CORTECCIA, i ? 0 : 0.2, 0.2]);
   }
 
+  /**
+   * Quando compare ogni pezzo mentre la casa si costruisce: -1 le pelli, che crescono; 0 sassi e tronchi, che c'erano già;
+   * da 0 a 1 stecchi, foglie e fili, dal basso in alto. Un pezzo è tutto ciò che è cucito insieme.
+   */
+  private ordine(): Float32Array {
+    const { p, m, ix } = this;
+    const n = p.length / 3;
+    const capo = Int32Array.from({ length: n }, (_, i) => i);
+    const cerca = (i: number): number => {
+      while (capo[i] !== i) i = capo[i] = capo[capo[i]];
+      return i;
+    };
+    for (let i = 0; i < ix.length; i += 3) for (const k of [1, 2]) capo[cerca(ix[i + k])] = cerca(ix[i]);
+    const pezzi = new Map<number, { n: number; y: number }>();
+    for (let i = 0; i < n; i++) {
+      const c = cerca(i);
+      const o = pezzi.get(c);
+      if (o) {
+        o.n++;
+        o.y = Math.min(o.y, p[i * 3 + 1]);
+      } else pezzi.set(c, { n: 1, y: p[i * 3 + 1] });
+    }
+    const minuti = [...pezzi.values()].filter((o) => o.n < 40);
+    const [giu, su] = [Math.min(...minuti.map((o) => o.y)), Math.max(...minuti.map((o) => o.y))];
+    const quando = new Map([...pezzi].map(([c, o], i) => {
+      const di = m[c * 3];
+      const caso = Math.sin(i * 12.9898 + 4.1) * 43758.5453;
+      const v = o.n >= 40 ? (di === SASSO ? 0 : -1) : di === SASSO || di === CORTECCIA || di === SABBIA ? 0 : 0.06 + 0.9 * (0.65 * ((o.y - giu) / (su - giu || 1)) + 0.35 * (caso - Math.floor(caso)));
+      return [c, v];
+    }));
+    return Float32Array.from({ length: n }, (_, i) => quando.get(cerca(i))!);
+  }
+
   geometria(): THREE.InstancedBufferGeometry {
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('fatto', new THREE.Float32BufferAttribute(this.m, 3));
+    g.setAttribute('ordine', new THREE.BufferAttribute(this.ordine(), 1));
     g.setIndex(this.ix);
     return g;
   }
@@ -594,20 +628,31 @@ export const CASA: Partial<Record<Beast, Nome>> = {
 };
 
 const VS = `
-attribute vec3 fatto;attribute vec4 iA,iB;varying vec3 vP,vN,vM;varying vec2 vV;uniform float uTempo;uniform sampler2D uQ;uniform vec2 uMondo;${NEVE}
+attribute vec3 fatto;attribute float ordine;attribute vec4 iA,iB;attribute vec3 iC;varying float vR;varying vec3 vP,vN,vM;varying vec2 vV;uniform float uTempo;uniform sampler2D uQ;uniform vec2 uMondo;${NEVE}
 void main(){
  // iB: giro, quanto si adagia, altezza sull'albero, tinta.
  float c=cos(iB.x),s=sin(iB.x);mat3 R=mat3(c,0.,-s,0.,1.,0.,s,0.,c);
- vec3 p=R*position*iA.w;vec3 w=iA.xyz+p;
+ // iC: quanto è costruita, quanto è in buono stato, di quanto sta sotto terra prima che la si scavi (0: è un nido).
+ float f=iC.x,regge=f*(.35+.65*smoothstep(0.,.7,iC.y));
+ if(ordine>0.&&ordine>regge||f<=0.){gl_Position=vec4(2.,2.,2.,1.);vP=vN=vM=vec3(0.);vV=vec2(0.);vR=1.;return;}
+ // Un nido fatto a metà, o che si disfa, è pieno di buchi.
+ vec3 q=position;vM=fatto;vR=iC.z>0.||ordine>=0.?1.:regge;
+ if(iC.z>0.){
+  // All'inizio è una buca bassa; il cumulo cresce con la terra buttata fuori. L'erba ci torna quando nessuno scava più.
+  float meno=1.-f;q*=mix(.42,1.,f);q.y-=(meno*meno*meno*.42+.1*(1.-iC.y))*iC.z;
+  if(fatto.z>0.&&ordine<0.)vM.z*=smoothstep(.75,1.,f);
+ }else if(ordine<0.){float k=mix(.45,1.,smoothstep(0.,.7,f));q.xz*=k;if(position.y<6.)q.y*=k;}
+ vec3 p=R*q*iA.w;vec3 w=iA.xyz+p;
  if(iB.y>0.)w.y+=(texture2D(uQ,w.xz/uMondo).r-texture2D(uQ,iA.xz/uMondo).r)*iB.y;
  // I nidi dondolano con il loro albero.
  float alto=iB.z/${ALBERO}.,raffica=sin(uTempo*.7+iA.x*.02+iA.z*.013)*.5+.5;
  w.x+=alto*alto*(sin(uTempo*1.1+iA.x*.1)*.5+raffica)*1.1;
- vP=w;vN=normalize(R*normal);vM=fatto;vV=vec2(iB.w,neveA(iA.y/${ALTO}.));gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`;
+ vP=w;vN=normalize(R*normal);vV=vec2(iB.w,neveA(iA.y/${ALTO}.));gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`;
 const FS = `
-precision highp float;varying vec3 vP,vN,vM;varying vec2 vV;uniform float uTaglio;${RUMORE}${LUCE}${SUOLO.replace(NEVE, 'uniform vec4 uStagione;')}
+precision highp float;varying vec3 vP,vN,vM;varying vec2 vV;varying float vR;uniform float uTaglio;${RUMORE}${LUCE}${SUOLO.replace(NEVE, 'uniform vec4 uStagione;')}
 void main(){
  if(vP.y<uTaglio)discard;
+ if(vR<.98&&noise(vP.xz*2.3+vP.y*2.9)>vR*1.15-.08)discard;
  vec3 n=normalize(vN);vec2 w=vP.xz,u=w/uMondo;float ao=vM.y,t=vM.z;int m=int(vM.x+.5);
  float r=fbm(w*.9+vP.y*.8),r2=noise(w*2.6+vP.y*3.1);vec4 a=texture2D(uA,u),b=texture2D(uB,u);vec3 c;
  // Il ventaglio di terra si sfrangia nel prato.
@@ -653,11 +698,42 @@ interface Posto {
   albero?: number;
   tinta: number;
   nome: Nome;
+  /** Di chi è: 0 se non è una casa. */
+  id: number;
+  /** Quanto è costruita e in che stato è. */
+  fatto: number;
+  cura: number;
+}
+/** Le case scavate: di quanto affonda la forma quando non c'è ancora niente. */
+const FONDO: Partial<Record<Nome, number>> = { topo: 1.4, marmotta: 2.9, volpe: 5, lupo: 6.4, orso: 9, riccio: 2.8, biscia: 1.2, cunicolo: 1.6, sassi: 1 };
+/** Cavi che nell'albero c'erano già: chi arriva li arreda soltanto. */
+const TROVATI = new Set<Beast>(['cinciallegra', 'allocco']);
+/** Le gallerie vere, in cui si può guardare fuori da dentro: mezza bocca, altezza, dove comincia e dove finisce. */
+const GALLERIE: Partial<Record<Nome, [w: number, h: number, avanti: number, dietro: number]>> = {
+  topo: [0.62, 0.8, 0.7, 1.7], marmotta: [1.35, 1.75, 1.7, 3.6], volpe: [2.2, 3.1, 2.8, 5.2], lupo: [2.8, 4.2, 3.4, 7], orso: [4.3, 6.1, 4.4, 9.5], riccio: [1.1, 1.35, 2.2, 3],
+  biscia: [0.5, 0.5, 1.2, 1.7], sassi: [0.6, 0.55, 0.7, 1.2], cunicolo: [0.62, 0.95, 0.7, 3.6], grotta: [5.6, 7.4, 4.5, 12],
+};
+/** Com'è una casa vista da dentro. `galleria` è vera se davanti agli occhi c'è un corridoio di terra, falsa se c'è solo un buco nel legno o tra i rametti. */
+export interface Dentro {
+  x: number;
+  y: number;
+  z: number;
+  /** Da che parte si esce. */
+  giro: number;
+  w: number;
+  h: number;
+  /** Quanta galleria c'è tra chi guarda e la bocca. */
+  lungo: number;
+  /** Di quanto sale o scende la galleria: segue il pendio. */
+  china: number;
+  galleria: boolean;
 }
 
 export class Tane {
   readonly gruppo = new THREE.Group();
-  private maglie = new Map<Nome, { m: THREE.Mesh; a: THREE.InstancedBufferAttribute; b: THREE.InstancedBufferAttribute; n: number }>();
+  private maglie = new Map<Nome, { m: THREE.Mesh; a: THREE.InstancedBufferAttribute; b: THREE.InstancedBufferAttribute; c: THREE.InstancedBufferAttribute; n: number }>();
+  /** Lo stato con cui ogni casa è disegnata: insegue quello vero senza scatti. */
+  private viste = new Map<number, [fatto: number, cura: number]>();
   private posti: Posto[] = [];
   private conto = 0;
   private quante = -1;
@@ -682,14 +758,14 @@ export class Tane {
     this.censisci();
   }
 
-  private fila(g: THREE.BufferGeometry, posti: number): { a: THREE.InstancedBufferAttribute; b: THREE.InstancedBufferAttribute } {
+  private fila(g: THREE.BufferGeometry, posti: number): { a: THREE.InstancedBufferAttribute; b: THREE.InstancedBufferAttribute; c: THREE.InstancedBufferAttribute } {
     g.dispose();
-    const [a, b] = ['iA', 'iB'].map((nome) => {
-      const v = new THREE.InstancedBufferAttribute(new Float32Array(posti * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    const [a, b, c] = ['iA', 'iB', 'iC'].map((nome, i) => {
+      const v = new THREE.InstancedBufferAttribute(new Float32Array(posti * (i < 2 ? 4 : 3)), i < 2 ? 4 : 3).setUsage(THREE.DynamicDrawUsage);
       g.setAttribute(nome, v);
       return v;
     });
-    return { a, b };
+    return { a, b, c };
   }
 
   /** Dove sono adesso tutte le case, e verso dove guardano. */
@@ -699,7 +775,14 @@ export class Tane {
     this.quante = w.fauna.dens.length;
     const metti = (nome: Nome, x: number, y: number, z: number, s: number, vx: number, vy: number, su: number, id: number): void => {
       const c = Math.sin(id * 12.9898) * 43758.5453;
-      posti.push({ nome, x, y, z: rl.z(x, y) + z, s, giro: Math.atan2(vx, vy), su, tinta: c - Math.floor(c) });
+      posti.push({ nome, x, y, z: rl.z(x, y) + z, s, giro: Math.atan2(vx, vy), su, tinta: c - Math.floor(c), id: 0, fatto: 1, cura: 1 });
+    };
+    /** Le case crescono e invecchiano; ciò che è lì da sempre no. */
+    const segna = (d: { id: number; kind: Beast; fatto: number; cura: number }): void => {
+      const p = posti[posti.length - 1];
+      p.id = d.id;
+      p.fatto = TROVATI.has(d.kind) ? 1 : d.fatto;
+      p.cura = d.cura;
     };
     const valle = (x: number, y: number, id: number): [number, number] => rl.bocca(x, y, id);
     const alberi = new Map(w.trees.map((t) => [t.id, t]));
@@ -717,6 +800,9 @@ export class Tane {
       // Il nido dell'aquila sporge dalla parete, in piano, alla quota dove lei si posa.
       if (nome === 'rupe') {
         metti(nome, d.x, d.y, 0, 1, vx, vy, 0, d.id);
+        segna(d);
+        // Lo spuntone di roccia c'è comunque.
+        posti[posti.length - 1].fatto = Math.max(0.05, d.fatto);
         continue;
       }
       if (d.z > 0 && t) {
@@ -731,6 +817,7 @@ export class Tane {
           const via = f.r + (nome === 'scoiattolo' ? 1.3 : 0.8) * TAGLIA[d.kind];
           metti(nome, f.x + vx * via, f.y + vy * via, d.z - (nome === 'pettirosso' ? 0.3 : 0), s, vx, vy, d.z, d.id);
         } else metti(nome, f.x, f.y, d.z, s, vx, vy, d.z, d.id);
+        segna(d);
         // La quota è quella del piede dell'albero, non del punto sotto il nido.
         posti[posti.length - 1].albero = t.id;
         posti[posti.length - 1].z += rl.z(t.x, t.y) - rl.z(posti[posti.length - 1].x, posti[posti.length - 1].y);
@@ -754,7 +841,10 @@ export class Tane {
       // Su una parete di roccia nessuno alza un cumulo: ci si infila tra le lastre.
       if (nome === 'marmotta' && Math.hypot(a, b) > 0.75) metti('sassi', d.x, d.y, 0, s * 2.1, vx, vy, 0, d.id);
       else metti(nome, d.x, d.y, 0, d.kind === 'vipera' ? s * 1.35 : nome === 'cunicolo' ? s * 0.72 : s, vx, vy, 0, d.id);
+      segna(d);
     }
+    const vive = new Set(w.fauna.dens.map((d) => d.id));
+    for (const id of this.viste.keys()) if (!vive.has(id)) this.viste.delete(id);
     w.acqua.sites.forEach((o, i) => {
       if (o.kind !== 'sorgente') metti(o.kind, o.x, o.y, 0, 1, ...valle(o.x, o.y, i + 1), 0, i + 3);
     });
@@ -771,12 +861,12 @@ export class Tane {
     const alto = c.length / wide;
     for (const p of this.posti) {
       const m: Modello = MODELLI[p.nome];
-      if (!m.spoglio) continue;
+      if (!m.spoglio || p.fatto <= 0) continue;
       // Le maglie della carta sono larghe: sotto questa misura una soglia andrebbe persa.
-      const r = Math.max(3, m.spoglio * p.s);
+      const r = Math.max(3, m.spoglio * p.s * (0.4 + 0.6 * p.fatto));
       // Il centro sta un po' avanti, dove si passa.
       const [x, y] = [p.x + Math.sin(p.giro) * r * 0.35, p.y + Math.cos(p.giro) * r * 0.35];
-      const forza = Math.min(1, 0.25 + r * 0.12);
+      const forza = Math.min(1, 0.25 + r * 0.12) * Math.min(1, p.fatto * 3);
       for (let j = Math.max(0, Math.floor((y - r) / TRACK)); j <= Math.min(alto - 1, (y + r) / TRACK); j++) for (let i = Math.max(0, Math.floor((x - r) / TRACK)); i <= Math.min(wide - 1, (x + r) / TRACK); i++) {
         const v = forza * (1 - liscio(0.55, 1.15, Math.hypot((i + 0.5) * TRACK - x, (j + 0.5) * TRACK - y) / r));
         const k = j * wide + i;
@@ -785,22 +875,56 @@ export class Tane {
     }
   }
 
+  /** La casa da cui si sta guardando: si disegna anche se il suo albero si è fatto da parte. */
+  mia = 0;
+  /** Dove sta davvero la conca di un nido aperto: punto e quota del fondo. Niente se l'albero che lo regge non si vede. */
+  conca(id: number): { x: number; y: number; z: number; giro: number } | null {
+    const p = this.posti.find((o) => o.id === id);
+    if (p?.albero !== undefined && id !== this.mia && this.alberi.velati.has(p.albero)) return null;
+    return p ? { x: p.x, y: p.y, z: p.z + (p.nome === 'rupe' ? 7.5 : 0), giro: Math.atan2(Math.cos(p.giro), Math.sin(p.giro)) } : null;
+  }
+
+  /** La casa di qualcuno vista da dentro; niente se non ha un interno, o se è un nido aperto da cui si vede il cielo. */
+  dentro(d: { id: number; x: number; y: number }): Dentro | null {
+    const p = this.posti.find((o) => o.id === d.id) ?? this.posti.find((o) => o.nome === 'grotta' && Math.hypot(o.x - d.x, o.y - d.y) < 4);
+    if (!p) return null;
+    const [vx, vy] = [Math.sin(p.giro), Math.cos(p.giro)];
+    const giro = Math.atan2(vy, vx);
+    const g = GALLERIE[p.nome];
+    if (g) {
+      const [w, h, avanti, dietro] = g;
+      const lungo = (avanti + dietro) * 0.5 * p.s;
+      const via = avanti * p.s - lungo;
+      // Su un pendio forte la galleria è storta: ci si affaccia di più, fino quasi alla soglia.
+      const ripido = Math.hypot(...this.rl.pendio(p.x, p.y)) * MODELLI[p.nome].adagio;
+      const affaccio = via + lungo * 0.75 * Math.max(0, Math.min(1, (ripido - 0.35) * 2.5));
+      const [x, y] = [p.x + vx * affaccio, p.y + vy * affaccio];
+      // Il cumulo segue il pendio: anche chi ci sta dentro.
+      const china = Math.atan(((this.rl.z(x + vx * lungo, y + vy * lungo) - this.rl.z(x, y)) / lungo) * MODELLI[p.nome].adagio);
+      return { x, y, china, z: p.z + (this.rl.z(x, y) - this.rl.z(p.x, p.y)) * MODELLI[p.nome].adagio, giro, w: w * 0.75 * p.s, h: h * 0.72 * p.s, lungo, galleria: true };
+    }
+    if (p.nome === 'cavo' || p.nome === 'fessura') return { x: p.x + vx * 0.35, y: p.y + vy * 0.35, z: p.z, giro, w: p.s, h: p.s * (p.nome === 'fessura' ? 1.75 : 1.12), lungo: p.s * 2, china: 0, galleria: false };
+    if (p.nome === 'scoiattolo') return { x: p.x + vx * 2.1 * p.s, y: p.y + vy * 2.1 * p.s, z: p.z, giro, w: 0.62 * p.s, h: 0.62 * p.s, lungo: 1.5 * p.s, china: 0, galleria: false };
+    return null;
+  }
+
   /** Mette in scena le case in vista. `alto` è quanti punti occupa un'unità di mondo a distanza 1. */
   aggiorna(g: Sguardo, alto: number): void {
     if (++this.conto % 90 === 0 || this.quante !== this.w.fauna.dens.length) this.censisci();
     const { occhio } = g;
     for (const f of this.maglie.values()) f.n = 0;
     for (const p of this.posti) {
-      if (p.albero !== undefined && this.alberi.velati.has(p.albero)) continue;
+      if (p.albero !== undefined && p.id !== this.mia && this.alberi.velati.has(p.albero)) continue;
       const r = MODELLI[p.nome].r * p.s;
       // Sotto i pochi punti di grandezza nessuno le vedrebbe.
       if ((r * alto) / Math.hypot(p.x - occhio.x, p.y - occhio.z, p.z - occhio.y) < 3.5 || !g.vede(p.x, p.y, p.z, r)) continue;
       const f = this.maglie.get(p.nome)!;
       if ((f.n + 1) * 4 > f.a.array.length) {
-        const [a, b] = [f.a.array, f.b.array];
+        const [a, b, c] = [f.a.array, f.b.array, f.c.array];
         Object.assign(f, this.fila(f.m.geometry, f.n * 2));
         f.a.array.set(a);
         f.b.array.set(b);
+        f.c.array.set(c);
       }
       const o = f.n++ * 4;
       const [a, b] = [f.a.array, f.b.array];
@@ -812,14 +936,21 @@ export class Tane {
       b[o + 1] = MODELLI[p.nome].adagio;
       b[o + 2] = p.su;
       b[o + 3] = p.tinta;
+      let v = this.viste.get(p.id);
+      if (!v) this.viste.set(p.id, (v = [p.fatto, p.cura]));
+      if (p.id) for (const [i, vero] of [p.fatto, p.cura].entries()) v[i] += (vero - v[i]) * 0.03;
+      const q = (o / 4) * 3;
+      f.c.array[q] = p.id ? v[0] : 1;
+      f.c.array[q + 1] = p.id ? v[1] : 1;
+      f.c.array[q + 2] = p.id ? FONDO[p.nome] ?? 0 : 0;
     }
-    for (const { m, a, b, n } of this.maglie.values()) {
+    for (const { m, a, b, c, n } of this.maglie.values()) {
       m.visible = n > 0;
       (m.geometry as THREE.InstancedBufferGeometry).instanceCount = n;
       if (!n) continue;
-      for (const v of [a, b]) {
+      for (const v of [a, b, c]) {
         v.clearUpdateRanges();
-        v.addUpdateRange(0, n * 4);
+        v.addUpdateRange(0, n * v.itemSize);
         v.needsUpdate = true;
       }
     }

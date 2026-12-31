@@ -5,6 +5,8 @@ import '@fontsource/alegreya-sans/latin-700.css';
 import './ui/style.css';
 import { Operatore } from './render/operatore.ts';
 import { SIZE, Renderer } from './render/renderer.ts';
+import { inCantiere } from './sim/casa.ts';
+import { CASA } from './paesaggio/tane.ts';
 import { isBeast } from './sim/fauna.ts';
 import { ANIMALS, VERT, type Beast } from './sim/species.ts';
 import { BUSHES } from './sim/frutti.ts';
@@ -15,7 +17,7 @@ import { Ponte } from './sim/ponte.ts';
 import { Archivio, Turno, fromFile, type Meta } from './ui/archivio.ts';
 import { season } from './ui/raccolta.ts';
 import { Ambience } from './ui/audio.ts';
-import { KILLERS, place } from './ui/parole.ts';
+import { KILLERS, daCasa, descrivi, place } from './ui/parole.ts';
 import { Hud, stageOf } from './ui/hud.ts';
 import { Nuvole } from './ui/ricordi.ts';
 
@@ -62,7 +64,8 @@ function farewell(a: Animal): string {
     accoppiamento: 'i fuchi muoiono accoppiandosi con la regina',
     rivale: 'nell’alveare c’è già una regina',
     debole: 'i genitori erano parenti stretti, ed era troppo debole',
-    caduto: 'il suo albero è caduto',
+    caduto: a.age < (VERT[a.kind as Beast]?.wean ?? 0) ? 'il suo nido è caduto' : 'il suo albero è caduto',
+    smarrito: 'era in bocca alla madre quando lei è morta',
     secca: 'l’acqua si è ritirata troppo in fretta',
     malattia: 'la malattia è stata più forte',
     varroa: 'nata con le ali accartocciate dalla varroa',
@@ -107,11 +110,19 @@ async function start(): Promise<void> {
     guardato = 0;
   };
   let guardato = 0;
+  /** Il buio attorno al foro, per chi guarda fuori da un cavo nel legno. */
+  const buco = document.createElement('div');
+  buco.className = 'buco';
+  buco.hidden = true;
+  canvas.after(buco);
   /** Dice chi ha davanti chi presta gli occhi: lo stesso conto con cui la simulazione decide cacce e fughe. */
   const guarda = (): void => {
     const a = animal!;
     const titolo = `Con gli occhi di ${a.name}`;
-    if (hidden(a)) return hud.racconta(titolo, 'È al riparo, e da lì non si vede niente. Quando esce, si guarda con lui.');
+    if (hidden(a)) {
+      const testo = daCasa(world, a);
+      if (testo || !renderer.paesaggio.occhi) return hud.racconta(titolo, testo || 'È al riparo, e da lì non si vede niente. Quando esce, si guarda con lui.');
+    }
     const visti = world.vista.intorno(a, hidden);
     // Quasi tutti vedono anche di lato, dove lo schermo non arriva.
     const dove = (b: Animal): string => {
@@ -121,6 +132,7 @@ async function start(): Promise<void> {
     };
     const nomi = visti.slice(0, 3).map((b) => `${VERT[b.kind as Beast].article} a ${Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 6.5)} metri${dove(b)}`);
     const altri = visti.length - nomi.length;
+    if (isBeast(a) && inCantiere(a)) return hud.racconta(titolo, `${a.state.replace(/^./, (c) => c.toUpperCase())}.${visti.length ? ` Intorno ha ${VERT[visti[0].kind as Beast].article}.` : ''}`);
     if (a.state.startsWith('beve') && isBeast(a)) return hud.racconta(titolo, 'Beve, con la testa china sull’acqua.' + (visti.length ? ` Intorno ha ${VERT[visti[0].kind as Beast].article}.` : ''));
     const aria = world.nebbia > 0.25 ? ' C’è nebbia.' : world.light < 0.3 ? ' È buio.' : '';
     hud.racconta(titolo, !isBeast(a) ? 'Trascina per girare la testa.' : (visti.length ? `Vede ${nomi.join(', ')}${altri ? ` e ${altri === 1 ? 'un altro' : `altri ${altri}`}` : ''}.` : 'Non vede nessuno.') + aria);
@@ -569,6 +581,9 @@ async function start(): Promise<void> {
       const wide = t.state === 'tronco' ? 14 * t.s : 1.5 + 2.5 * t.s;
       if (Math.abs(tx - sx) < Math.max(10, wide * renderer.scala(t.x, t.y)) && sy < ty + 8 && sy > ty - Math.max(20, (t.state === 'tronco' ? 6 : 40 * t.s) * renderer.scala(t.x, t.y)) && (!tree || renderer.scala(t.x, t.y) > renderer.scala(tree.x, tree.y))) tree = t;
     }
+    // Una casa a terra: di chi è, e a che punto è.
+    const casa = !tree && world.fauna.dens.find((d) => d.z < 1 && d.fatto > 0 && CASA[d.kind] && Math.hypot(d.x - x, d.y - y) < Math.max(2.5, SIZE[d.kind] * 0.5));
+    if (casa) return hud.toast(descrivi(casa));
     if (!tree) {
       if (world.inside(x, y, 6)) hud.toast(place(world, x, y));
       return;
@@ -576,7 +591,7 @@ async function start(): Promise<void> {
     const name = ['Quercia', 'Betulla', 'Abete', 'Ginepro'][tree.sp];
     const o = tree.sp >= 2 ? 'o' : 'a';
     const years = Math.floor(tree.age / YEAR);
-    const homes = [...new Set(world.fauna.dens.filter((d) => d.tree === tree!.id).map((d) => ANIMALS[d.kind].name.toLowerCase()))];
+    const homes = [...new Set(world.fauna.dens.filter((d) => d.tree === tree!.id && !d.vuota).map((d) => ANIMALS[d.kind].name.toLowerCase()))];
     const age = years < 1 ? 'nat' + o + ' da meno di un anno' : `${years} ${years === 1 ? 'anno' : 'anni'}`;
     hud.toast((tree.state === 'tronco' ? `Tronco caduto di ${name.toLowerCase()}: funghi e insetti lo stanno smontando` : tree.state === 'secco' ? `${name} mort${o}, ancora in piedi` : `${name}, ${age}`) + (homes.length ? `. Ci abita: ${homes.join(', ')}` : ''));
   };
@@ -782,6 +797,19 @@ async function start(): Promise<void> {
     // Lasciata stare, la testa torna a guardare avanti.
     if (dentro && clock - guardato > 4 && !pointers.size) for (const c of ['giro', 'alza'] as const) renderer.testa[c] *= Math.exp(-dt * 1.2);
     renderer.draw(world, k, clock);
+    const foro = dentro ? renderer.buco : null;
+    buco.hidden = !foro;
+    if (foro) {
+      // Il foro resta al suo posto mentre la testa gira.
+      const largo = Math.tan((foro.campo * Math.PI) / 360);
+      const [mezzo, alto] = [renderer.width / 2, renderer.height / 2];
+      const punto = Math.max(mezzo, alto) / largo;
+      const { style } = buco;
+      style.setProperty('--x', `${(mezzo - Math.tan(foro.giro) * punto).toFixed(1)}px`);
+      style.setProperty('--y', `${(alto + Math.tan(foro.alza) * punto).toFixed(1)}px`);
+      style.setProperty('--w', `${(foro.w * punto).toFixed(1)}px`);
+      style.setProperty('--h', `${(foro.h * punto).toFixed(1)}px`);
+    }
     clouds.canvas.style.visibility = dentro ? 'hidden' : '';
     clouds.draw(world, renderer, k, clock);
     if (daScattare) {

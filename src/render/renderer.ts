@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { ALBERO } from '../paesaggio/alberi.ts';
 import { Paesaggio } from '../paesaggio/paesaggio.ts';
+import type { Dentro } from '../paesaggio/tane.ts';
 import { Rng, hashCode } from '../sim/rng.ts';
 import { isBeast } from '../sim/fauna.ts';
-import { ANIMALS, FLOWERS, SIZE, TAGLIA, VERT, type Beast } from '../sim/species.ts';
+import { ANIMALS, FLOWERS, SIZE, TAGLIA, VERT, inBraccio, materia, type Beast, type Kind } from '../sim/species.ts';
 import { campo, occhi } from '../sim/vista.ts';
 import { onLand } from '../sim/geni.ts';
 import { girth, isAquatic, isFish } from '../sim/pesci.ts';
@@ -168,12 +169,17 @@ const bocconi = new Map<string, Animal>();
 function inBocca(kind: string): Animal {
   let a = bocconi.get(kind);
   if (!a) {
-    a = { id: 0, kind, dir: 0, age: 1e4, female: true, state: '', meals: 0, moving: false, z: 0, fear: 0, tail: 1, ferite: 0, ill: null, genes: { size: 1, speed: 1, cold: 1, dry: 1, hue: 0.1 } } as unknown as Animal;
+    // Un piccolo portato per la collottola è della specie di chi lo porta, ma minuscolo.
+    const piccolo = inBraccio(kind);
+    a = { id: 0, kind: piccolo ? kind.slice(8) : kind, dir: 0, age: 1e4, female: true, state: '', meals: 0, moving: false, z: 0, fear: 0, tail: 1, ferite: 0, ill: null, genes: { size: piccolo ? 0.36 : 1, speed: 1, cold: 1, dry: 1, hue: 0.1 }, piccolo } as unknown as Animal;
     bocconi.set(kind, a);
   }
   return a;
 }
 const BLACK: RGB = [0.04, 0.05, 0.08];
+
+/** Nidi e covi senza tetto: chi ci sta dentro si vede. */
+const APERTI = new Set<Beast>(['cicogna', 'aquila', 'corvo', 'pettirosso', 'lepre', 'capriolo', 'cinghiale']);
 
 /** Il colore delle uova è scritto nei geni di chi le ha deposte: contro l'inganno del cuculo, conta riconoscere le proprie. */
 const shell = (a: Animal): RGB => (a.of === 'pettirosso' || a.of === 'cinciallegra' || a.of === 'cuculo' ? hsl(a.genes.hue, 0.55, 0.82) : WHITE);
@@ -391,18 +397,35 @@ export class Renderer {
   private apri(w: World, k: number): void {
     const { paesaggio: q } = this;
     const a = this.occhio ? w.animal(this.occhio) : undefined;
-    if (!a || a.dead || a.gone || hidden(a)) {
+    this.stanza = this.buco = null;
+    q.tane.mia = a?.home ?? 0;
+    if (!a || a.dead || a.gone) {
       q.occhi = null;
       return;
     }
+    const nido = hidden(a) && isBeast(a) ? this.nelNido(w, a) : null;
+    if (hidden(a) && !nido) return this.daDentro(w, a);
     // La simulazione gira a scatti: lo sguardo no.
+    const prima = this.verso_;
+    const [x0, y0] = nido ?? [a.x, a.y];
     const gira = Math.atan2(Math.sin(a.dir - this.verso_), Math.cos(a.dir - this.verso_));
     this.verso_ = this.quale === a.id ? this.verso_ + gira * (1 - Math.exp(-this.dt * 5)) : a.dir;
+    // Da un nido si guarda fuori, non il tronco che lo regge; e se arriva un genitore, lui.
+    if (nido && a.age < VERT[a.kind as Beast].wean) {
+      const fuori = q.tane.conca(a.home)?.giro ?? a.dir;
+      let verso = fuori;
+      const chi = w.animals.find((b) => b.home === a.home && b.moving && mature(b) && Math.hypot(b.x - x0, b.y - y0) < 45);
+      if (chi && Math.hypot(chi.x - x0, chi.y - y0) > 1.5) verso = Math.atan2(chi.y - y0, chi.x - x0);
+      // Il nido del pettirosso è addossato al tronco: da quella parte c'è solo corteccia.
+      if (a.kind === 'pettirosso') verso = fuori + Math.max(-1, Math.min(1, Math.atan2(Math.sin(verso - fuori), Math.cos(verso - fuori))));
+      const via = Math.atan2(Math.sin(verso - prima), Math.cos(verso - prima));
+      this.verso_ = this.quale === a.id ? prima + via * (1 - Math.exp(-this.dt * 2.5)) : verso;
+    }
     const nuovo = this.quale !== a.id || !q.occhi;
     this.quale = a.id;
-    const [x, y, z] = [mix(a.px, a.x, k), mix(a.py, a.y, k), mix(a.pz, a.z, k)];
+    const [x, y, z] = nido ?? [mix(a.px, a.x, k), mix(a.py, a.y, k), mix(a.pz, a.z, k)];
     // Chi vola guarda in basso.
-    const giu = z > 4 ? -0.32 : -0.03;
+    const giu = nido ? 0.06 : z > 4 ? -0.32 : -0.03;
     const alto = q.rl.sopra(x, y) + z + (this.profondo(x, y) > occhi(a) * 0.7 ? 0.9 : occhi(a));
     // Per bere si abbassa la testa: lo sguardo scende con lei fino all'acqua, e il muso entra in scena.
     const beve = isBeast(a) && a.state.startsWith('beve');
@@ -432,6 +455,32 @@ export class Renderer {
     q.occhi = { x, y, z: this.quota === null || Math.abs(alto - this.quota) > 8 ? alto : this.quota + (alto - this.quota) * (1 - Math.exp(-this.dt * 8)), giro: this.verso_ + this.testa.giro, alza: giu + this.testa.alza, campo: campo(a) };
     this.quota = q.occhi.z;
   }
+  /** Da dentro una tana si guarda verso la luce: la bocca, e ciò che ci passa davanti. */
+  private daDentro(w: World, a: Animal): void {
+    const { paesaggio: q } = this;
+    const casa = isBeast(a) && a.home ? w.fauna.den(a.home) : undefined;
+    const d = casa && Math.hypot(casa.x - a.x, casa.y - a.y) < 8 ? q.tane.dentro(casa) : null;
+    if (!d) {
+      q.occhi = null;
+      return;
+    }
+    this.quale = a.id;
+    this.quota = null;
+    this.china = 0;
+    this.verso_ = d.giro;
+    // Si gira la testa, ma dietro c'è solo terra.
+    const giro = Math.max(-1.1, Math.min(1.1, this.testa.giro));
+    const alza = Math.max(-0.5, Math.min(0.5, this.testa.alza));
+    const appeso = a.kind === 'pipistrello';
+    const respiro = Math.sin(this.tempo * 1.7) * 0.012 * d.h;
+    q.occhi = { x: d.x, y: d.y, z: d.z + (d.galleria ? d.h * (appeso ? 0.85 : 0.45) : 0) + respiro, giro: d.giro + giro, alza: alza + d.china + (d.galleria && !appeso ? 0.04 : 0), campo: campo(a), vicino: Math.min(0.08, d.lungo * 0.03), capovolto: appeso, dentro: true };
+    if (d.galleria) this.stanza = { id: casa!.id, d };
+    else this.buco = { giro, alza, w: d.w / d.lungo, h: d.h / d.lungo, campo: campo(a) };
+  }
+  /** La tana da cui si sta guardando fuori, se ha una galleria vera. */
+  private stanza: { id: number; d: Dentro } | null = null;
+  /** Se si guarda da un cavo nel legno: dove cade il foro e quanto è largo, in tangenti. */
+  buco: { giro: number; alza: number; w: number; h: number; campo: number } | null = null;
   private quota: number | null = null;
   /** Quanto chi presta gli occhi ha il capo chino sull'acqua, 0..1. */
   china = 0;
@@ -640,7 +689,8 @@ export class Renderer {
         this.top.add(sx, sy, 0, S.mote, s, s, 0.5, 0.5, 0, 0, 3, 1, [1, 0.97, 0.82], 0.32 * w.light);
       }
     }
-    if (w.rain > 0) {
+    // Dentro una tana non piove e non nevica.
+    if (w.rain > 0 && !this.stanza && !this.buco) {
       const snow = temp < 4;
       const fade = sat(w.rain) * (snow ? 0.9 : 0.42);
       for (let i = 0; i < (snow ? 260 : 330); i++) {
@@ -810,6 +860,7 @@ export class Renderer {
   }
 
   private creature(w: World, a: Animal, k: number, now: number, visible: (x: number, y: number, m?: number) => boolean): void {
+    if (a.kind === 'uovo' && a.home) return this.covata(w, a);
     if (hidden(a) || (a.id === this.occhio && this.paesaggio.occhi)) return;
     let x = mix(a.px, a.x, k);
     let y = mix(a.py, a.y, k);
@@ -876,6 +927,33 @@ export class Renderer {
     this.px = vicino;
     this.body(wet ? this.flat : this.mid, a.kind, x, y, z, climb && !info.flies ? -Math.PI / 2 : dir, a.genes.size * grown, a.genes.hue, wet ? deep : 1, now, a.id, a.load, a.moving && (a.kind !== 'rana' || z > 0.15 || wet), a.female, passo ?? undefined, a.state);
     this.tone = null;
+  }
+
+  /** Le uova in un nido aperto si vedono, se chi le cova si alza. */
+  private covata(w: World, a: Animal): void {
+    const d = w.fauna.den(a.home);
+    if (!d || !APERTI.has(d.kind) || !this.visible(d.x, d.y)) return;
+    const c = this.paesaggio.tane.conca(d.id);
+    const s = SIZE[d.kind] * 0.115;
+    if (!c || this.px * s < 2.5) return;
+    const terra = this.paesaggio.rl.sopra(c.x, c.y);
+    this.trot(a, c.x, c.y, c.z - terra);
+    for (let i = 0; i < a.clutch; i++) {
+      const h = i * 2.4 + a.id;
+      const r = a.clutch > 1 ? s * 0.62 * Math.sqrt(i + 0.4) : 0;
+      this.mid.add(c.x + Math.cos(h) * r, c.y + Math.sin(h) * r, c.z - terra + 0.05 * s, B.egg, s, s * 1.15, 0.5, 0.2, 0.5 * Math.sin(h) + this.rock(a, i), 0, 0, 0, shell(a), 1);
+    }
+  }
+  /** Dove si vede chi sta in un nido aperto: la simulazione lo dà al riparo, ma il cielo sopra di lui c'è. */
+  private nelNido(w: World, a: Animal & { kind: Beast }): [number, number, number] | null {
+    if (!a.home || a.moving) return null;
+    const d = w.fauna.den(a.home);
+    if (!d || !APERTI.has(d.kind) || Math.hypot(a.x - d.x, a.y - d.y) > 6) return null;
+    const c = this.paesaggio.tane.conca(d.id);
+    if (!c) return null;
+    const stretti = a.age < VERT[a.kind].wean ? SIZE[d.kind] * 0.075 : 0;
+    const h = a.id * 2.4;
+    return [c.x + Math.cos(h) * stretti, c.y + Math.sin(h) * stretti * 0.8, Math.max(0, c.z - this.paesaggio.rl.sopra(c.x, c.y))];
   }
 
   /** Di quanto spostare un piccolo animale perché non stia dentro un tronco o un altro pesce. */
@@ -1480,6 +1558,12 @@ export class Renderer {
     if (body instanceof Vivente) {
       // Il picchio sta aggrappato al tronco, girato verso il legno.
       body.tronco = kind === 'picchio' && !a.moving && z > 3 && !this.lens && m.pose[C.dead] < 0.1;
+      if (kind === 'biscia') {
+        const d = z > 0.1 && !this.lens ? this.paesaggio.rl.w.fauna.den(a.target) : undefined;
+        const albero = d?.tree ? this.paesaggio.rl.w.tree(d.tree) : undefined;
+        if (d && albero) body.fusto = { ...this.paesaggio.alberi.fusto(albero, z), verso: Math.PI / 2 - Math.sin(d.id * 2.3) * 1.1 };
+        else if (z <= 0.1 || this.lens) body.fusto = null;
+      }
       // Rettili stesi sul pendio, uccelli quasi dritti sulle zampe.
       const posato = this.lens || body.tronco || z > 0.6 ? 0 : kind === 'biscia' || kind === 'vipera' || kind === 'lucertola' ? 1 : 0.3 + 0.7 * sat(m.pose[C.dead]);
       const [gx, gy] = posato ? this.paesaggio.rl.pendio(x, y) : [0, 0];
@@ -1558,9 +1642,10 @@ export class Renderer {
     // Di traverso, ma non del tutto: di fianco si riconosce ancora chi era.
     const storta = 1.05;
     const kind = prey.kind as Beast;
-    if ((prey.kind as string) === 'carne') {
+    const carico = materia(prey.kind);
+    if ((prey.kind as string) === 'carne' || carico) {
       if (!this.furs.pronta(prey.kind)) return false;
-      const u = Math.min(unita('lupo', SIZE.lupo), room * 0.9);
+      const u = carico ? room * (prey.kind === ('rami' as Kind) ? 1.05 : 0.8) : Math.min(unita('lupo', SIZE.lupo), room * 0.9);
       this.coats.push({ px: this.px, sole: 1, gira: -(verso + Math.PI / 2), kind: prey.kind, x, y, z, unit: u * Math.sqrt(resta), bones: RIGIDO, tint: WHITE, alpha, lid: 0, horns: true, stripe: 0, above: b === this.top, glow: 0.28 * this.notte });
       b.spans.push({ at: b.n, from: -1, to: -1, fur: this.coats.length - 1 });
       return true;
@@ -1582,7 +1667,7 @@ export class Renderer {
     const s = Math.min(SIZE[kind] * prey.genes.size * (prey.id ? this.growth(prey as Animal & { kind: Beast }) : 1), room * 0.75);
     const k = (s / SIZE[kind]) * resta;
     this.coats.push({
-      px: this.px, sole: 1, gira: -(verso + storta), kind, x, y, z: z - s * (terra ? 0 : 0.09), unit: o.u * k, bones: o.bones, tint: WHITE, alpha, lid: 1, horns: true, stripe: 0, above: b === this.top, glow: 0.28 * this.notte, ferite: 0.35,
+      px: this.px, sole: 1, gira: -(verso + storta), kind, x, y, z: z - s * (terra ? 0 : 0.09), unit: o.u * k, bones: o.bones, tint: WHITE, alpha, lid: 1, horns: true, stripe: 0, above: b === this.top, glow: 0.28 * this.notte, ferite: (prey as { piccolo?: boolean }).piccolo ? 0 : 0.35,
     });
     b.spans.push({ at: b.n, from: -1, to: -1, fur: this.coats.length - 1 });
     return true;
@@ -1650,6 +1735,8 @@ export class Renderer {
     // Il centro della scena resta sempre libero.
     if (this.cam.zoom > 8 && !this.selected) look(this.cam.x, this.cam.y, 0, true);
     const chosen = this.selected ? w.animal(this.selected) : undefined;
+    const casa = chosen?.home ? w.fauna.den(chosen.home) : undefined;
+    this.paesaggio.alberi.tenuto = casa?.tree && (casa.kind === 'pettirosso' || !APERTI.has(casa.kind)) && Math.hypot(chosen!.x - casa.x, chosen!.y - casa.y) < 4 && Math.abs(chosen!.z - casa.z) < 6 ? casa.tree : 0;
     if (chosen && this.cam.zoom > 2.5) look(mix(chosen.px, chosen.x, k), mix(chosen.py, chosen.y, k), mix(chosen.pz, chosen.z, k), true);
     // Si schiariscono e tornano pieni con calma, mai di scatto.
     const e = 1 - Math.exp(-this.vero * 4);
@@ -1686,10 +1773,24 @@ export class Renderer {
     let y = mix(a.py, a.y, k);
     let z = mix(a.pz, a.z, k);
     if (!visible(x, y, 14 + z) && !mio) return;
+    // Nei nidi aperti si vede chi c'è; dentro una tana solo con gli occhi di chi ci sta.
+    const nido = hidden(a) && this.px > 5 ? this.nelNido(w, a) : null;
+    if (nido) [x, y, z] = nido;
+    const stanza = !nido && this.stanza && a.home === this.stanza.id && hidden(a) ? this.stanza : null;
+    if (stanza) {
+      const { giro, w: largo, lungo } = stanza.d;
+      if (SIZE[a.kind] * a.genes.size * this.growth(a) > largo * 2.6) return;
+      const t = 0.3 + 0.45 * ((a.id * 0.618) % 1);
+      const lato = (a.id % 2 ? 0.5 : -0.5) * largo;
+      x = stanza.d.x + Math.cos(giro) * lungo * t - Math.sin(giro) * lato;
+      y = stanza.d.y + Math.sin(giro) * lungo * t + Math.cos(giro) * lato;
+      z = 0.12 * stanza.d.h;
+      this.px = 60;
+    }
     // Da dentro la testa ogni misura sullo schermo sarebbe smisurata: vale quella di chi sta a due passi.
     if (mio) this.px = 60;
     const vicino = this.px;
-    const shut = hidden(a);
+    const shut = hidden(a) && !nido && !stanza;
     let m = this.moti.get(a.id);
     const met = !!m;
     if (!m) {
@@ -1712,7 +1813,7 @@ export class Renderer {
       m.meals = a.meals;
     }
     if (a.bocca) {
-      if (m.prey?.kind !== a.bocca) m.prey = inBocca(a.bocca);
+      m.prey = inBocca(a.bocca);
       m.preyT = 0.25;
       // Un boccone alla volta, quel che si tiene in bocca finisce.
       m.resta = a.pasto > 0 ? Math.min(1, 0.45 + a.pasto / 4) : 1;
@@ -1721,6 +1822,7 @@ export class Renderer {
       m.preyT = 0.5;
     } else if (m.prey && !m.prey.id && a.cargo > 0) m.preyT = 0.5;
     think(m, a.kind, size, moved, this.dt, false);
+    if ((nido || stanza) && m.act === 'niente') m.want[C.crouch] = 0.85;
     if (m.seen < 1) m.want[C.crouch] = Math.max(m.want[C.crouch], 0.8);
     // L'ultimo salto sulla preda.
     if (m.act === 'insegue' && a.target && !m.shot && (a.kind === 'volpe' || a.kind === 'lupo') && m.since > 0.4) {

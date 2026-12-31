@@ -443,6 +443,8 @@ export class Alberi {
 
   /** Gli alberi che in questo fotogramma si fanno trasparenti. */
   readonly velati = new Set<number>();
+  /** Il tronco su cui lavora chi si sta guardando: quello resta, o resterebbe appeso nel vuoto. */
+  tenuto = 0;
 
   /** Il bosco di adesso: cresce, perde le foglie, cade. `veli` dice chi si fa trasparente per lasciar vedere. */
   aggiorna(w: World, g: Sguardo, veli: Map<number, [number]>, velo: number, via: number): void {
@@ -467,7 +469,7 @@ export class Alberi {
       const lag = ((t.id * 0.618) % 1) * 0.25;
       // Le chiome addosso all'obiettivo coprirebbero tutta la scena.
       const d = Math.hypot(t.x - ox, t.y - oy, z + s * 0.6 - oz);
-      const v = Math.max(velo, veli.get(t.id)?.[0] ?? 0, via < 420 ? 1 - liscia(via * 0.26 + s * 0.3, via * 0.42 + s * 0.45, d) : 0);
+      const v = t.id === this.tenuto ? 0 : Math.max(velo, veli.get(t.id)?.[0] ?? 0, via < 420 ? 1 - liscia(via * 0.26 + s * 0.3, via * 0.42 + s * 0.45, d) : 0);
       if (v > 0.35) this.velati.add(t.id);
       const b = this.aspetto(t.id, t.sp);
       if (t.state === 'tronco') {

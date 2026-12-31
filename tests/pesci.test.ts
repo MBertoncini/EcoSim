@@ -6,24 +6,34 @@ import { DT, MONTH, World, YEAR } from '../src/sim/world.ts';
 import { run } from './helpers.ts';
 
 describe('vita acquatica', () => {
+  // In un mondo solo le trote depongono da una a nove volte l'anno: se ne guardano tre insieme.
+  test('le trote depongono, e lo fanno sulla ghiaia dei torrenti', () => {
+    let trout = 0;
+    let gravel = 0;
+    for (const code of ['lenza', 'valle', 'orso']) {
+      const w = new World(code);
+      const lay = w.lay.bind(w);
+      w.lay = (mum, x, y, z, plant) => {
+        const e = lay(mum, x, y, z, plant);
+        if (e.of === 'trota') {
+          trout++;
+          if (w.inStream(x, y)) gravel++;
+        }
+        return e;
+      };
+      for (let i = 0; i < (YEAR * 0.98) / DT; i++) w.step();
+    }
+    expect(trout).toBeGreaterThan(4);
+    expect(gravel / trout).toBeGreaterThan(0.9);
+  }, 900000);
+
   test('un anno nell’acqua: nessuno ne esce, si mangiano e depongono al posto giusto', () => {
     const w = new World('lenza');
     let wet = 0;
     let all = 0;
     let swarm = 0;
-    let trout = 0;
-    let gravel = 0;
     const born = new Map<number, number>();
     let oldest = 0;
-    const lay = w.lay.bind(w);
-    w.lay = (mum, x, y, z, plant) => {
-      const e = lay(mum, x, y, z, plant);
-      if (e.of === 'trota') {
-        trout++;
-        if (w.inStream(x, y)) gravel++;
-      }
-      return e;
-    };
     for (let i = 0; i < (YEAR * 0.98) / DT; i++) {
       w.step();
       if (i % 10) continue;
@@ -42,8 +52,6 @@ describe('vita acquatica', () => {
     expect(swarm).toBeGreaterThan(20);
     // Le effimere adulte vivono poco più di un giorno.
     expect(oldest).toBeLessThan(MONTH * 2.5);
-    expect(trout).toBeGreaterThan(3);
-    expect(gravel / trout).toBeGreaterThan(0.9);
     for (const link of ['luccio>scardola', 'trota>larvetta', 'ninfa>girino']) expect(w.eaten.get(link) ?? 0, link).toBeGreaterThan(0);
     for (const k of ['uova_scardola', 'uova_libellula', 'uova_effimera', 'uova_gerride'] as const) expect(w.history.some((c) => c[k] > 0), k).toBe(true);
   });

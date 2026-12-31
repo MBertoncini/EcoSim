@@ -411,3 +411,5 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 .invito .azioni button:first-child { background: var(--ink); color: var(--paper); text-decoration: none; padding: 8px 18px; border-radius: 2px; }
 .invito:not([hidden]) ~ .voce-narrante { display: none; }
 @media (prefers-reduced-motion: reduce) { .voce-narrante, .invito { animation: none; } }
+.buco { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(var(--w) var(--h) at var(--x) var(--y), transparent 0 86%, rgb(66 42 24 / .55) 97%, #3a2516 108%, #20140c 150%, #120b07 230%); }
+.buco[hidden] { display: none; }

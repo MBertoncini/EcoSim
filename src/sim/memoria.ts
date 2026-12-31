@@ -1,6 +1,7 @@
 import { ANIMALS, FLOWERS } from './species.ts';
 import { stockHoppers } from './cavallette.ts';
 import { LATECOMERS, NEWCOMERS } from './fauna.ts';
+import { nuovaCasa, zoneLegna } from './casa.ts';
 import { TRACK } from './paura.ts';
 import { BUSHES } from './frutti.ts';
 import { MALADIES } from './salute.ts';
@@ -65,7 +66,7 @@ export function snapshot(w: World): Saved {
   const { code, rng, fauna, stirpe, paura, frutti, salute, mente, cronaca, actor: _actor, clima: _clima, terra: _terra, acqua: _acqua, pondAt: _near, baseSoil: _soil, patch: _patch, ...world } = w as unknown as Fields & { code: string; rng: { state: number }; fauna: Fields; stirpe: Fields };
   // Nella mappa più grande anche queste due griglie, che rinascono uguali dal codice, peserebbero milioni di byte a ogni salvataggio.
   if (w.scale > 2) for (const k of ['pond', 'baseMoist']) delete (world as Fields)[k];
-  const { w: _, posts: _posts, lotta: _lotta, ...den } = fauna;
+  const { w: _, posts: _posts, lotta: _lotta, casa: _casa, razzie: _razzie, ...den } = fauna;
   const { brush: _brush, ...fruit } = frutti as Fields;
   const fear = { ...(paura as Fields) };
   let griglie: Saved['griglie'];
@@ -207,6 +208,8 @@ export function restore(s: Saved): World {
   rng.state = s.rng;
   climateGenes(w);
   for (const a of [...w.animals, ...fauna.away]) for (const [k, v] of Object.entries(unmarked())) if (!Object.hasOwn(a, k)) (a as unknown as Fields)[k] = v;
+  // Le case dei prati salvati prima erano già finite.
+  for (const d of fauna.dens) for (const [k, v] of Object.entries(nuovaCasa(d.id, d.kind, d.x, d.y, d.z, d.tree))) if (!Object.hasOwn(d, k)) (d as unknown as Fields)[k] = v;
   for (const t of w.trees) t.nuts ??= 0;
   for (const n of w.nests) n.mites ??= 0;
   // I prati salvati prima dei pesci hanno acque vuote: si popolano adesso.
@@ -232,6 +235,7 @@ export function restore(s: Saved): World {
   ok(w.frutti.bushes.every((b) => spot(b) && !!BUSHES[b.sp]) && w.frutti.funghi.every(spot), 'cespugli');
   ok(w.animals.every((a) => !a.ill || Object.hasOwn(MALADIES, a.ill.of)), 'malattie');
   ok(w.snows.length === BANDS, 'neve');
+  ok(fauna.legna.length === zoneLegna(), 'legna');
   ok(w.levels.length === 8 && w.algae.length === 8 && w.algae.every(Number.isFinite) && w.flows.length === 3 && w.brims.length === 3 && w.ponds.length < 8 && [...w.levels, ...w.flows, w.aquifer].every(Number.isFinite), 'acqua');
   ok(Number.isFinite(w.time) && Number.isInteger(w.tick), 'tempo');
   ok(w.ponds.length > 0 && w.trees.length > 0 && w.trees.every(spot), 'bosco');

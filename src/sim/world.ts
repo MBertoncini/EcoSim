@@ -21,7 +21,7 @@ import { Rilievo } from './rilievo.ts';
 import { Massi } from './massi.ts';
 import { Vista } from './vista.ts';
 import { Clima, LEAD, PLACES, parseCode } from './clima.ts';
-import { ANIMALS, EGGS, FLOWERS, SEASONS, VERT, makeName, type Beast, type Kind, type Layer } from './species.ts';
+import { ANIMALS, EGGS, FLOWERS, SEASONS, VERT, makeName, type Beast, type Kind, type Layer, type Boccone } from './species.ts';
 
 /** Lato dei prati nuovi rispetto a quelli della prima edizione: l'area è quindici volte tanto, e gli animali sono pochi e lontani. */
 export const SCALE = 3.9;
@@ -275,7 +275,7 @@ export interface Animal {
   /** Ferite aperte, 0..1: rallentano, poi si chiudono. */
   ferite: number;
   /** Ciò che tiene in bocca o tra gli artigli: chi era, o un pezzo di carne. */
-  bocca: Kind | 'carne' | '';
+  bocca: Kind | Boccone;
   /** Secondi di pasto che gli restano, e quanta energia ne ricaverà ancora. */
   pasto: number;
   boccone: number;

@@ -161,6 +161,15 @@ I prati salvati prima degli ampliamenti restano grandi com’erano, 1200 per 800
 - **La paura**: caprioli, camosci, cinghiali, lepri e volpi si tengono alla larga dai loro predatori anche quando quelli non cacciano. Ognuno poi evita soprattutto i posti dove è stato inseguito lui, finché se ne ricorda, e lì l’erba ricresce. Chi ha paura mangia meno e si guarda più intorno.
 - **I sentieri**: chi cammina preferisce l’erba già calpestata, così nascono piste che nessuno ha progettato.
 
+## Nidi, tane e covi
+
+- **Costruirli costa**: chi scava sta davanti alla terra o al tronco per tutto il tempo che serve; chi intreccia va a cercare rami, stecchi, foglie, muschio, fieno e piume dove ci sono davvero, e li porta in bocca un carico per volta. La casa cresce a vista, stecco dopo stecco. La scheda dell'animale dice a che punto è e quanti viaggi mancano.
+- **Il tempo stringe**: gli uccelli non depongono finché il nido non è finito, e il compagno aiuta. Un parto invece non aspetta: chi non ha finito la tana partorisce in quella che c'è, e i piccoli hanno più freddo.
+- **Si rovinano**: vento, pioggia e piccoli le consumano, e vanno riparate. Quando nessuno le abita restano in piedi per un po': altri le trovano e le adattano, che costa meno di farne una nuova.
+- **I predoni**: volpi, orsi, cinghiali, corvi, aquile, bisce, scoiattoli e altri cercano le case degli altri. Le tradiscono l'odore, il viavai e i pigolii. Alcune vanno scavate, la biscia sale avvolta al tronco, e una casa a metà cede prima.
+- **La difesa**: i genitori vicini tornano e si buttano contro chi assale, e a volte lo mettono in fuga. Se il posto non è più sicuro alcune madri traslocano, un piccolo per volta, in bocca.
+- **Da dentro**: con l'occhio si guarda fuori dalla galleria, dal foro del picchio, dall'orlo del nido; il pipistrello vede il mondo capovolto. Se arriva un predone, dalla tana gli si vedono le zampe.
+
 ## Frutti, semi e funghi
 
 - **Cespugli**: fioriscono, vengono impollinati, portano bacche acerbe e poi mature. Chi le mangia porta i semi lontano, e un clic su un cespuglio dice chi l’ha seminato.
@@ -300,12 +309,13 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/render/capriolo.ts`: la testa del capriolo, le sue espressioni e le sue pose
 - `src/render/orso.ts`: la testa dell’orso, le sue espressioni e le unghie
 - `src/render/forme3d.ts`, `vivi3d.ts`, `gesti.ts`: uccelli, rettili, rane, pesci e insetti in tre dimensioni, con penne, squame e ali trasparenti, e le loro pose; le uova e chi è troppo lontano restano figure piatte
+- `src/sim/casa.ts`, `razzia.ts`: costruire, riparare, ereditare e traslocare una casa; chi la saccheggia e chi la difende
 - `src/sim/cronaca.ts`: chi racconta: protagonisti, crisi, rivali, cause e conseguenze, bilanci degli anni
 - `src/render/operatore.ts`, `ritratti.ts`: chi muove la telecamera attorno a chi si segue, e i ritratti dipinti dai corpi veri
 - `src/ui/cronache.ts`, `album.ts`, `voce.ts`, `invito.ts`: il libro del prato, ciò che si è visto, le frasi in basso e il benvenuto
 - `src/sim/memoria.ts`: lo stato completo di un mondo, casualità compresa; se una modifica rende illeggibili i vecchi salvataggi va aumentato `SAVE`
 - `src/ui/`: interfaccia, suoni e archivio; `ricordi.ts` disegna le scenette
-- `tests/`: dodici mondi simulati per quattro anni e tre con un clima vero, più territorio, la caccia grossa e i suoi pasti, le piccole abitudini, acqua, pesci, specie dei monti e delle grotte, ereditarietà, cicli vitali, vertebrati, inverno, migrazioni, paesaggio, consanguineità, evoluzione, adattamento, memoria degli animali, istinti e propositi, ostacoli e corpi in tre dimensioni, salvataggio (`npm test`)
+- `tests/`: dodici mondi simulati per quattro anni e tre con un clima vero, più territorio, la caccia grossa e i suoi pasti, le piccole abitudini, acqua, pesci, specie dei monti e delle grotte, ereditarietà, cicli vitali, vertebrati, inverno, migrazioni, paesaggio, consanguineità, evoluzione, adattamento, memoria degli animali, istinti e propositi, nidi, tane e predoni, ostacoli e corpi in tre dimensioni, salvataggio (`npm test`)
 - `scripts/lunga.mjs`: dodici anni su tre mondi, per i declini lenti che quattro anni non mostrano (`npm run prova:lunga`, una decina di minuti)
 - `scripts/bilancio.ts`: andamento delle popolazioni da terminale (`npm run bilancio -- 5 alfa beta`)
 - `scripts/memoria.ts`: quanto rende il gene della memoria rispetto a quello neutro (`npm run memoria -- 3 4`: anni e numero di prati)

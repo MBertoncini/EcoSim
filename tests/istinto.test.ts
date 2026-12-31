@@ -1,3 +1,4 @@
+import { nuovaCasa } from '../src/sim/casa.ts';
 import { describe, expect, test } from 'vitest';
 import type { Beast } from '../src/sim/species.ts';
 import { compie, indole, inesperto, intento, limite, tenacia, vuole, STREMO } from '../src/sim/istinto.ts';
@@ -84,7 +85,7 @@ describe('nel prato', () => {
     const tree = w.trees.filter((t) => t.state === 'vivo' && t.sp !== 2 && t.x > 300 && t.y > 300).sort((p, q) => q.s - p.s)[0];
     const a = adult(w, 'cicogna', tree.x + manca, tree.y);
     a.female = true;
-    const den = { id: w.newId(), kind: 'cicogna' as const, x: tree.x, y: tree.y, z: 30, tree: tree.id };
+    const den = nuovaCasa(w.newId(), 'cicogna', tree.x, tree.y, 30, tree.id);
     w.fauna.dens.push(den);
     (w.fauna as unknown as { denById: Map<number, typeof den> }).denById.set(den.id, den);
     a.home = den.id;
