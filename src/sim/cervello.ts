@@ -46,6 +46,8 @@ export interface Idea {
   rischio: number;
   /** Pancia a terra: ha senso solo se è già coperto, o a pochi passi. */
   basso?: boolean;
+  /** Avvisa anche i suoi: li salva, ma si fa notare. */
+  segnala?: boolean;
 }
 /** Com'è andata con una specie: insegna quanto è difficile, e da quanto lontano si accorge di lui. */
 export interface Prova {
@@ -66,12 +68,15 @@ export interface Cervello {
   /** A chi ha appena rinunciato, e fino a quando non ci ripensa. */
   no: number;
   finoA: number;
+  /** Per chi pascola: quando ha guardato intorno l'ultima volta, e fino a quando tiene la testa alta. */
+  visto?: number;
+  guarda?: number;
 }
 export const vergine = (): Cervello => ({ t: -9, traccia: null, idee: [], scelta: null, corsa: 1, prove: {}, no: 0, finoA: 0 });
 export const cervello = (a: Animal): Cervello => (a.cervello ??= vergine());
 
 /** Chi decide così, per ora. */
-export const PENSA = new Set<Kind>(['lupo', 'lepre']);
+export const PENSA = new Set<Kind>(['lupo', 'lepre', 'capriolo', 'camoscio', 'cinghiale']);
 
 export const LASCIA = 'lascia perdere';
 export const ASPETTA = 'aspetta e la tiene d’occhio';

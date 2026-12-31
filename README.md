@@ -210,10 +210,11 @@ Gli istinti hanno un ordine, come lo descrissero Lorenz e Tinbergen: prima salva
 
 ## Il cervello
 
-Per ora il lupo e la lepre non hanno mosse scritte in anticipo: quando uno caccia o l'altra teme qualcuno, ci pensano.
+Il lupo, la lepre, il capriolo, il camoscio e il cinghiale non hanno mosse scritte in anticipo: quando uno caccia o un altro teme qualcuno, ci pensano.
 
 - **Percepiscono**: di un altro sanno solo ciò che dicono occhi, naso, orecchie o i compagni di branco. Quando non lo percepiscono più, resta loro un'idea di dove potrebbe essere, che invecchia e può sbagliare.
 - **Immaginano**: provano in testa tante direzioni, ognuna con sforzi diversi, e per ognuna prevedono come va a finire, con il corpo che sanno di avere, il fiato che resta e quello che si aspettano dall'altro. Il lupo può strisciare, aggirare, risparmiare fiato, scattare, aspettare o lasciar perdere; la lepre continuare a brucare, restare immobile, allontanarsi, correre nel folto o scartare. Sono i nomi di ciò che hanno scelto, non ordini.
+- **Gli ungulati** corrono in testa sul terreno vero, ognuno col suo piede e col suo fiato. Da lì vengono scelte diverse: il capriolo cerca il folto, avvisa gli altri aprendo lo specchio bianco e se ha un piccolo nascosto prova a tirarsi dietro il lupo; il camoscio sa che sulla roccia chi lo insegue sale peggio di lui, e ci sale; il cinghiale pesa quanti sono, quanto fiato e quante ferite ha e se ha i piccoli vicini, e poi scappa, tiene testa o carica. Anche senza nemici scelgono quando smettere di brucare per guardarsi intorno.
 - **Imparano**: quanto corrono davvero, quanto è difficile quella preda e da quanto lontano si accorge di loro.
 - **Si vede**: «Cervello» sul cartellino mostra il cervello della specie con le parti che si accendono, cosa arriva da dentro, dai simili, dalle altre specie e dal luogo, e le strade immaginate. Le stesse strade compaiono sul prato, con un cerchio dove crede che sia l'altro: più è largo, meno ne è sicuro. Gli altri animali mostrano gli stimoli, ma scelgono ancora d'istinto.
 
@@ -299,7 +300,7 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/sim/paura.ts`: paura, nascondigli, erba e sentieri
 - `src/sim/istinto.ts`: cosa vuole ogni animale, quanto ci tiene e cosa gli insegna la vita
 - `src/sim/mente.ts`: i ricordi di ogni animale, come nascono, sbiadiscono, riaffiorano e si insegnano
-- `src/sim/cervello.ts`, `stimoli.ts`: come lupo e lepre percepiscono, immaginano e scelgono, e cosa arriva al cervello di ognuno
+- `src/sim/cervello.ts`, `stimoli.ts`: come lupo e lepre percepiscono, immaginano e scelgono, e cosa arriva al cervello di ognuno; `cervelli/ungulati.ts` per capriolo, camoscio e cinghiale
 - `src/sim/frutti.ts`: cespugli, bacche, ghiande, funghi e semi portati dagli animali
 - `src/sim/salute.ts`: malattie, parassiti e immunità
 - `src/sim/geni.ts`: cosa fanno i geni al corpo, quanto costano e chi si sceglie

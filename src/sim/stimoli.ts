@@ -1,3 +1,4 @@
+import { UNGULATI, sensazioni } from './cervelli/ungulati.ts';
 import { FOES } from './fauna.ts';
 import { ANIMALS, VERT, type Beast, type Kind } from './species.ts';
 import { dist, hidden, type Animal, type World } from './world.ts';
@@ -99,6 +100,7 @@ export function stimoli(w: World, a: Animal): Stimolo[] {
     di('luogo', 'neve', w.snowAt(a.x, a.y), 'moto');
     if (a.recall) di('luogo', 'un ricordo che torna', 0.8, 'memoria');
     if (a.errand) di('luogo', 'un posto che conosce', 0.6, 'memoria');
+    if (UNGULATI.has(a.kind)) sensazioni(w, a, di);
   }
   return out;
 }
