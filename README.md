@@ -216,6 +216,8 @@ Per ora il lupo e la lepre non hanno mosse scritte in anticipo: quando uno cacci
 - **Immaginano**: provano in testa tante direzioni, ognuna con sforzi diversi, e per ognuna prevedono come va a finire, con il corpo che sanno di avere, il fiato che resta e quello che si aspettano dall'altro. Il lupo può strisciare, aggirare, risparmiare fiato, scattare, aspettare o lasciar perdere; la lepre continuare a brucare, restare immobile, allontanarsi, correre nel folto o scartare. Sono i nomi di ciò che hanno scelto, non ordini.
 - **Imparano**: quanto corrono davvero, quanto è difficile quella preda e da quanto lontano si accorge di loro.
 - **Si vede**: «Cervello» sul cartellino mostra il cervello della specie con le parti che si accendono, cosa arriva da dentro, dai simili, dalle altre specie e dal luogo, e le strade immaginate. Le stesse strade compaiono sul prato, con un cerchio dove crede che sia l'altro: più è largo, meno ne è sicuro. Gli altri animali mostrano gli stimoli, ma scelgono ancora d'istinto.
+- **La volpe**: sente i topi sotto l'erba e la neve, si accosta, ascolta e balza dove crede che il topo sarà. Pesa ogni boccone con il rischio di lupi e aquile, e rinuncia presto.
+- **L'orso**: sceglie col naso fra frutti, carogne, pesci e prede. Davanti a una carcassa contesa guarda quanti sono i lupi, quanta fame ha e quanto rischia; la madre si mette fra i piccoli e il pericolo, e prima del letargo la fame pesa di più.
 
 ## La memoria
 
@@ -300,6 +302,7 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/sim/istinto.ts`: cosa vuole ogni animale, quanto ci tiene e cosa gli insegna la vita
 - `src/sim/mente.ts`: i ricordi di ogni animale, come nascono, sbiadiscono, riaffiorano e si insegnano
 - `src/sim/cervello.ts`, `stimoli.ts`: come lupo e lepre percepiscono, immaginano e scelgono, e cosa arriva al cervello di ognuno
+- `src/sim/cervelli/volpe-orso.ts`: come volpe e orso scelgono cosa mangiare e quando rischiare
 - `src/sim/frutti.ts`: cespugli, bacche, ghiande, funghi e semi portati dagli animali
 - `src/sim/salute.ts`: malattie, parassiti e immunità
 - `src/sim/geni.ts`: cosa fanno i geni al corpo, quanto costano e chi si sceglie

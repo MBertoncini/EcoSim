@@ -30,7 +30,7 @@ corpo = unisci(pezzi, 2.5*K, 11); corpo.name = 'orso'
 mandibola = capo.mandibola([(24,-10,-33,15),(36,-5,-32.5,21),(46,-6,-29,21),(54,-9,-27,19),(63,-12,-26,17.2),(72,-13.4,-25,15.8),(80,-14,-24,14),(86,-15.5,-21.5,8.5)])
 # ---- orecchie: piccole, tonde, larghe
 ST = [(-.5,14,8),(-.12,16,8),(.12,17,7.6),(.35,17.4,7),(.55,16.6,6),(.73,14.6,4.8),(.88,11,3.2),(.96,7,1.9),(1,3.6,.9)]
-OB, OC = (10, 34, 34), (6, 56, 43)
+OB, OC = (9, 31, 34), (4, 49.5, 43)
 orecchie = [capo.orecchio(OB, OC, q, ST, (.72, .55), 3.2) for q in (1, -1)]
 
 BRUNO, SCURO, ORO, ROSSICCIO, MUSO = (.108,.055,.026), (.024,.015,.011), (.30,.180,.085), (.155,.068,.026), (.235,.140,.078)
@@ -38,8 +38,8 @@ def dove(p): return p.x/K+CX, abs(p.y)/K, TERRA-p.z/K, *capo.tu(p)
 def pelo(p, n):
     x, y, z, t, u = dove(p); f = rumore(p, .45)
     # punte dorate su schiena e fianchi, piu' scuro in basso, zampe quasi nere; una banda piu' scura dietro la spalla
-    c = mix(BRUNO, ORO, ss(170, 84, z + f*46)*.50); c = mix(c, ROSSICCIO, ss(120, 180, z + f*30)*.45)
-    c = mix(c, SCURO, max(ss(186, 236, z + f*18)*.86, ss(16, 3, abs(x-(262+.22*(z-80))) + f*12)*ss(74, 100, z)*ss(190, 150, z)*.42, ss(26, 6, math.hypot(x-292, (z-72)*1.2) + f*12)*.40))
+    c = mix(BRUNO, ORO, ss(176, 80, z + f*60)*.40); c = mix(c, ROSSICCIO, ss(120, 180, z + f*30)*.45)
+    c = mix(c, SCURO, max(ss(140, 262, z + f*30)*.90, ss(16, 3, abs(x-(262+.22*(z-80))) + f*12)*ss(74, 100, z)*ss(190, 150, z)*.42, ss(26, 6, math.hypot(x-292, (z-72)*1.2) + f*12)*.40))
     # testa: guance e fronte piu' chiare, muso color cuoio, un'ombra scura attorno agli occhi e fra gli occhi e il naso
     e = mix(BRUNO, ORO, .34 + .4*f); e = mix(e, ROSSICCIO, ss(8, -18, u)*.55)
     e = mix(e, MUSO, ss(50, 62, t + f*4)*.8)
@@ -60,8 +60,8 @@ OCCHIO = (50.5, 18.6, 18.4)
 def contorno(p, verso, fi, x):
     nero = 16 + 12*ss(.5, 1, abs(x)); return mix(NERO, mix(SCURO, BRUNO, .4 if verso > 0 else .55), ss(nero, nero+16, fi))
 for q in (1, -1): base.occhio(q, capo(OCCHIO[0], OCCHIO[1], OCCHIO[2]*q), AV*.86 + Y*(.50*q) + SU*.06, 5.0, AV, SU, K, m, ((.30,.105,.025), (.05,.018,.008), (.10,.07,.055)), contorno, apre=(30, 22), inclina=14, pupilla=19)
-capo.sfera(capo(90, 7.2), (6.2, 10.6, 6.4), (.020,.018,.019), .3, 'naso'); capo.sfera(capo(91, 1), (5.2, 7.2, 7), (.020,.018,.019), .3, 'naso')
-for q in (1, -1): capo.sfera(capo(95, 4.6, 5.4*q), (2.4, 2.8, 2.3), (.001,.001,.001), .9, 'narice')
+capo.sfera(capo(90, 7.2), (4.6, 10.6, 6.4), (.020,.018,.019), .3, 'naso'); capo.sfera(capo(91, 1), (3.8, 7.2, 7), (.020,.018,.019), .3, 'naso')
+for q in (1, -1): capo.sfera(capo(93.4, 4.4, 5.2*q), (2.4, 2.8, 2.3), (.001,.001,.001), .9, 'narice')
 OSSO = materia('unghia', .45, (.17,.125,.085))
 for q in (1, -1):
     for x, l, lu in ((345, 31, 15), (139, 31, 9)):
@@ -85,11 +85,11 @@ def verso(p, n):
         g = ss(20, -14, u)*ss(50, 20, t); return 5 + 13*g, -AV - SU*(.15+.6*g) + Y*(.3*g*(1 if p.y > 0 else -1)), .12 + .16*g, .20
     if x > 330 and z < 206: return 17 + 7*ss(100, 170, z), Vector((-.9, 0, -.75 - ss(110, 165, z))), .24, .22
     if z > 214: return None if z > 283 else (13 - 6*ss(222, 270, z), Vector((-.3, 0, -1)), .12, .18)
-    gobba = ss(34, 8, abs(x-298))*ss(110, 78, z); return 15 + 7*gobba + 2*ss(195, 214, z), Vector((-1, 0, -.25 - .9*ss(84, 180, z))), .17 + .10*ss(196, 214, z) + .08*gobba, .25
+    gobba = ss(34, 8, abs(x-298))*ss(110, 78, z); return 15 + 3*gobba - 1.5*ss(190, 214, z), Vector((-1, 0, -.25 - .9*ss(84, 180, z))), .17 - .04*ss(190, 214, z) - .06*gobba, .25
 ciocche(corpo, 34000, verso, m, K)
 for q, (o, b, c, av) in zip((1, -1), orecchie):
     su = (c-b).normalized(); L = (c-b).length
-    ciocche(o, 1100, lambda p, n: (6, su, .16, .18) if n.dot(av) < 0 else (9 - 4*(p-b).dot(su)/L, su + av*.2, .2, .16), m, K)
+    ciocche(o, 1100, lambda p, n: (6, su, .16, .18) if n.dot(av) < 0 else (7 - 3*(p-b).dot(su)/L, su + av*.2, .2, .16), m, K)
 
 bpy.context.view_layer.update()
 capo.bocca((32, -11), [mandibola, lingua] + D.sotto, -7.5)
