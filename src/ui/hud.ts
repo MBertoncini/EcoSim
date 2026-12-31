@@ -1,4 +1,5 @@
 import { dependent, haSete, isBeast } from '../sim/fauna.ts';
+import { Pensieri } from './cervello.ts';
 import { ANIMALS, EGGS, FLOWERS, SEASONS, VERT, type Beast, type Kind } from '../sim/species.ts';
 import { M } from '../render/monti.ts';
 import { isAquatic, isFish } from '../sim/pesci.ts';
@@ -320,7 +321,14 @@ export class Hud {
   private regia = el('button', '', 'Regia');
   private ills = new Map<Malady, { row: HTMLElement; n: HTMLElement; info: HTMLElement; curve: HTMLCanvasElement }>();
   /** Cosa mostra il cartellino di un vertebrato: i suoi numeri, la sua vita o ciò che ricorda. */
-  private view: 'dati' | 'vita' | 'ricordi' = 'dati';
+  private view: 'dati' | 'vita' | 'ricordi' | 'cervello' = 'dati';
+  private pensieri = new Pensieri();
+  /** Di chi si sta guardando il cervello, 0 se di nessuno. */
+  pensa = 0;
+  /** A ogni quadro: solo la luce del cervello aperto. */
+  batti(ora: number): void {
+    if (this.pensa) this.pensieri.batti(ora);
+  }
   private lastMind = '';
   readonly book: Evoluzione;
   readonly meadows: Raccolta;
@@ -1237,6 +1245,7 @@ export class Hud {
     this.card.hidden = !a && !p && !nest;
     if (!a && !p && !nest) {
       this.cardFor = 0;
+      this.pensa = 0;
       return;
     }
     const id = (a ?? p ?? nest)!.id;
@@ -1271,18 +1280,22 @@ export class Hud {
         family.onclick = () => this.book.family(a.id);
         acts.append(family);
       }
-      if (a && isBeast(a)) {
+      if (a && a.kind !== 'uovo') {
+        const testa = el('button');
         const life = el('button');
         const mind = el('button');
-        const show = (v: 'dati' | 'vita' | 'ricordi'): void => {
+        const show = (v: 'dati' | 'vita' | 'ricordi' | 'cervello'): void => {
           this.view = v;
           life.textContent = v === 'vita' ? 'Dati' : 'La sua vita';
           mind.textContent = v === 'ricordi' ? 'Dati' : 'Ricordi';
+          testa.textContent = v === 'cervello' ? 'Dati' : 'Cervello';
         };
         life.onclick = () => show(this.view === 'vita' ? 'dati' : 'vita');
         mind.onclick = () => show(this.view === 'ricordi' ? 'dati' : 'ricordi');
+        testa.onclick = () => show(this.view === 'cervello' ? 'dati' : 'cervello');
         show(this.view);
-        acts.append(mind, life);
+        acts.append(testa);
+        if (isBeast(a)) acts.append(mind, life);
       }
       if (a?.motherId) {
         const up = el('button', 'madre', 'Alla madre');
@@ -1299,7 +1312,7 @@ export class Hud {
         }
       }
       cycle.hidden = !cycle.childElementCount;
-      this.card.replaceChildren(head, el('p', 'fa'), cycle, el('dl'), el('ol', 'vita'), el('div', 'mente'), acts);
+      this.card.replaceChildren(head, el('p', 'fa'), cycle, el('dl'), el('ol', 'vita'), el('div', 'mente'), this.pensieri.box, acts);
       this.lastMind = '';
     }
     const dl = this.card.querySelector('dl')!;
@@ -1309,7 +1322,15 @@ export class Hud {
     const memories = this.card.querySelector<HTMLElement>('.mente')!;
     past.hidden = !life;
     memories.hidden = !mind;
-    dl.hidden = life || mind;
+    const testa = this.view === 'cervello' && !!a && a.kind !== 'uovo';
+    this.pensa = testa ? a!.id : 0;
+    this.pensieri.box.hidden = !testa;
+    this.card.classList.toggle('largo', testa);
+    if (testa) {
+      this.card.querySelector<HTMLElement>('.ciclo')!.hidden = true;
+      this.pensieri.draw(w, a!);
+    } else this.card.querySelector<HTMLElement>('.ciclo')!.hidden = !this.card.querySelector('.ciclo')!.childElementCount;
+    dl.hidden = life || mind || testa;
     if (mind) this.drawMind(w, a!, memories);
     if (life) {
       const pages = a!.story.length ? [...a!.story].reverse() : [{ t: w.time, text: 'Finora non le è successo nulla di memorabile'.replace('le', a!.female ? 'le' : 'gli') }];

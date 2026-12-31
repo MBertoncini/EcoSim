@@ -7,6 +7,7 @@ import { Stirpe } from './stirpe.ts';
 import { Paura } from './paura.ts';
 import { Frutti } from './frutti.ts';
 import { Cronaca } from './cronaca.ts';
+import type { Cervello } from './cervello.ts';
 import { zoppia } from './lotta.ts';
 import { Salute, type Ill } from './salute.ts';
 import { Mente, type Impegno, type Lampo, type Ricordo } from './mente.ts';
@@ -301,9 +302,11 @@ export interface Animal {
   compiuto: boolean;
   /** Cosa la vita gli ha insegnato a portare a termine. */
   pratica: Pratica;
+  /** Ciò che crede, immagina e ha imparato chi sceglie da sé: vedi cervello.ts. */
+  cervello: Cervello | null;
 }
 /** Ciò che un animale appena nato non ha ancora. Serve anche ai prati salvati prima. */
-export const unmarked = (): Pick<Animal, 'fear' | 'breath' | 'vel' | 'sostaX' | 'sostaY' | 'fermo' | 'giro' | 'giroX' | 'giroY' | 'ill' | 'scars' | 'ticks' | 'ferite' | 'bocca' | 'pasto' | 'boccone' | 'seeds' | 'song' | 'rival' | 'band' | 'story' | 'memory' | 'recall' | 'errand' | 'mira' | 'miraDa' | 'compiuto' | 'pratica'> => ({ fear: 0, breath: 1, vel: 0, sostaX: 0, sostaY: 0, fermo: 0, giro: 0, giroX: 0, giroY: 0, ill: null, scars: 0, ticks: 0, ferite: 0, bocca: '', pasto: 0, boccone: 0, seeds: null, song: 0.5, rival: 0, band: 0, story: [], memory: [], recall: null, errand: null, mira: '', miraDa: 0, compiuto: true, pratica: inesperto() });
+export const unmarked = (): Pick<Animal, 'fear' | 'breath' | 'vel' | 'sostaX' | 'sostaY' | 'fermo' | 'giro' | 'giroX' | 'giroY' | 'ill' | 'scars' | 'ticks' | 'ferite' | 'bocca' | 'pasto' | 'boccone' | 'seeds' | 'song' | 'rival' | 'band' | 'story' | 'memory' | 'recall' | 'errand' | 'mira' | 'miraDa' | 'compiuto' | 'pratica' | 'cervello'> => ({ fear: 0, breath: 1, vel: 0, sostaX: 0, sostaY: 0, fermo: 0, giro: 0, giroX: 0, giroY: 0, ill: null, scars: 0, ticks: 0, ferite: 0, bocca: '', pasto: 0, boccone: 0, seeds: null, song: 0.5, rival: 0, band: 0, story: [], memory: [], recall: null, errand: null, mira: '', miraDa: 0, compiuto: true, pratica: inesperto(), cervello: null });
 
 export interface Queen {
   name: string;

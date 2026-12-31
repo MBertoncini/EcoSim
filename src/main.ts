@@ -811,7 +811,8 @@ async function start(): Promise<void> {
       style.setProperty('--h', `${(foro.h * punto).toFixed(1)}px`);
     }
     clouds.canvas.style.visibility = dentro ? 'hidden' : '';
-    clouds.draw(world, renderer, k, clock);
+    clouds.draw(world, renderer, k, clock, hud.pensa);
+    hud.batti(clock);
     if (daScattare) {
       // Subito dopo il disegno: più tardi il quadro non è più sulla tela.
       hud.album.scatta(world, canvas, daScattare.testo, daScattare.who, daScattare.mio);
@@ -856,7 +857,7 @@ async function start(): Promise<void> {
 
   // Per le prove e le misure, anche nel programma.
   if (import.meta.env.DEV || location.protocol === 'app:') {
-    const eco = { world: () => world, renderer, goal, select, setSpeed, skip: (s: number) => ponte.salta(s), ponte, frame: () => (renderer.draw(world, 0, clock), clouds.draw(world, renderer, 0, clock)), clouds };
+    const eco = { world: () => world, renderer, goal, select, setSpeed, skip: (s: number) => ponte.salta(s), ponte, frame: () => (renderer.draw(world, 0, clock), clouds.draw(world, renderer, 0, clock, hud.pensa)), clouds };
     Object.assign(window, { eco });
     if (location.search === '?misura') void import('./paesaggio/misura.ts').then((m) => m.misura(eco));
   }

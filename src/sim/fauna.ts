@@ -1,6 +1,7 @@
 import { EGGS, ANIMALS, SIZE, VERT, type Beast, type Kind } from './species.ts';
 import { girth, isFish } from './pesci.ts';
 import { DT, H, SINGERS, W, YEAR, dist, hidden, hueDist, mature, type Animal, type Corpse, type Plant, type Tree, type World } from './world.ts';
+import { ASPETTA, NONFUGGE, PENSA, cervello, decideFuga, fiatone, immagina, impara, percepisce, progetta, respiro, scoperto, sente, brucia, type Attesa, type Compagno } from './cervello.ts';
 import { CREEP, FREEZES, HIDING, STILL, WIND } from './paura.ts';
 import { BERRY } from './frutti.ts';
 import { AZZANNA, ACCERCHIA, Lotta, assalito, braccio, grossa } from './lotta.ts';
@@ -80,7 +81,7 @@ const DUELS: Partial<Record<Beast, string>> = { capriolo: 'si scontra a testa ba
 const HOSTS = new Set<Beast>(['pettirosso', 'cinciallegra']);
 
 /** Chi fa scappare chi, e da che distanza. Con `sly` solo chi è già stato puntato se ne accorge. */
-const FOES: Partial<Record<Beast, { near: number; of: Beast[]; sly: Beast[] }>> = {
+export const FOES: Partial<Record<Beast, { near: number; of: Beast[]; sly: Beast[] }>> = {
   topo: { near: 6.5, of: ['volpe', 'cicogna'], sly: ['allocco', 'biscia', 'corvo', 'vipera'] },
   lepre: { near: 13, of: ['volpe', 'lupo'], sly: ['aquila'] },
   capriolo: { near: 19, of: ['lupo'], sly: [] },
@@ -836,7 +837,7 @@ export class Fauna {
     const asleep = SLEEP.test(a.state);
     if (a.tail < 1) a.tail = Math.min(1, a.tail + DT / 260);
     if (a.fear > 0) a.fear = Math.max(0, a.fear - DT / 110);
-    if (a.breath < 1 && a.state !== 'fugge') a.breath = Math.min(1, a.breath + DT / 26);
+    if (a.breath < 1 && a.state !== 'fugge' && !(PENSA.has(a.kind) && a.target && a.vel > v.run * 0.55)) a.breath = Math.min(1, a.breath + DT / 26);
     if (a.seeds) w.frutti.carry(w, a);
     if ((w.tick + a.id) % 10 === 0) w.salute.brush(w, a);
     // In letargo il corpo si raffredda e consuma pochissimo.
@@ -1404,6 +1405,7 @@ export class Fauna {
       return false;
     }
     const v = VERT[a.kind];
+    if (PENSA.has(a.kind)) return this.prudenza(a);
     const running = a.state === 'fugge';
     const { hunters, posts } = this;
     const [ax, ay] = [a.x, a.y];
@@ -1586,7 +1588,7 @@ export class Fauna {
    */
   private shun(a: Animal & { kind: Beast }): boolean {
     const dreads = DREADS[a.kind];
-    if (!dreads || hidden(a) || SLEEP.test(a.state)) return false;
+    if (!dreads || PENSA.has(a.kind) || hidden(a) || SLEEP.test(a.state)) return false;
     const w = this.w;
     const away = a.state === ALOOF;
     if ((w.tick + a.id) % 5 === 0) {
@@ -2674,7 +2676,10 @@ export class Fauna {
     let prey = a.target ? w.animal(a.target) : undefined;
     a.timer -= DT;
     if (prey && (prey.dead || hidden(prey))) prey = undefined;
-    if (prey && isBeast(prey) && !v.bird && a.state !== LOST && (w.tick + a.id) % 5 === 0) {
+    const pensa = PENSA.has(a.kind) && !!prey && isBeast(prey);
+    if (pensa && a.state !== LOST) {
+      if (!this.segue(a, prey as Animal & { kind: Beast })) prey = undefined;
+    } else if (prey && isBeast(prey) && !v.bird && a.state !== LOST && (w.tick + a.id) % 5 === 0) {
       // Una preda ferma nel folto sparisce: resta solo il punto dove la si è vista.
       const d = dist(prey.x - a.x, prey.y - a.y);
       // Chi le gira attorno al coperto non la vede nemmeno lui: la segue col naso.
@@ -2706,14 +2711,14 @@ export class Fauna {
         return;
       }
     }
-    if (prey && a.breath < 0.08 && !v.bird && !assalito(prey)) {
+    if (prey && !pensa && a.breath < 0.08 && !v.bird && !assalito(prey)) {
       // Il fiato è finito.
       prey = undefined;
       a.target = 0;
       a.timer = 7;
       a.state = 'riprende fiato';
     }
-    if (prey && a.timer <= 0) {
+    if (prey && !pensa && a.timer <= 0) {
       // Troppo lontana o troppo veloce: rinuncia e riprende fiato.
       prey = undefined;
       a.target = 0;
@@ -2784,35 +2789,39 @@ export class Fauna {
       if (provide && w.rng.chance(v.scraps * DT * 4)) a.cargo = 0.5;
       return;
     }
-    const d0 = dist(prey.x - a.x, prey.y - a.y);
-    const cat = a.kind === 'volpe' || a.kind === 'lupo' || a.kind === 'biscia' || a.kind === 'vipera';
-    const piano = AGGUATO[a.kind];
-    // Contro chi ha occhi per vederlo, il lupo e la volpe strisciano solo dove sono coperti.
-    const passo = piano && isBeast(prey) ? this.agguato(a, prey, d0, piano) : cat && d0 > (piano?.addosso ?? 3) && prey.state !== 'fugge' ? CREEP : '';
-    const stalking = passo !== '';
-    const trotta = passo === SPOTS;
-    // Il tempo di avvicinarsi non conta come inseguimento.
-    if (stalking && STALKS.has(a.kind)) a.timer += DT * (trotta ? 0.85 : 0.6);
-    a.state = trotta ? SPOTS : stalking ? CREEP : LABEL[a.kind] ?? 'punta una preda';
-    const run = trotta ? v.run * 0.6 : stalking && STALKS.has(a.kind) && d0 > 32 ? v.walk * 1.4 : stalking || a.kind === 'cicogna' ? v.walk * 0.9 : v.run * (v.bird ? 1 : 0.6 + 0.4 * Math.min(1, a.breath * 2.5));
-    if (!stalking && !v.bird) a.breath = Math.max(0, a.breath - DT / (WIND[a.kind] ?? 16));
-    if (!stalking && isBeast(prey) && VERT[prey.kind].mass > 0.04 && (v.mass > 0.5 || a.kind === 'allocco')) {
-      w.scene(`caccia-${prey.id}`, 6 + Math.min(4, VERT[prey.kind].mass), `${VERT[a.kind].article.replace(/^./, (c) => c.toUpperCase())} insegue ${VERT[prey.kind].article}: ${a.name} contro ${prey.name}`, prey);
+    if (PENSA.has(a.kind) && isBeast(prey)) {
+      if (!this.caccia(a, prey)) return;
+    } else {
+      const d0 = dist(prey.x - a.x, prey.y - a.y);
+      const cat = a.kind === 'volpe' || a.kind === 'lupo' || a.kind === 'biscia' || a.kind === 'vipera';
+      const piano = AGGUATO[a.kind];
+      // Contro chi ha occhi per vederlo, il lupo e la volpe strisciano solo dove sono coperti.
+      const passo = piano && isBeast(prey) ? this.agguato(a, prey, d0, piano) : cat && d0 > (piano?.addosso ?? 3) && prey.state !== 'fugge' ? CREEP : '';
+      const stalking = passo !== '';
+      const trotta = passo === SPOTS;
+      // Il tempo di avvicinarsi non conta come inseguimento.
+      if (stalking && STALKS.has(a.kind)) a.timer += DT * (trotta ? 0.85 : 0.6);
+      a.state = trotta ? SPOTS : stalking ? CREEP : LABEL[a.kind] ?? 'punta una preda';
+      const run = trotta ? v.run * 0.6 : stalking && STALKS.has(a.kind) && d0 > 32 ? v.walk * 1.4 : stalking || a.kind === 'cicogna' ? v.walk * 0.9 : v.run * (v.bird ? 1 : 0.6 + 0.4 * Math.min(1, a.breath * 2.5));
+      if (!stalking && !v.bird) a.breath = Math.max(0, a.breath - DT / (WIND[a.kind] ?? 16));
+      if (!stalking && isBeast(prey) && VERT[prey.kind].mass > 0.04 && (v.mass > 0.5 || a.kind === 'allocco')) {
+        w.scene(`caccia-${prey.id}`, 6 + Math.min(4, VERT[prey.kind].mass), `${VERT[a.kind].article.replace(/^./, (c) => c.toUpperCase())} insegue ${VERT[prey.kind].article}: ${a.name} contro ${prey.name}`, prey);
+      }
+      // Una preda grande non cade al primo contatto: si comincia a mordere.
+      if (a.kind === 'lupo' && isBeast(prey) && grossa(prey) && prey.z < 1.2 && d0 < (assalito(prey) ? 14 : braccio(a, prey, 0.6) + 0.8)) return this.lotta.assalta(w, a, prey);
+      let [gx, gy] = [prey.x, prey.y];
+      if (stalking && piano && isBeast(prey)) [gx, gy] = [a.tx, a.ty];
+      else if (a.kind === 'lupo' && d0 > 9 && d0 < 60) {
+        // Il branco si apre a ventaglio: chi insegue spinge, gli altri tagliano la strada.
+        const side = ((a.id % 3) - 1) * Math.min(0.75, d0 / 40);
+        const h = Math.atan2(prey.y - a.y, prey.x - a.x) + side;
+        gx = a.x + Math.cos(h) * d0;
+        gy = a.y + Math.sin(h) * d0;
+      }
+      const left = w.go(a, gx, gy, ANIMALS[a.kind].flies && (a.kind !== 'cicogna' || d0 > 14) ? prey.z + (d0 > 8 ? 6 : 0.4) : 0, run);
+      const d = gx === prey.x ? left : dist(prey.x - a.x, prey.y - a.y);
+      if (d > 1.3 || Math.abs(a.z - prey.z) > 3) return;
     }
-    // Una preda grande non cade al primo contatto: si comincia a mordere.
-    if (a.kind === 'lupo' && isBeast(prey) && grossa(prey) && prey.z < 1.2 && d0 < (assalito(prey) ? 14 : braccio(a, prey, 0.6) + 0.8)) return this.lotta.assalta(w, a, prey);
-    let [gx, gy] = [prey.x, prey.y];
-    if (stalking && piano && isBeast(prey)) [gx, gy] = [a.tx, a.ty];
-    else if (a.kind === 'lupo' && d0 > 9 && d0 < 60) {
-      // Il branco si apre a ventaglio: chi insegue spinge, gli altri tagliano la strada.
-      const side = ((a.id % 3) - 1) * Math.min(0.75, d0 / 40);
-      const h = Math.atan2(prey.y - a.y, prey.x - a.x) + side;
-      gx = a.x + Math.cos(h) * d0;
-      gy = a.y + Math.sin(h) * d0;
-    }
-    const left = w.go(a, gx, gy, ANIMALS[a.kind].flies && (a.kind !== 'cicogna' || d0 > 14) ? prey.z + (d0 > 8 ? 6 : 0.4) : 0, run);
-    const d = gx === prey.x ? left : dist(prey.x - a.x, prey.y - a.y);
-    if (d > 1.3 || Math.abs(a.z - prey.z) > 3) return;
     a.target = 0;
     let fast = CATCH[prey.kind] ?? 0.85;
     // Il branco chiude la fuga: più lupi, più probabilità.
@@ -2826,7 +2835,9 @@ export class Fauna {
       return;
     }
     if (prey.ill || prey.breath < 0.2) fast += 0.2;
-    if (w.rng.chance(clampP(fast * (1.6 - 0.6 * prey.genes.speed)))) {
+    const presa = w.rng.chance(clampP(fast * (1.6 - 0.6 * prey.genes.speed)));
+    if (pensa) impara(a, prey.kind, presa, this.attesa(a, prey as Animal & { kind: Beast }).allarme);
+    if (presa) {
       if (isBeast(prey)) {
         w.paura.catches++;
         w.paura.scare(prey.x, prey.y, 0.45);
@@ -2848,6 +2859,209 @@ export class Fauna {
       a.state = 'manca la preda';
       a.timer = 4;
     }
+  }
+  /** Cosa si aspetta da quella preda chi non ne sa altro che ciò che vede: la taglia, le zanne, la strada fino al rifugio. */
+  private attesa(a: Animal, b: Animal & { kind: Beast }): Attesa {
+    const foe = FOES[b.kind];
+    const grande = grossa(b);
+    return {
+      presa: grande ? Math.min(0.85, 0.42 + 0.9 * b.ferite + (mature(b) ? 0 : 0.25) + (b.ill ? 0.15 : 0)) : Math.min(0.9, (CATCH[b.kind] ?? 0.6) + (b.ill ? 0.2 : 0)),
+      pasto: Math.min(1, 0.35 + 0.16 * VERT[b.kind].mass) * (this.appetite(a as Animal & { kind: Beast }, b) > 0 ? 1 : 0),
+      allarme: (foe?.near ?? 10) * 2.1,
+      arma: b.kind === 'cinghiale' && mature(b) ? 0.35 : b.kind === 'orso' ? 0.8 : 0.03,
+      scampo: b.kind === 'marmotta' ? 32 : b.kind === 'scoiattolo' ? 14 : b.kind === 'camoscio' ? 120 : Infinity,
+    };
+  }
+  /** Tiene il filo di una preda con occhi, orecchie e naso. Falso se l'ha persa. */
+  private segue(a: Animal & { kind: Beast }, prey: Animal & { kind: Beast }): boolean {
+    const w = this.w;
+    const c = cervello(a);
+    if (c.traccia?.id !== prey.id) {
+      c.traccia = null;
+      c.scelta = null;
+    }
+    const d = dist(prey.x - a.x, prey.y - a.y);
+    if (c.traccia && d > ACCANTO && (w.tick + a.id) % 3) {
+      immagina(c.traccia, DT);
+      return true;
+    }
+    const prima = c.traccia?.corre ?? 0;
+    const ferma = prey.state === HIDING || prey.state === STILL;
+    if (d < ACCANTO * 0.6 || w.vista.vede(a, prey)) percepisce(w, a, prey, 'vista', DT * (c.traccia ? 3 : 1));
+    else if (!ferma && d < 16) percepisce(w, a, prey, 'udito', DT * 3);
+    // Il naso segue chi si muove, e una ferita aperta da più lontano. Chi sta immobile nel folto quasi non lascia odore.
+    else if (d < (ferma ? 7 : 34 + 60 * prey.ferite) * a.genes.sense) percepisce(w, a, prey, 'olfatto', DT * 3);
+    else {
+      // Basta che la veda uno del branco.
+      const amico = this.hunters.find((m) => m !== a && m.kind === a.kind && m.home === a.home && m.target === prey.id && (m.cervello?.traccia?.sicuro ?? 0) > 0.9 && dist(m.x - a.x, m.y - a.y) < 90);
+      if (amico) percepisce(w, a, prey, 'branco', DT * 3);
+      else if (c.traccia) immagina(c.traccia, DT);
+      else {
+        // L'ha appena scelta, quindi un indizio l'ha avuto: parte da lì, senza esserne sicuro.
+        percepisce(w, a, prey, 'olfatto', DT);
+        c.traccia!.sicuro = 0.7;
+      }
+    }
+    const t = c.traccia!;
+    if (t.corre > 0 && !prima && t.come === 'vista') scoperto(a, prey.kind, d, this.attesa(a, prey).allarme);
+    // Arrivato dove credeva che fosse, non c'è: o non ci crede più.
+    if (t.sicuro > 0.2 && (t.sicuro > 0.65 || dist(t.x - a.x, t.y - a.y) > 4)) return true;
+    a.tx = t.x;
+    a.ty = t.y;
+    a.state = LOST;
+    a.target = 0;
+    a.timer = 9 + dist(t.x - a.x, t.y - a.y) / (VERT[a.kind].run * 0.5);
+    impara(a, prey.kind, false, this.attesa(a, prey).allarme);
+    c.traccia = null;
+    c.scelta = null;
+    c.idee = [];
+    return false;
+  }
+  /** Il lupo pensa e si muove. Vero se ha la preda sotto i denti. */
+  private caccia(a: Animal & { kind: Beast }, prey: Animal & { kind: Beast }): boolean {
+    const w = this.w;
+    const v = VERT[a.kind];
+    const c = cervello(a);
+    if (!c.traccia || c.traccia.id !== prey.id) if (!this.segue(a, prey)) return false;
+    const t = c.traccia!;
+    const vera = dist(prey.x - a.x, prey.y - a.y);
+    const d0 = dist(t.x - a.x, t.y - a.y);
+    if (grossa(prey) && prey.z < 1.2 && vera < (assalito(prey) ? 14 : braccio(a, prey, 0.6) + 0.8)) {
+      this.lotta.assalta(w, a, prey);
+      return false;
+    }
+    // Vicino si decide in fretta, lontano c'è tempo.
+    if (!c.scelta || w.time - c.t > (d0 < 25 ? 0.3 : 0.6)) {
+      const soci: Compagno[] = this.hunters.filter((m) => m !== a && m.kind === a.kind && m.target === prey.id && dist(m.x - prey.x, m.y - prey.y) < 90).slice(0, 4);
+      // Giudica il riparo da dove crede che sia lei, non da dove è davvero.
+      const ombra: Animal = { ...a, state: CREEP, moving: true, z: 0 };
+      const lei: Animal = { ...prey, x: t.x, y: t.y };
+      const idea = progetta(w, a, this.attesa(a, prey), soci,
+        (x, y) => {
+          ombra.x = x;
+          ombra.y = y;
+          return !w.vista.vede(lei, ombra);
+        },
+        (x, y) => w.inside(x, y, 9) && w.firm(x, y));
+      if (!idea) {
+        // Non ne vale la pena: lo decide lui, non un orologio.
+        // Insegna qualcosa solo una caccia tentata davvero.
+        if (t.corre > 0.4 && a.breath < 0.75) impara(a, prey.kind, false, this.attesa(a, prey).allarme);
+        c.no = prey.id;
+        c.finoA = w.time + 18;
+        c.traccia = null;
+        a.target = 0;
+        a.timer = 4;
+        a.state = a.breath < 0.5 ? 'riprende fiato' : RINUNCIA;
+        a.moving = false;
+        return false;
+      }
+    }
+    const s = c.scelta!;
+    const fugge = t.corre > 0.4;
+    a.timer = 9;
+    a.state = s.passo < 0.05 ? ASPETTA : s.basso ? CREEP : fugge || s.passo > 0.9 ? LABEL[a.kind]! : SPOTS;
+    const spinta = Math.min(s.passo, fiatone(a.breath));
+    a.breath = clampP2(a.breath + Math.min(0, respiro(a.kind, s.passo)) * DT, 0, 1);
+    a.energy -= brucia(s.passo) * DT;
+    if (s.passo > 0.7 && VERT[prey.kind].mass > 0.04) w.scene(`caccia-${prey.id}`, 6 + Math.min(4, VERT[prey.kind].mass), `${v.article.replace(/^./, (l) => l.toUpperCase())} insegue ${VERT[prey.kind].article}: ${a.name} contro ${prey.name}`, prey);
+    if (s.passo < 0.05) {
+      a.moving = false;
+      a.vel = 0;
+      a.dir += Math.atan2(Math.sin(Math.atan2(t.y - a.y, t.x - a.x) - a.dir), Math.cos(Math.atan2(t.y - a.y, t.x - a.x) - a.dir)) * 0.2;
+      return false;
+    }
+    // A un passo dai denti si va dritti addosso.
+    const [gx, gy] = d0 < 7 ? [t.x, t.y] : [a.x + Math.cos(s.verso) * Math.max(12, d0), a.y + Math.sin(s.verso) * Math.max(12, d0)];
+    w.go(a, gx, gy, 0, v.run * spinta);
+    sente(a, s.passo);
+    return dist(prey.x - a.x, prey.y - a.y) <= 1.3 && Math.abs(a.z - prey.z) <= 3;
+  }
+
+  /** Chi potrebbe essere mangiato: si guarda intorno, si fa un'idea del pericolo e sceglie. Falso se può pensare ad altro. */
+  private prudenza(a: Animal & { kind: Beast }): boolean {
+    const w = this.w;
+    const foes = FOES[a.kind]!;
+    const c = cervello(a);
+    const corre = a.state === 'fugge';
+    const via = corre || a.state === ALOOF;
+    const attento = via || a.state === STILL || a.state === HIDING;
+    const chi = c.traccia;
+    const dChi = chi ? dist(chi.x - a.x, chi.y - a.y) : Infinity;
+    if ((w.tick + a.id) % (dChi < 30 ? 1 : dChi < 90 ? 2 : 5) === 0) {
+      let foe: Animal | undefined;
+      let least = Infinity;
+      for (const b of this.hunters) {
+        const dx = b.x - a.x;
+        if (dx > 130 || dx < -130 || b === a || b.dead || b.gone) continue;
+        const k = b.kind as Beast;
+        const d = dist(dx, b.y - a.y);
+        if (d > 130 || !(foes.of.includes(k) || k === 'orso' || (foes.sly.includes(k) && b.target === a.id && b.moving)) || hidden(b) || SLEEP.test(b.state) || b.age < VERT[k].wean) continue;
+        const conta = d / w.mente.knows(w, a, b) / (b.id === chi?.id ? 1.3 : 1);
+        if (conta >= least) continue;
+        // Chi non sta scappando ha altro da fare: da lontano se ne accorge solo se quello si muove allo scoperto e lui alza la testa.
+        const attenzione = attento ? 1 : (a.genes.sense * (0.75 + 0.5 * a.fear) * (1 + 0.05 * Math.min(6, a.band))) / (1 + (d / 60) ** 2);
+        const sentito = d * (b.state === CREEP ? 1.25 + 1.3 * w.paura.cover(w, b.x, b.y) : 1) < foes.near * 0.6 * a.genes.sense;
+        if (!sentito && (!w.vista.vede(a, b) || !w.rng.chance(clampP2(attenzione, 0.03, 1)))) continue;
+        least = conta;
+        foe = b;
+      }
+      if (foe) {
+        const nuovo = chi?.id !== foe.id;
+        percepisce(w, a, foe, 'vista', DT);
+        if (nuovo) {
+          this.warn(a, foe);
+          w.mente.sight(w, a, foe);
+        }
+      } else if (chi) immagina(chi, DT * (dChi < 30 ? 1 : dChi < 90 ? 2 : 5));
+      if (c.traccia && c.traccia.sicuro < 0.25) {
+        c.traccia = null;
+        c.scelta = null;
+        c.idee = [];
+      }
+    }
+    const t = c.traccia;
+    const cover = via || a.state === 'corre al riparo' ? w.paura.cover(w, a.x, a.y) : 0;
+    if (!t) {
+      if (a.state === ALOOF) return this.calm(a);
+      return this.recover(a, cover);
+    }
+    const d = dist(t.x - a.x, t.y - a.y);
+    if (!c.scelta || w.time - c.t > (d < 14 ? 0.18 : d < 50 ? 0.4 : 0.8)) {
+      // Se i vicini scappano, un motivo c'è.
+      let panico = 0;
+      for (const b of this.others(a.kind)) if (b !== a && b.state === 'fugge' && dist(b.x - a.x, b.y - a.y) < 40) panico = Math.min(1, panico + 0.5);
+      decideFuga(w, a, { folto: (x, y) => (w.inside(x, y, 4) ? w.paura.cover(w, x, y) : 0), passa: (x, y) => w.inside(x, y, 9) && w.firm(x, y), teme: (x, y) => (w.inside(x, y, 4) ? w.mente.fear(w, a, x, y) : 1) }, panico);
+    }
+    const s = c.scelta!;
+    if (s.nome === NONFUGGE) {
+      if (attento) this.calm(a);
+      return false;
+    }
+    if (a.errand) a.errand = null;
+    if (s.passo < 0.05) {
+      a.state = STILL;
+      a.moving = false;
+      a.vel = 0;
+      a.timer = 3;
+      a.fear = Math.min(1, a.fear + DT * 0.05);
+      return true;
+    }
+    if (!via) {
+      a.fear = Math.min(1, a.fear + (s.passo > 0.6 ? 0.35 : 0.12));
+      a.target = 0;
+      a.crush = 0;
+      a.rival = 0;
+      const cacciato = w.animal(t.id)?.target === a.id;
+      if (cacciato) w.paura.scare(a.x, a.y, 0.14);
+      if (s.passo > 0.6) w.mente.remember(w, a, { of: 'pericolo', what: cacciato ? 'inseguito' : 'avvisato', x: a.x, y: a.y, who: t.id, name: t.name, kind: t.kind, force: cacciato ? 0.95 : 0.5 });
+    }
+    a.state = s.passo > 0.6 ? 'fugge' : ALOOF;
+    a.breath = clampP2(a.breath + (a.state === 'fugge' ? respiro(a.kind, s.passo) : 0) * DT, 0, 1);
+    a.energy -= brucia(s.passo) * DT;
+    w.go(a, a.x + Math.cos(s.verso) * 14, a.y + Math.sin(s.verso) * 14, 0, VERT[a.kind].run * Math.min(s.passo, 0.62 + 0.38 * Math.min(1, a.breath * 2.2)));
+    sente(a, s.passo);
+    return true;
   }
   /**
    * Come ci si avvicina a una preda che può voltarsi: di soppiatto solo dove lei non può vederlo, dietro un dosso, i tronchi,
@@ -2915,7 +3129,7 @@ export class Fauna {
     this.conta(a);
     const viste: [number, Animal][] = [];
     for (const kind of PREDE[a.kind]!) for (const b of this.others(kind)) {
-      if (b === a || b.dead || b.gone || hidden(b)) continue;
+      if (b === a || b.dead || b.gone || hidden(b) || (a.cervello?.no === b.id && w.time < a.cervello.finoA)) continue;
       const d = dist(b.x - a.x, b.y - a.y);
       let s = this.appetite(a, b) / (30 + d);
       if (s <= 0 || d > w.vista.portata(a, b)) continue;
@@ -2929,7 +3143,7 @@ export class Fauna {
     if (a.kind === 'lupo') for (const m of this.hunters) {
       if (m === a || m.kind !== 'lupo' || m.home !== a.home || !m.target || dist(m.x - a.x, m.y - a.y) > 170) continue;
       const b = w.animal(m.target);
-      if (b && !b.dead && !hidden(b) && this.appetite(a, b) > 0.5) return b;
+      if (b && !b.dead && !hidden(b) && this.appetite(a, b) > 0.5 && !(a.cervello?.no === b.id && w.time < a.cervello.finoA)) return b;
     }
     // Dalla più invitante in giù, la prima che si vede: tirare la linea costa, e quasi sempre ne basta una.
     viste.sort((p, q) => q[0] - p[0] || p[1].id - q[1].id);
@@ -2967,7 +3181,7 @@ export class Fauna {
     this.conta(a);
     for (const kind of PREDE[a.kind] ?? []) {
       for (const b of this.others(kind)) {
-        if (b.dead || hidden(b)) continue;
+        if (b.dead || hidden(b) || (a.cervello?.no === b.id && this.w.time < a.cervello.finoA)) continue;
         const dx = b.x - a.x;
         if (dx > r || dx < -r) continue;
         const d = dist(dx, b.y - a.y);
@@ -3223,6 +3437,7 @@ const CLIFF = 0.5;
 const UP = 'al sicuro su un tronco';
 export { CREEP };
 export const SPOTS = 'ha visto una preda e accorcia le distanze';
+export const RINUNCIA = 'lascia perdere: non ne vale la pena';
 const STANDS = 'si alza in piedi e affronta i lupi';
 /** Chi caccia a terra, con gli occhi e col naso, su tutto l'orizzonte. */
 const STALKS = new Set<Beast>(['lupo', 'volpe']);

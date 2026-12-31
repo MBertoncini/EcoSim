@@ -413,3 +413,18 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 @media (prefers-reduced-motion: reduce) { .voce-narrante, .invito { animation: none; } }
 .buco { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(var(--w) var(--h) at var(--x) var(--y), transparent 0 86%, rgb(66 42 24 / .55) 97%, #3a2516 108%, #20140c 150%, #120b07 230%); }
 .buco[hidden] { display: none; }
+
+/* Il cervello di chi si sta guardando */
+.cartellino.largo { width: 342px; max-height: calc(100vh - 36px); overflow-y: auto; z-index: 2; }
+.pensieri canvas { display: block; width: 100%; aspect-ratio: 300 / 170; }
+.pensieri h3 { font: italic 400 15px/1.2 var(--title); color: var(--ink-2); margin: 0 0 3px; }
+.pensieri .arriva { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 6px 0 10px; min-height: 132px; align-content: start; }
+.pensieri ul, .pensieri ol { list-style: none; margin: 0; padding: 0; }
+.pensieri ul li { font-size: 14px; line-height: 1.2; padding: 1px 0 4px; background: linear-gradient(var(--tinta), var(--tinta)) left bottom 1px / var(--quanto) 2.5px no-repeat; }
+.pensieri ul .niente { color: var(--ink-2); background: none; }
+.pensieri .crede { margin: 0 0 8px; line-height: 1.25; }
+.pensieri .strade li { position: relative; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 3px 7px; margin-bottom: 2px; background: linear-gradient(var(--paper-2), var(--paper-2)) left / var(--quanto) 100% no-repeat; }
+.pensieri .strade small { font-size: 13px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pensieri .strade .scelta { font-weight: 700; box-shadow: inset 0 -2px 0 var(--red); }
+.pensieri .sa { margin: 8px 0 0; color: var(--ink-2); line-height: 1.25; }
+@media (max-width: 760px) { .cartellino.largo { width: auto; max-height: 56vh; } .pensieri canvas { max-width: 260px; margin: 0 auto; } }

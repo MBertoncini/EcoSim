@@ -1,4 +1,5 @@
 import { SIZE, type Renderer } from '../render/renderer.ts';
+import { immaginate } from './cervello.ts';
 import { isBeast } from '../sim/fauna.ts';
 import { PERDUTO, vivo, type Ricordo, type Tema } from '../sim/mente.ts';
 import { VERT, type Beast, type Kind } from '../sim/species.ts';
@@ -383,7 +384,8 @@ export class Nuvole {
     this.g = this.canvas.getContext('2d')!;
   }
 
-  draw(w: World, r: Renderer, k: number, now: number): void {
+  /** `pensa`: di chi si guarda il cervello. Le strade che immagina prendono il posto dei ricordi. */
+  draw(w: World, r: Renderer, k: number, now: number, pensa = 0): void {
     if (w !== this.world) {
       this.world = w;
       this.open.clear();
@@ -398,7 +400,10 @@ export class Nuvole {
     g.clearRect(0, 0, r.width, r.height);
     this.segnala(w, r, k);
     const chosen = r.selected ? w.animal(r.selected) : undefined;
-    if (chosen && isBeast(chosen) && !hidden(chosen)) this.chart(w, r, chosen, k);
+    if (chosen && isBeast(chosen) && !hidden(chosen)) {
+      if (pensa === chosen.id) immaginate(g, chosen, (x, y) => r.toScreen(x, y), r.toScreen(chosen.px + (chosen.x - chosen.px) * k, chosen.py + (chosen.y - chosen.py) * k, chosen.pz + (chosen.z - chosen.pz) * k));
+      else this.chart(w, r, chosen, k);
+    }
 
     const at = (a: Animal): [number, number] => r.toScreen(a.px + (a.x - a.px) * k, a.py + (a.y - a.py) * k, a.pz + (a.z - a.pz) * k);
     const seen: { a: Animal; x: number; y: number; first: boolean }[] = [];
