@@ -80,7 +80,7 @@ const CALA = 1 / 15;
 const PORTA = 4.4;
 /** Quanto in fretta ci si alza battendo le ali, e quanto costa ogni unità guadagnata così. */
 const BATTE = 3;
-const FATICA = 0.0016;
+const FATICA = 0.001;
 /** Oltre non serve: da lì vede già tutta la valle. */
 const TETTO = 46;
 
