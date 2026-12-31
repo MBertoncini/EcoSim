@@ -73,7 +73,7 @@ export interface Menu {
   /** L'ultima casa con dei piccoli che ha fiutato. */
   casa: number;
 }
-const nuovo = (): Menu => ({ t: -9, meta: null, odori: [], pericolo: null, fuga: null, ex: 0, ey: 0, salto: null, attento: -9, ax: -999, ay: -999, at: -999, giro: 0.007, no: 0, finoA: 0, casa: 0 });
+const nuovo = (): Menu => ({ t: -9, meta: null, odori: [], pericolo: null, fuga: null, ex: 0, ey: 0, salto: null, attento: -9, ax: -999, ay: -999, at: -999, giro: 0.0045, no: 0, finoA: 0, casa: 0 });
 export const menu = (a: Animal): Menu => (cervello(a).menu ??= nuovo());
 export const SCEGLIE = new Set<Kind>(['volpe', 'orso']);
 
@@ -136,10 +136,10 @@ const RIZZA = 'si alza in piedi e affronta i lupi';
 const FRAPPONE = 'si mette davanti ai piccoli';
 export const TANA = 'trattiene il fiato nella tana';
 /** Fin dove la volpe sente un topo che si muove, e fin dove sa saltare. */
-const ORECCHIO = 62;
+const ORECCHIO = 78;
 const SALTO = 14;
 /** Quanto è largo ciò che copre con le zampe davanti, quando atterra. */
-const ZAMPE = 1.7;
+const ZAMPE = 2;
 
 export class Golosi {
   /** Balzi tentati e riusciti, contese vinte e perse: la vita di volpi e orsi in numeri. */
@@ -195,7 +195,7 @@ export class Golosi {
     };
 
     // Carne: l'odore di una carcassa va lontano, e chi c'è già attorno decide quanto costa.
-    const nasoCarne = (orso ? 190 : 105) * acuto;
+    const nasoCarne = (orso ? 190 : 90) * acuto;
     w.corpses.forEach((o) => {
       if (o.meat <= 0.03) return;
       const d = dist(o.x - a.x, o.y - a.y);
@@ -294,7 +294,7 @@ export class Golosi {
     // Andare in giro, e fermarsi a sentire: quanto valgono dipende da cosa si aspetta di scoprire.
     if (!orso) di('cerca', 'cercare altrove', 0, a.x, a.y, 'istinto', 0.2, Math.min(1, m.giro * 40), 1, 40);
     const nuovoQui = clamp(1 - Math.exp(-dist(a.x - m.ax, a.y - m.ay) / 55) + (w.time - m.at) / 160);
-    if (w.time > m.attento) di('sente', orso ? 'alzarsi in piedi ad annusare' : 'fermarsi ad ascoltare', 0, a.x, a.y, 'istinto', 0.2, orso ? 0.4 : 0.36, 0.42 * nuovoQui * (w.rain > 0 ? 0.6 : 1), 14);
+    if (w.time > m.attento) di('sente', orso ? 'alzarsi in piedi ad annusare' : 'fermarsi ad ascoltare', 0, a.x, a.y, 'istinto', 0.2, orso ? 0.4 : 0.28, 0.42 * nuovoQui * (w.rain > 0 ? 0.6 : 1), 14);
     return out;
   }
   /** Una carcassa non ha un numero: la riconosce da dov'è. */
@@ -408,8 +408,8 @@ export class Golosi {
       return;
     }
     const fermo = m.meta && /^mangia/.test(a.state);
-    if (!m.meta || w.time - m.t > (fermo ? 4 : 1.7)) {
-      if (m.meta?.fonte === 'cerca') m.giro += 0.04 * (0.006 - m.giro);
+    if (!m.meta || w.time - m.t > (fermo ? 4 : m.meta.fonte === 'cerca' ? 0.9 : 1.7)) {
+      if (m.meta?.fonte === 'cerca') m.giro += 0.04 * (0.004 - m.giro);
       this.pesa(a, m, provide);
     }
     for (let prove = 0; prove < 3 && m.meta; prove++) {
@@ -582,7 +582,7 @@ export class Golosi {
       t.corre = prey.state === 'fugge' ? t.corre + DT : 0;
     } else {
       t.vx = t.vy = 0;
-      t.sicuro *= Math.exp(-DT / 9);
+      t.sicuro *= Math.exp(-DT / 18);
     }
     if (t.sicuro > 0.2 && d < 90) return true;
     impara(a, 'topo', false, 9);
@@ -624,9 +624,12 @@ export class Golosi {
     a.timer = 9;
     if (s.nome === BALZO) {
       // In aria comanda la gravità: più è lontano, più deve salire e più a lungo resta su.
-      m.salto = { x0: a.x, y0: a.y, x: t.x, y: t.y, t: 0, dura: 0.5 + 0.026 * d, alto: 2.6 + 0.3 * d };
+      // E mira dove il topo sarà quando ricade, non dove l'ha sentito adesso.
+      const dura = 0.5 + 0.026 * d;
+      const conta = 0.85 * dura * t.sicuro;
+      m.salto = { x0: a.x, y0: a.y, x: t.x + t.vx * conta, y: t.y + t.vy * conta, t: 0, dura, alto: 2.6 + 0.3 * d };
       a.state = BALZA;
-      a.dir = verso(a, t.x, t.y);
+      a.dir = verso(a, m.salto.x, m.salto.y);
       this.balzi++;
       return false;
     }
