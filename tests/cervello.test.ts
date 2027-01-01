@@ -80,8 +80,9 @@ test('caccia vera: il lupo affamato insegue credendo a ciò che percepisce, e il
 });
 
 test('un salvataggio di prima, senza cervello, si apre e va avanti', () => {
-  const vecchio = structuredClone(snapshot(new World('vista', 1))) as { animals?: Record<string, unknown>[] };
-  for (const a of vecchio.animals ?? []) delete a.cervello;
+  const vecchio = structuredClone(snapshot(new World('vista', 1))) as unknown as { world: { animals: Record<string, unknown>[] } };
+  expect(vecchio.world.animals.length).toBeGreaterThan(0);
+  for (const a of vecchio.world.animals) delete a.cervello;
   const n = restore(vecchio as never);
   for (let i = 0; i < 50; i++) n.step();
   expect(n.animals.every((a) => a.cervello !== undefined)).toBe(true);

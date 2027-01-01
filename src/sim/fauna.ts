@@ -163,7 +163,8 @@ const JUICY = /^(bruca|mangia (more|mirtilli|cinorrodi|bacche))/;
 const CAVERS = new Set<Beast>(['orso', 'lupo', 'volpe']);
 /** Più di quanto chiunque possa spostarsi in un passo. */
 const LEAP = 40;
-const HUNTERS = new Set(Object.values(FOES).flatMap((f) => [...f.of, ...f.sly]));
+/** Dell'orso nessuno è la preda abituale, ma chi lo vede arrivare deve accorgersene. */
+const HUNTERS = new Set<Beast>(['orso', ...Object.values(FOES).flatMap((f) => [...f.of, ...f.sly])]);
 /** Chi deve guardarsi da ogni cacciatore. */
 const PREYS = new Map([...HUNTERS].map((h) => [h as string, (Object.keys(FOES) as Beast[]).filter((k) => FOES[k]!.of.includes(h) || FOES[k]!.sly.includes(h))]));
 /** Davanti a una carcassa mangia prima il più grosso. */
