@@ -124,7 +124,7 @@ export const promette = (t: Tree): number => (t.state === 'secco' ? 2.5 : t.age 
 const legno = (t: Tree): string => (t.state === 'secco' ? 'tronco secco' : `${t.age / t.maxAge > 0.6 ? 'vecchi' : 'giovan'}${t.sp === 0 || t.sp === 1 ? (t.age / t.maxAge > 0.6 ? 'a' : 'e') : t.age / t.maxAge > 0.6 ? 'o' : 'e'} ${['quercia', 'betulla', 'abete', 'ginepro'][t.sp]}`);
 
 /** Quanto un posto più o meno vivo cambia i bocconi piccoli della cicogna, e quanto si aspetta in tutto al secondo. */
-const vivace = (resa: number): number => 0.4 + 0.75 * Math.min(1.8, resa);
+const vivace = (resa: number): number => 0.25 + 0.85 * Math.min(1.8, resa);
 const rende = (resa: number): number => resa * 0.009 + VERT.cicogna.scraps * 0.35 * vivace(resa);
 
 export class Becchi {
@@ -161,7 +161,7 @@ export class Becchi {
       const paura = clamp(rischio + 0.3 * w.mente.fear(w, a, x, y));
       const utile = provide ? Math.max(serve(w, a, resa), 0.8 * resa) : serve(w, a, resa);
       // Alla cicogna il viaggio costa poco: plana, e le ali le tiene su l’aria.
-      const fatica = fonte === 'prato' ? tempo - 0.6 * (d / passo) : tempo;
+      const fatica = fonte === 'prato' ? tempo - 0.85 * (d / passo) : tempo;
       let vale = ((utile * riesce) / (tempo + 5)) * 24 - (fatica / v.drain) * 0.3 - tieni * 0.3 * paura;
       if (b.meta?.fonte === fonte && b.meta.id === id) vale += 0.02 * a.genes.firm + 0.1 * Math.max(0, vale);
       out.push({ fonte, nome, id, x, y, z, come, forza: clamp(forza), resa, riesce: clamp(riesce), tempo, rischio: paura, vale, dice: d > 9 ? `a ${Math.round(d)} passi, ${dice}` : dice });
@@ -276,7 +276,8 @@ export class Becchi {
   /** La cicogna confronta il posto dove cammina con le altre rive che conosce. */
   private cicogna(a: Bestia, b: Becco, di: Parameters<Becchi['bacche']>[1]): void {
     const { w } = this;
-    const ORIZZONTE = 45;
+    // Quanto lontano guarda, in secondi: su un pasto solo nessun viaggio si ripagherebbe.
+    const ORIZZONTE = 90;
     const suo = this.posto(b, b.qui);
     const resa = suo ? suo.resa : 0.5;
     const altre = (x: number, y: number): number => w.fauna.others('cicogna').filter((o) => o !== a && !o.dead && o.z < 2 && dist(o.x - x, o.y - y) < 42).length;
@@ -289,7 +290,7 @@ export class Becchi {
       // Ciò che ricorda sbiadisce verso il solito: dopo un po' una riva magra merita un'altra occasione.
       const q = noto ? b.solito + (noto.resa - b.solito) * Math.exp(-(w.time - noto.t) / 240) : b.solito * (0.95 + 0.3 * sorte(i, a.id));
       const folla = altre(...punto);
-      di('prato', noto ? 'volare a una riva che conosce' : 'volare a una riva mai provata', i + 1, punto[0], punto[1], 0, noto ? 'memoria' : 'vista', clamp(q), rende(q / (1 + 0.35 * folla)) * ORIZZONTE, noto ? 0.9 : 0.8, ORIZZONTE + 3, folla ? 'ma c’è già un’altra cicogna' : noto ? (noto.resa > b.solito ? 'l’altra volta c’erano rane' : 'l’altra volta c’era poco') : 'non sa cosa troverà');
+      di('prato', noto ? 'volare a una riva che conosce' : 'volare a una riva mai provata', i + 1, punto[0], punto[1], 0, noto ? 'memoria' : 'vista', clamp(q), rende(q / (1 + 0.35 * folla)) * ORIZZONTE, noto ? 0.97 : 0.92, ORIZZONTE + 3, folla ? 'ma c’è già un’altra cicogna' : noto ? (noto.resa > b.solito ? 'l’altra volta c’erano rane' : 'l’altra volta c’era poco') : 'non sa cosa troverà');
     }
   }
 
@@ -400,8 +401,9 @@ export class Becchi {
       if (k) w.go(a, a.x + (a.x - k.x), a.y + (a.y - k.y), 1.5, VERT[a.kind].run * 0.8);
       return;
     }
+    // In planata non guarda l'erba sotto di sé: chi si è alzato per un'altra riva ci arriva.
     const viaggio = b.meta && (b.meta.fonte === 'prato' || b.meta.fonte === 'tronco') && a.moving;
-    if (!b.meta || w.time - b.t > (viaggio ? 4 : /^mangia/.test(a.state) ? 3 : 1.5)) this.pesa(a, b, provide);
+    if (!b.meta || w.time - b.t > (viaggio ? (b.meta.fonte === 'prato' ? 40 : 4) : /^mangia/.test(a.state) ? 3 : 1.5)) this.pesa(a, b, provide);
     for (let prove = 0; prove < 3 && b.meta; prove++) {
       if (this.esegue(a, b, b.meta, provide)) return;
       // Non c'era, o non c'è più: per un po' non ci ripensa, e guarda il resto.
@@ -571,8 +573,9 @@ export class Becchi {
 
   private cammina(a: Bestia, b: Becco, provide: boolean): boolean {
     const { w } = this;
+    // Sta scendendo a cercare qui: non va da nessun'altra parte, e non deve dirlo.
     if (a.z > 0.5) {
-      a.state = ALZATA;
+      a.state = 'passeggia in cerca di rane e pesci';
       w.go(a, a.x + Math.cos(a.dir) * 4, a.y + Math.sin(a.dir) * 4, 0, VERT.cicogna.walk);
       return true;
     }

@@ -27,7 +27,7 @@ def volo_battuto(sp, b, VOLO, t, x0=0., z0=0., beta=0., chiude=0.):
 
 # ---------------------------------------------------------------- il passo
 PASSI = dict(cicogna=dict(passo=.80, T=1.30, terra=.64, alto=.115, largo=.030, suolo=.0062, tarso=(-62,-118,-172,-96), piede=(4,-34,-82,-8), pos=.452, avanti=.045, dondola=.010),
-             corvo=dict(passo=.22, T=.50, terra=.62, alto=.026, largo=.019, suolo=.0045, tarso=(-46,-92,-132,-72), piede=(4,-38,-80,-6), pos=.144, avanti=.038, dondola=.005))
+             corvo=dict(passo=.25, T=.56, terra=.62, alto=.014, largo=.019, suolo=.0045, tarso=(-46,-92,-132,-72), piede=(4,-38,-80,-6), pos=.157, avanti=.042, dondola=.005))
 def passo(chi, ferma, u):
     c = PASSI[chi]; v = c['passo']/c['T']; D = c['terra']; base = ferma(u); el0 = list(base['collo'])
     def piede(t, z, q):
