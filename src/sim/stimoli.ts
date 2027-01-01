@@ -1,4 +1,6 @@
 import { PENSA_ACQUA, stimoliAcqua } from './cervelli/insetti-acqua.ts';
+import { PICCOLI, sensazioniPiccole } from './cervelli/piccoli.ts';
+import { sensazioniEco } from './cervelli/pipistrello.ts';
 import { RAPACI, stimoliRapaci } from './cervelli/rapaci.ts';
 import { UNGULATI, sensazioni } from './cervelli/ungulati.ts';
 import { FOES } from './fauna.ts';
@@ -107,6 +109,8 @@ export function stimoli(w: World, a: Animal): Stimolo[] {
     if (a.recall) di('luogo', 'un ricordo che torna', 0.8, 'memoria');
     if (a.errand) di('luogo', 'un posto che conosce', 0.6, 'memoria');
     if (UNGULATI.has(a.kind)) sensazioni(w, a, di);
+    if (PICCOLI.has(a.kind)) sensazioniPiccole(w, a, di);
+    if (a.kind === 'pipistrello') sensazioniEco(w, a, di);
   }
   return out;
 }

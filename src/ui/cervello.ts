@@ -1,5 +1,6 @@
 import { UNGULATI } from '../sim/cervelli/ungulati.ts';
 import { LASCIA, NONFUGGE, PENSA } from '../sim/cervello.ts';
+import type { Sonar } from '../sim/cervelli/pipistrello.ts';
 import { RAPACI, credenza, siSente } from '../sim/cervelli/rapaci.ts';
 import { ANIMALS, VERT, type Kind } from '../sim/species.ts';
 import { accese, stimoli, type Gruppo, type Zona } from '../sim/stimoli.ts';
@@ -279,6 +280,32 @@ export class Pensieri {
   }
 }
 
+/** Il mondo del pipistrello: un cerchio per ogni eco, tanto più netto quanto più ci conta, e una tacca dove ha sentito un ramo. */
+function echi(g: Ctx, s: Sonar, scelta: number | undefined, punto: (x: number, y: number, z?: number) => [number, number]): void {
+  g.lineWidth = 2;
+  for (const e of s.echi) {
+    const [x, y] = punto(e.x, e.y, e.z);
+    if (x < -1e4) continue;
+    g.strokeStyle = e.id === scelta ? '#d9a520' : '#a9b8d8';
+    for (let i = 0; i < 3; i++) {
+      g.globalAlpha = e.sicuro * (0.9 - 0.28 * i);
+      g.beginPath();
+      g.arc(x, y, 5 + 6 * i, 0, Math.PI * 2);
+      g.stroke();
+    }
+  }
+  g.strokeStyle = '#a9b8d8';
+  g.globalAlpha = 0.6;
+  for (const r of s.rami) {
+    const [x, y] = punto(r[0], r[1]);
+    if (x < -1e4) continue;
+    g.beginPath();
+    g.moveTo(x - 7, y);
+    g.lineTo(x + 7, y);
+    g.stroke();
+  }
+}
+
 /** Sul prato: le strade che sta immaginando e il punto dove crede che sia l'altro. */
 export function immaginate(g: Ctx, a: Animal, punto: (x: number, y: number, z?: number) => [number, number], da: [number, number]): void {
   const c = a.cervello;
@@ -288,6 +315,7 @@ export function immaginate(g: Ctx, a: Animal, punto: (x: number, y: number, z?: 
   const t = c.traccia;
   const caccia = !!t && a.target === t.id;
   g.save();
+  if (c.sonar && a.kind === 'pipistrello') echi(g, c.sonar, c.scelta?.albero, punto);
   g.lineCap = 'round';
   for (const i of [...c.idee].reverse()) {
     if (i.passo < 0.05) continue;

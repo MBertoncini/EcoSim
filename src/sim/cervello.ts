@@ -1,3 +1,4 @@
+import type { Sonar } from './cervelli/pipistrello.ts';
 import type { Ali } from './cervelli/rapaci.ts';
 import { GAMBE } from './passo.ts';
 import type { Menu } from './cervelli/volpe-orso.ts';
@@ -91,6 +92,8 @@ export interface Cervello {
   menu?: Menu;
   /** Solo per chi caccia dall'aria: vedi cervelli/rapaci.ts. */
   ali?: Ali;
+  /** Solo per il pipistrello: gli echi che ha in testa. */
+  sonar?: Sonar;
   /** Per chi pascola: quando ha guardato intorno l'ultima volta, e fino a quando tiene la testa alta. */
   visto?: number;
   guarda?: number;

@@ -3,6 +3,8 @@ import { girth, isFish } from './pesci.ts';
 import { DT, H, SINGERS, W, YEAR, dist, hidden, hueDist, mature, type Animal, type Corpse, type Plant, type Tree, type World } from './world.ts';
 import { ASPETTA, NONFUGGE, PENSA, cervello, decideFuga, fiatone, immagina, impara, percepisce, progetta, respiro, scoperto, sente, brucia, type Attesa, type Compagno } from './cervello.ts';
 import { Golosi, SCEGLIE, type Fonte } from './cervelli/volpe-orso.ts';
+import { PICCOLI, ghianda, pasto, vigila } from './cervelli/piccoli.ts';
+import { cacciaEco, pattuglia } from './cervelli/pipistrello.ts';
 import { RAPACI, rapace } from './cervelli/rapaci.ts';
 import { UNGULATI, pensa } from './cervelli/ungulati.ts';
 import { CREEP, FREEZES, HIDING, STILL, WIND } from './paura.ts';
@@ -75,7 +77,7 @@ const SOCIAL = new Set<Beast>(['lupo', 'corvo', 'marmotta', 'cinghiale', 'camosc
 /** I piccoli che, usciti dalla tana, seguono la madre e imparano da lei. */
 const FOLLOW = new Set<Beast>(['lupo', 'volpe', 'orso', 'cinghiale', 'capriolo', 'camoscio', 'riccio', 'marmotta']);
 /** Chi nasconde scorte e le ritrova a memoria. */
-const HOARD = new Set<Beast>(['topo', 'scoiattolo']);
+const HOARD = new Set<Beast>(['scoiattolo']);
 /** Chi da giovane impara giocando. */
 const PLAYS = new Set<Beast>(['volpe', 'lupo', 'orso', 'marmotta', 'scoiattolo', 'capriolo', 'cinghiale', 'camoscio']);
 /** I maschi che si battono per le femmine, e come. */
@@ -1412,6 +1414,7 @@ export class Fauna {
     }
   }
   private escape(a: Animal & { kind: Beast }): boolean {
+    if (PICCOLI.has(a.kind)) return vigila(this.w, a, this);
     const foes = FOES[a.kind];
     if (!foes) return false;
     const w = this.w;
@@ -2062,7 +2065,7 @@ export class Fauna {
   }
 
   /** Con il freddo si torna alle scorte, finché ci si ricorda dove sono. */
-  private dig(a: Animal & { kind: Beast }): boolean {
+  dig(a: Animal & { kind: Beast }): boolean {
     const w = this.w;
     if (a.errand || (w.season !== 3 && w.yearPhase > 0.1) || (w.tick + a.id) % 10) return false;
     const m = w.mente.cache(w, a, 170);
@@ -2378,6 +2381,7 @@ export class Fauna {
     const w = this.w;
     if (SCEGLIE.has(a.kind)) return this.golosi.mangia(a, provide);
     if (this.razzie.prova(a, provide)) return;
+    if (!provide && PICCOLI.has(a.kind) && pasto(w, a, this)) return;
     if (!provide && HOARD.has(a.kind) && this.dig(a)) return;
     if (a.kind in RANK && this.scavenge(a, provide)) return;
     if (!provide && BERRY[a.kind] && a.kind !== 'topo' && w.frutti.snack(w, a, VERT[a.kind].bird ? 90 : 60)) return;
@@ -2694,8 +2698,11 @@ export class Fauna {
     const w = this.w;
     if (RAPACI.has(a.kind)) return rapace(w, a, provide);
     const v = VERT[a.kind];
-    let prey = a.target ? w.animal(a.target) : undefined;
+    const sonar = a.kind === 'pipistrello';
     a.timer -= DT;
+    const eco = sonar && cacciaEco(w, a, provide);
+    if (eco === true) return;
+    let prey = eco || (a.target ? w.animal(a.target) : undefined);
     if (prey && (prey.dead || hidden(prey))) prey = undefined;
     const pensa = PENSA.has(a.kind) && !!prey && isBeast(prey);
     if (pensa && a.state !== LOST) {
@@ -2745,7 +2752,7 @@ export class Fauna {
       a.target = 0;
       a.timer = 3;
     }
-    if (!prey && a.kind !== 'volpe' && a.timer <= 0 && (w.tick + a.id) % 8 === 0 && !(prey = this.scorge(a))) {
+    if (!prey && !sonar && a.kind !== 'volpe' && a.timer <= 0 && (w.tick + a.id) % 8 === 0 && !(prey = this.scorge(a))) {
       let top = 0;
       w.around(a.x, a.y, v.sight * a.genes.sense, (b, d) => {
         let s = this.appetite(a, b) / (8 + d);
@@ -2781,7 +2788,7 @@ export class Fauna {
       const spot = PERCH[a.kind];
       if (spot) {
         this.perch(a, spot);
-        if (a.kind === 'scoiattolo') this.bury(a);
+        if (a.kind === 'scoiattolo' && ghianda(w, a)) this.bury(a);
       } else if (a.kind === 'rondine') this.swoop(a, 'caccia moscerini in volo');
       else if (a.kind === 'pipistrello') this.swoop(a, 'caccia zanzare con l’eco');
       else {
@@ -2803,15 +2810,14 @@ export class Fauna {
         else this.stroll(a);
         a.timer = t;
       }
-      // Nel buio le zanzare sciamano: al pipistrello la notte deve bastare fino a quella dopo.
       // Bacche, lombrichi, bruchi dei rami: il cibo che la simulazione non mostra.
-      a.energy = Math.min(1, a.energy + v.scraps * DT * (a.energy < 0.5 ? 1 : 0.4) * (a.kind === 'scoiattolo' && w.season === 3 ? LEAN.scoiattolo : 1) * (a.kind === 'picchio' && w.tree(a.perch)?.state === 'secco' ? 2 : 1) * (a.kind === 'pipistrello' && w.light < 0.6 ? 1.8 : 1));
+      a.energy = Math.min(1, a.energy + v.scraps * DT * (a.energy < 0.5 ? 1 : 0.4) * (a.kind === 'scoiattolo' && w.season === 3 ? LEAN.scoiattolo : 1) * (a.kind === 'picchio' && w.tree(a.perch)?.state === 'secco' ? 2 : 1) * (sonar ? 0.6 : 1));
       if (provide && w.rng.chance(v.scraps * DT * 4)) a.cargo = 0.5;
       return;
     }
     if (PENSA.has(a.kind) && isBeast(prey)) {
       if (!this.caccia(a, prey)) return;
-    } else {
+    } else if (!sonar) {
       const d0 = dist(prey.x - a.x, prey.y - a.y);
       const cat = a.kind === 'volpe' || a.kind === 'lupo' || a.kind === 'biscia' || a.kind === 'vipera';
       const piano = AGGUATO[a.kind];
@@ -3326,13 +3332,9 @@ export class Fauna {
     a.state = label;
     const t = a.timer;
     if ((w.tick + a.id) % 90 === 0 && w.rng.chance(0.6)) {
-      const den = a.kind === 'pipistrello' ? this.denById.get(a.home) : undefined;
-      const p = w.nearestPond(den?.x ?? a.x, den?.y ?? a.y);
-      if (den && dist(p.x - den.x, p.y - den.y) > 130) {
-        // Il pipistrello deve tornare prima dell'alba: resta nei dintorni della grotta.
-        a.tx = Math.min(W - 20, Math.max(20, den.x + w.rng.gauss() * 45));
-        a.ty = Math.min(H - 20, Math.max(20, den.y + w.rng.gauss() * 45));
-      } else {
+      if (a.kind === 'pipistrello') pattuglia(w, a, this);
+      else {
+        const p = w.nearestPond(a.x, a.y);
         a.tx = p.x + w.rng.gauss() * p.rx;
         a.ty = p.y + w.rng.gauss() * p.ry;
       }
@@ -3373,7 +3375,7 @@ export class Fauna {
     if (a.kind === 'rondine') return this.swoop(a, 'volteggia sull’acqua');
     if (a.kind === 'pipistrello') return this.swoop(a, 'vola a zigzag nel buio');
     if (a.kind === 'scoiattolo') {
-      this.bury(a);
+      if (ghianda(w, a)) this.bury(a);
       return this.perch(a, 'si guarda intorno');
     }
     if (a.kind === 'lupo' && a.stay > 0 && w.light < 0.25) {
