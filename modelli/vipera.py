@@ -4,15 +4,15 @@ Uso: blender -b -P vipera.py -- <cartella> [viste]"""
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rettili import *
-GRIGIO, CHIARO, NERO, LABBRO, AMBRA, ROSA = (.235,.200,.150), (.40,.355,.28), (.012,.010,.009), (.56,.50,.41), (.46,.20,.055), (.50,.20,.17)
+GRIGIO, CHIARO, NERO, LABBRO, AMBRA, ROSA = (.175,.128,.080), (.32,.245,.162), (.012,.010,.009), (.56,.50,.41), (.46,.20,.055), (.50,.20,.17)
 COLLO, VENT = .4555, -.385
 FORMA = profilo([(.470,.0075,.0052,.0084),(.4555,.0072,.0056,.0078),(.435,.0076,.0059,.0082),(.40,.0097,.0070,.0108),(.36,.0118,.0081,.0138),(.28,.0141,.0094,.0168),(.12,.0156,.0102,.0187),(-.08,.0158,.0103,.0189),(-.22,.0143,.0095,.0170),(-.32,.0115,.0079,.0133),(-.385,.0089,.0063,.0098),(-.42,.0066,.0049,.0072),(-.46,.0044,.0034,.0048),(-.49,.0021,.0017,.0022),(-.5,.0006,.0006,.0006)])
 PASSO = .0212                                                                  # una barra per lato ogni quattro squame: la sinistra cade fra due destre
 def barra(x, a):
     """Quanto nero c'e' li': barre di traverso che partono dal dorso, sfalsate fra i due lati; qualcuna si salda in mezzo e fa lo zigzag."""
     g = math.degrees(a); lato = 1 if g < 90 else -1; h = abs(g-90); k = x/PASSO + .18*noise.noise(V(x*30, lato*3, 1)) + (.5 if lato > 0 else 0); n = math.floor(k); f = abs(k-n-.5)*2
-    lungo = 60 + 12*noise.noise(V(n*1.7, lato*5, 2)); dorso = ss(lungo+6, lungo-5, h)*ss(.42, .30, f)*(1 if h > 4 else .9)
-    fianco = ss(.42, .28, abs((k+.5) % 1 - .5)*2)*ss(66, 72, h)*ss(98, 90, h)*.85
+    lungo = 76 + 9*noise.noise(V(n*1.7, lato*5, 2)); dorso = ss(lungo+6, lungo-5, h)*ss(.42, .30, f)*(1 if h > 4 else .9)
+    fianco = ss(.42, .28, abs((k+.5) % 1 - .5)*2)*ss(86, 91, h)*ss(108, 100, h)*.7
     return max(dorso, fianco)
 def squama(x, a, i, j):
     t = tinta(V(x, math.cos(a)*.02, 0), 60, .5); c = mix(mix(GRIGIO, CHIARO, .35+.5*t), CHIARO, .35*ss(.35, -.2, math.sin(a))); b = barra(x, a) ; b = b*ss(-.47, -.40, x) + .35*(1-ss(-.47, -.40, x))

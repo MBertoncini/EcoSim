@@ -4,7 +4,7 @@ Lunga 1 dal muso all'attacco della coda. Uso: blender -b -P lucertola.py -- <car
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rettili import *
-BRUNO, SABBIA, SCURO, CREMA, VENTRE, CARNE, ROSA = (.190,.122,.072), (.34,.25,.165), (.032,.020,.014), (.50,.42,.30), (.55,.44,.32), (.42,.05,.04), (.50,.18,.16)
+BRUNO, SABBIA, SCURO, CREMA, VENTRE, CARNE, ROSA = (.165,.088,.045), (.315,.205,.118), (.032,.020,.014), (.50,.42,.30), (.55,.44,.32), (.42,.05,.04), (.50,.18,.16)
 COLLO, VENT, ROTTURA, PUNTA = .262, -.50, -.74, -2.20
 TAB = infittisci([(.290,.092,.043,.036,.054),(.262,.090,.044,.038,.055),(.215,.088,.048,.046,.062),(.14,.088,.054,.052,.073),(.02,.088,.058,.054,.083),(-.14,.088,.058,.054,.084),(-.30,.088,.054,.050,.075),(-.42,.086,.049,.045,.062),(-.50,.081,.044,.041,.050),(-.60,.071,.040,.038,.042),(-.74,.055,.035,.034,.036),(-1.00,.036,.029,.028,.029),(-1.40,.022,.020,.019,.020),(-1.80,.013,.012,.011,.012),(-2.10,.006,.0055,.005,.0055),(-2.20,.002,.0015,.0015,.0015)], 8)
 def FORMA(x): z, al, ba, lg = (float(np.interp(x, TAB[::-1,0], TAB[::-1,i])) for i in (1,2,3,4)); return z, al, ba, lg, 2.2, .06
@@ -13,7 +13,7 @@ def disegno(x, a, i, j):
     """Dorso bruno con due file di puntini, una riga chiara spezzata, la fascia scura del fianco, un'altra riga chiara, poi il fianco marezzato."""
     g = math.degrees(a); h = abs(((g+90) % 360)-180); lato = 1 if g < 90 else -1; n = noise.noise(V(x*22, h*.09, lato*3)); m = noise.noise(V(x*55, h*.16, lato*7)); c = mix(BRUNO, SABBIA, .42+.5*n)
     if x > -.56:
-        c = mix(c, SCURO, .85*ss(.16, .34, m)*(ss(9, 5, h)+ss(8, 4, abs(h-26)))); c = mix(c, CREMA, .75*ss(6, 2.5, abs(h-47+3*n))*ss(-.35, -.1, m+.1)); fa = ss(52, 56, h+3*n)*ss(86, 81, h+3*n); c = mix(c, mix(SCURO, BRUNO, .28+.9*max(0, m)), fa*.93)
+        c = mix(c, SCURO, .92*ss(.06, .20, m)*(ss(10, 6, h)+ss(11, 6, abs(h-26)))); c = mix(c, CREMA, .75*ss(6, 2.5, abs(h-47+3*n))*ss(-.35, -.1, m+.1)); fa = ss(52, 56, h+3*n)*ss(86, 81, h+3*n); c = mix(c, mix(SCURO, BRUNO, .10+.9*max(0, m)), fa*.96)
         c = mix(c, CREMA, .8*ss(6, 2.5, abs(h-91+3*n))); c = mix(c, mix(VENTRE, SCURO, ss(.05, .22, m)*.7), ss(95, 101, h))
     else:                          # coda: ad anelli, piu' chiara sotto
         c = mix(c, SCURO, .55*ss(.0, .5, math.sin(x*2*math.pi/.062))*ss(50, 60, h)*ss(120, 100, h)); c = mix(c, CREMA, .5*ss(.55, .9, math.sin(x*2*math.pi/.062+2))*ss(50, 60, h)*ss(120, 100, h)); c = mix(c, VENTRE, ss(110, 135, h)*.8)
@@ -41,14 +41,14 @@ def costruisci():
     def sopra(p, r):
         y = abs(p.y); n = tinta(p, 34, .8); c = mix(BRUNO, SABBIA, .55+.5*n); alto = r.z > .5
         if r.z < -.70 and .32 < p.x < .487: return ROSA
-        if alto: c = mix(c, SCURO, .7*ss(.28, .5, abs(tinta(p, 70, 1))+.1)); d = min(segmento((p.x, y), *s_) for s_ in SOLCHI); c = mix(c, (.05,.03,.02), .75*ss(.0021, .0007, d))
+        if alto: c = mix(c, SCURO, .7*ss(.28, .5, abs(tinta(p, 70, 1))+.1)); d = min(segmento((p.x, y), *s_) for s_ in SOLCHI); c = mix(c, (.05,.03,.02), .92*ss(.0027, .0009, d))
         else:
-            k, m = celle(p, 52); c = mix(c, SCURO, .8*ss(.0075, .004, abs(p.z-.100-.02*(.4-p.x)))*ss(.385, .37, p.x)); c = mix(c, CREMA, .8*ss(.092, .087, p.z)); c = mix(c, SCURO, .85*ss(.0045, .0022, min(abs(p.x-q-.2*(p.z-.085)) for q in LABBRI))*ss(.096, .090, p.z)*ss(.31, .33, p.x)); c = tuple(z*(.55+.45*k) for z in c) if p.x < .375 else c
+            k, m = celle(p, 52); c = mix(c, SCURO, .9*ss(.0115, .0070, abs(p.z-.101-.02*(.4-p.x)))*ss(.392, .376, p.x)); c = mix(c, CREMA, .7*ss(.0035, .0015, abs(p.z-.1165-.02*(.4-p.x)))*ss(.385, .37, p.x)); c = mix(c, SCURO, .7*ss(.006, .003, abs(p.z-.103+.06*(p.x-.41)))*ss(.405, .415, p.x)); c = mix(c, CREMA, .8*ss(.092, .087, p.z)); c = mix(c, SCURO, .85*ss(.0045, .0022, min(abs(p.x-q-.2*(p.z-.085)) for q in LABBRI))*ss(.096, .090, p.z)*ss(.31, .33, p.x)); c = tuple(z*(.5+.5*k) for z in c) if p.x < .375 else tuple(z*(.55+.45*celle(p, 34)[0]) for z in c)
         c = mix(c, (.016,.010,.008), ss(1.12, .88, (V((p.x-ORE.x)/.0095, 0, (p.z-ORE.z)/.0155)).length)*(r.z < .6)); return mix(c, (.01,.008,.006), ss(.0040, .0024, (V(p.x, y, p.z)-V(.487,.0135,.092)).length))
     def rilievo(p, r):
         y = abs(p.y); e = -.006*ss(.030, .012, (V(p.x, y, p.z)-OC).length) + .0045*ss(.010, .003, abs(y-.036))*ss(.030, .012, abs(p.x-.402))*(r.z > .3); ot = (V((p.x-ORE.x)/.0095, 0, (p.z-ORE.z)/.0155)).length
-        if r.z < .6: e -= .006*ss(1.05, .7, ot); e += .0016*celle(p, 52)[0] if p.x < .375 and ot > 1 else 0
-        else: e -= .0012*ss(.0024, 0, min(segmento((p.x, y), *s_) for s_ in SOLCHI))
+        if r.z < .6: e -= .006*ss(1.05, .7, ot); e += (.0016*celle(p, 52)[0] if p.x < .375 else .0012*celle(p, 34)[0]) if ot > 1 else 0
+        else: e -= .0019*ss(.0030, 0, min(segmento((p.x, y), *s_) for s_ in SOLCHI))
         return e
     g.scolpito(lambda p: [('testa', 1)] if p.x > .31 else [('testa', ss(.245, .31, p.x)), ('c01', 1-ss(.245, .31, p.x))],
         [(.238,.090,.046,.034,.0565,2.2,.05),(.265,.091,.047,.032,.0575,2.3,.05),(.300,.094,.048,.022,.0640,2.5,.04),(.345,.096,.046,.018,.0620,2.8,.03),(.395,.096,.042,.016,.0520,2.9,.0),(.440,.094,.032,.015,.0385,2.8,.0),(.474,.091,.021,.013,.0265,2.5,.0),(.492,.088,.0125,.010,.0165,2.3,.0),(.500,.086,.0055,.005,.0075,2.1,.0)], sopra, rilievo, 88, 9)
@@ -57,8 +57,8 @@ def costruisci():
         k, m = celle(p, 40, (.8,1,1)); c = mix(CREMA, VENTRE, .5+.5*(m-.5)); c = mix(c, SCURO, .8*ss(.0042, .0020, min(abs(p.x-q+.006) for q in LABBRI))*(-.45 < r.z)); return tuple(z*(.6+.4*k) for z in c)
     g.scolpito(lambda p: [('mandibola', ss(.285, .33, p.x)), ('c01', 1-ss(.285, .33, p.x))], [(.225,.080,.020,.036,.054,2.2,0),(.262,.079,.012,.032,.0565,2.2,0),(.305,.0775,.006,.025,.0615,2.4,0),(.350,.0775,.004,.021,.0585,2.5,0),(.400,.078,.004,.018,.0475,2.5,0),(.445,.0785,.004,.014,.0335,2.4,0),(.478,.079,.003,.009,.0205,2.2,0),(.494,.080,.002,.004,.0095,2,0)], sotto, lambda p, r: .0009*celle(p, 40, (.8,1,1))[0]*(r.z < .5), 72, 8)
     for l, q in LATI:
-        c = specchia(OC, q); d = V(.22, .97*q, .10).normalized(); g.bulbo(f'occhio.{l}', c-d*.004, .0140, d, Z, (25, 25), 56, lambda h, b: mix((.60,.36,.12), (.20,.09,.03), ss(.1, .8, h)))
-        g.palpebra('testa', c-d*.004, .0140, d, Z, lambda p, h: tuple(z*(.6+.4*celle(p, 110)[0]) for z in mix(SABBIA, CREMA, .5 if h > 2 else .9)), (62, 42), .12)
+        c = specchia(OC, q); d = V(.22, .97*q, .10).normalized(); g.bulbo(f'occhio.{l}', c-d*.004, .0140, d, Z, (31, 31), 60, lambda h, b: mix((.34,.13,.045), (.07,.028,.014), ss(.05, .6, h)))
+        g.palpebra('testa', c-d*.004, .0140, d, Z, lambda p, h: tuple(z*(.6+.4*celle(p, 110)[0]) for z in mix(BRUNO, CREMA, .30 if h > 4 else .75)), (52, 33), .10)
         # ---- zampe: mosse da tre ossa, con cinque dita lunghe e nodose
         def pelle(p, i, t, a, sot=-.5): k, n = celle(p, 62); m = noise.noise(p*48); c = mix(BRUNO, SABBIA, .45+.5*(n-.5)); c = mix(c, SCURO, .7*ss(.10, .3, m)); c = mix(c, CREMA, .7*ss(-.16, -.34, m)); return tuple(z*(.5+.5*k) for z in c)
         S_ = lambda *p: specchia(V(*p), q); dt = lambda P, u, a: tuple(z*(.72+.28*abs(math.sin(u*26))) for z in mix(BRUNO, SABBIA, .55))

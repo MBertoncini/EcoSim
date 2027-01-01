@@ -469,7 +469,7 @@ function pensaRettile(w: World, a: Rettile, c: Cervello, puoAmare: boolean): voi
 function meta(w: World, a: Rettile, c: Cervello): [number, number] {
   if (c.giroX === undefined || dist(c.giroX - a.x, c.giroY! - a.y) < 1.3 || w.time > (c.guarda ?? 0)) {
     const casa = a.home ? w.fauna.den(a.home) : undefined;
-    const lontano = casa && dist(casa.x - a.x, casa.y - a.y) > VERT[a.kind].range * 0.6;
+    const lontano = casa && dist(casa.x - a.x, casa.y - a.y) > w.fauna.range(a.kind) * 0.6;
     if (lontano) [c.giroX, c.giroY] = [casa.x, casa.y];
     else if (a.kind === 'biscia') [c.giroX, c.giroY] = w.rng.chance(0.3) ? w.water(a.x, a.y) : w.shore(a.x, a.y);
     else {
@@ -569,7 +569,7 @@ export function rettile(w: World, a: Rettile, puoAmare: boolean): void {
       if (s.passo && w.go(a, a.tx, a.ty, 0, passo) < 1) c.t = -9;
       return;
     case 'seguire una femmina':
-      if (w.courtship(a, v.range * (1 + 2.5 * w.fauna.need(a.kind)), v.walk * (w.scale > 3 ? 2.6 : 1.7))) return;
+      if (w.courtship(a, w.fauna.range(a.kind) * (1 + 2.5 * w.fauna.need(a.kind)), v.walk * (w.scale > 3 ? 2.6 : 1.7))) return;
       if ((w.tick + a.id) % 5 === 0) c.nonAma = w.time + 2;
       a.state = PRIMA[a.kind];
       return;
