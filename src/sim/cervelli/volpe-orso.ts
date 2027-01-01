@@ -56,6 +56,8 @@ export interface Menu {
   /** Il pericolo, tenuto separato dalla preda: chi caccia può essere cacciato. */
   pericolo: Traccia | null;
   fuga: (Idea & { t: number }) | null;
+  /** Da quando sta immobile sperando di non farsi notare. */
+  gelo: number;
   /** Di quanto si sbaglia sul punto da cui viene il fruscio, in unità, e quando ha riascoltato. */
   ex: number;
   ey: number;
@@ -73,7 +75,7 @@ export interface Menu {
   /** L'ultima casa con dei piccoli che ha fiutato. */
   casa: number;
 }
-const nuovo = (): Menu => ({ t: -9, meta: null, odori: [], pericolo: null, fuga: null, ex: 0, ey: 0, salto: null, attento: -9, ax: -999, ay: -999, at: -999, giro: 0.0045, no: 0, finoA: 0, casa: 0 });
+const nuovo = (): Menu => ({ t: -9, meta: null, odori: [], pericolo: null, fuga: null, gelo: 0, ex: 0, ey: 0, salto: null, attento: -9, ax: -999, ay: -999, at: -999, giro: 0.0045, no: 0, finoA: 0, casa: 0 });
 export const menu = (a: Animal): Menu => (cervello(a).menu ??= nuovo());
 export const SCEGLIE = new Set<Kind>(['volpe', 'orso']);
 
@@ -844,7 +846,10 @@ export class Golosi {
     const prima = { traccia: c.traccia, idee: c.idee, scelta: c.scelta, t: c.t };
     const foe = w.animal(t.id);
     // Un'aquila solleva un volpacchiotto, raramente una volpe adulta; un orso non la rincorre lontano.
-    const grave = foe?.target === a.id ? 1 : t.kind === 'lupo' ? 1 : t.kind === 'aquila' ? (mature(a) ? 0.22 : 0.85) : 0.5;
+    const puntata = foe?.target === a.id;
+    // Un lupo che bada ad altro va scansato, non scampato.
+    const calmo = t.kind === 'lupo' && !puntata && Math.hypot(t.vx, t.vy) < 9;
+    const grave = puntata ? 1 : t.kind === 'lupo' ? (calmo ? 0.6 : 1) : t.kind === 'aquila' ? (mature(a) ? 0.22 : 0.85) : 0.5;
     c.traccia = { ...t, sicuro: t.sicuro * grave };
     c.scelta = m.fuga;
     decideFuga(w, a, { folto: (x, y) => (w.inside(x, y, 4) ? w.paura.cover(w, x, y) : 0), passa: (x, y) => w.inside(x, y, 9) && w.firm(x, y), teme: (x, y) => (w.inside(x, y, 4) ? w.mente.fear(w, a, x, y) : 1) }, 0);
@@ -864,6 +869,15 @@ export class Golosi {
     // Chi ha un pasto davanti rischia un po' di più prima di lasciarlo.
     const resta = idee.find((i) => i.nome === NONFUGGE);
     if (resta) resta.vale += Math.min(0.14, 0.4 * Math.max(0, m.meta && w.time - m.t < 6 ? m.meta.vale : 0));
+    // Non è una lepre: sta ferma un momento per capire, poi allo scoperto non ci conta più e se ne va.
+    if (a.state !== STILL) m.gelo = w.time;
+    const d0 = dist(t.x - a.x, t.y - a.y);
+    for (const i of idee) {
+      if (i.passo < 0.05) i.vale -= 0.5 * (1 - 0.8 * w.paura.cover(w, a.x, a.y)) * Math.min(1, (w.time - m.gelo) / 4);
+      else if (!calmo) continue;
+      else if (i.nome === NONFUGGE) i.vale -= 0.3 * clamp((46 - d0) / 16);
+      else if (i.passo < 0.5) i.vale += 0.25 * clamp((64 - d0) / 20);
+    }
     idee.sort((p, q) => q.vale - p.vale);
     m.fuga = { ...idee[0], t: w.time };
     const occupata = m.fuga.nome === NONFUGGE && (a.target > 0 || w.time - m.t < 3) && prima.traccia !== m.pericolo;

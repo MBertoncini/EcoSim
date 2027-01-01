@@ -1,5 +1,5 @@
 import { VERT, materia, type Beast, type Materia } from './species.ts';
-import { DT, H, W, YEAR, dist, mature, type Animal, type Tree, type World } from './world.ts';
+import { DT, H, W, YEAR, dist, hidden, mature, type Animal, type Tree, type World } from './world.ts';
 
 type Bestia = Animal & { kind: Beast };
 
@@ -413,7 +413,8 @@ export class Casa {
       a.bocca = `piccolo_${a.kind}`;
       w.scene(`trasloco-${d.id}`, 6, `${a.name} porta i suoi piccoli in una casa nuova`, a);
       if (fauna.move(a, casa.x, casa.y, casa.z, passo) > 1.4) return true;
-      [k.x, k.y, k.z] = [casa.x, casa.y, casa.z];
+      // Chi è già fuori a correre ci va con le sue zampe: sa soltanto che la casa è un'altra.
+      if (hidden(k)) [k.x, k.y, k.z] = [casa.x, casa.y, casa.z];
       k.home = casa.id;
       fauna.sposta(k, d.id, casa.id);
       d.portato = 0;
