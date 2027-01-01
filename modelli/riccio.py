@@ -33,7 +33,7 @@ def nuovo():
 
 TABACCO, SABBIA, SCURO, MUSO, CREMA = (.215,.105,.046), (.50,.315,.165), (.060,.027,.015), (.042,.027,.022), (.60,.42,.23)
 # ---- il mantello: x, centro, alto, mezza larghezza, fin dove scende (gradi dal dorso)
-STAZ = [(-39,62,9,8,96), (-37,64,20,22,100), (-28,68,31,37,104), (-8,71,38,46,106), (20,73,42.5,49.5,106), (50,73,43.5,50,106), (80,70,42,47,105), (104,66,38.5,41,100), (122,66,34,34,88), (136,67,28,28,72), (147,69,22,22,56), (153,70,17,15,44)]
+STAZ = [(-39,62,9,8,96), (-37,64,20,22,100), (-28,68,31,37,104), (-8,71,38,46,106), (20,73,42.5,49.5,106), (50,73,43.5,50,106), (80,70,42,47,105), (104,66,38.5,41,100), (120,66,34.5,35,80), (131,67,30,30,50), (142,69,24,24,37), (149,70,19,17,30)]
 TAB = infittisci(STAZ, 8)
 def manto(u, v, c=0.0):
     """Un punto del mantello: u dalla groppa (0) alla fronte (1), v da un fianco (-1) all'altro. c: quanto e' chiuso."""
@@ -49,18 +49,18 @@ CHIUSURE = (1/3, 2/3, 1)
 
 def costruisci():
     vuota(); b = nuovo(); k = b.k; pz = []; nomi = list(b.R)
-    pz.append(b.tronco([(-38,64,50,7), (-31,82,40,23), (-12,98,33,36), (16,108,29,42), (48,109,28,43), (78,104,31,40), (102,96,37,34), (120,92,43,29), (136,88,50,23)]))
-    pz.append(b.testa([(-12,20,23,24), (3,22,23,25), (16,21.5,20.5,23.5), (27,17.8,16,19), (37,14.6,13,15.6), (46,11.2,10.2,11.6), (54,8.4,8,8.6), (60,6.6,6,6.6), (64,4.6,4,4.8), (66,1.5,1.4,1.7)]))
+    pz.append(b.tronco([(-38,64,50,7), (-31,82,40,23), (-12,98,37,36), (16,108,35,41), (48,109,34,42), (78,104,36,39), (102,96,40,33), (120,92,43,29), (136,88,50,23)]))
+    pz.append(b.testa([(-12,20,23,24), (3,22,23,25), (16,21.5,20.5,23.5), (27,17.8,16,19), (37,15.4,13,16), (46,12.4,10.2,12.4), (54,9.8,8,9.6), (60,7.6,6.2,7.4), (64,4.6,4,4.8), (66,1.5,1.4,1.7)]))
     for q in (1, -1):
         pz += [b.pal((4,20*q,62), (21,13,22), .5), b.pal((98,19*q,66), (14,11,22), .3), b.pal(b.capo(22, -7, 14*q), (12,8,9))]
         pz.append(b.zampa('dietro', q, [(0,16,11), (.5,15,11), (.9,13,10.5), (1.2,11,9.5), (1.6,8.8,8.2), (1.95,7.2,7.4), (2.3,6,7.4), (2.7,4.6,7.2)]))
         pz.append(b.zampa('davanti', q, [(1,14,11), (1.4,12.5,10), (1.9,10.5,9.2), (2.3,9,8.4), (2.7,7.4,7.4), (3,5.8,7), (3.2,5,7)]))
     pelle = pulita(pz, 1.25*k, 8); pelle.name = 'riccio'
-    mand = pulita([b.testa([(18,-8,20,15), (28,-7.6,17.5,12), (38,-6,13.4,8.6), (46,-4.6,11.4,6.2), (53,-4.2,9.4,4.2), (57,-4.4,7.4,1.9)], nome='mandibola')], .9*k, 4); mand.name = 'mandibola'
+    mand = pulita([b.testa([(18,-8,20,15), (28,-7.6,17.5,12), (38,-6.4,13.4,10.2), (46,-5.4,11.6,8), (53,-4.8,9.6,6), (57,-4.8,7.6,3.2)], nome='mandibola')], .9*k, 4); mand.name = 'mandibola'
     coda = b.codino([(0,4.4), (.4,3.0), (.9,1.6), (1,.6)]); liscio(coda); b.scheletro(); W = b.pesa(pelle, ('mandibola', 'orecchio', 'bulbo', 'palp', 'dita', 'manto')); b.rigido(mand, 'mandibola'); b.rigido(coda, 'coda1'); H = b.base_(4)
     def faccia(p):
         """Maschera scura attorno all'occhio e sul muso, guancia e fronte color sabbia."""
-        t, u, l = b.nel_capo(p*k); f = rum(p, .09)*.6 + rum(p, .25)*.5; c = mix(SABBIA, TABACCO, .35 + .3*f); s_ = max(ss(38, 50, t + f*6), ss(13, 6, math.hypot(t-34, (u-6)*.9) + f*4)*.9); return mix(mix(c, SABBIA, .45*ss(8, 18, t)*ss(44, 34, t)), MUSO, s_*.90), t
+        t, u, l = b.nel_capo(p*k); f = rum(p, .09)*.6 + rum(p, .25)*.5; c = mix(SABBIA, TABACCO, .18 + .35*f); s_ = max(ss(38, 50, t + f*6), ss(13, 6, math.hypot(t-34, (u-6)*.9) + f*4)*.72); return mix(mix(c, SABBIA, .45*ss(8, 18, t)*ss(44, 34, t)), MUSO, s_*.90), t
     def fianco(p):
         f = rum(p, .06)*.7 + rum(p, .2)*.4; c = mix(mix(TABACCO, SABBIA, .55 + .4*f), TABACCO, ss(40, 24, p.z)*.6); return mix(c, SCURO, ss(30, 14, p.z + f*8))
     def sotto(p, n): q = p/k; c, t = faccia(q); return tuple(.55*z for z in mix(fianco(q), c, ss(-4, 10, t))) if t < 62 else (.03,.022,.02)
@@ -77,11 +77,11 @@ def costruisci():
     for h in CHIUSURE:
         kb = cu.shape_key_add(name='palla%d' % round(h*3)); kb.value = 0
         kb.data.foreach_set('co', np.array([tuple(manto(i/nu, -1+2*j/nv, h)*k) for i in range(nu+1) for j in range(nv+1)], np.float32).ravel())
-    rnd = random.Random(4); QU = 6400; forme = [[] for _ in range(4)]; C, WQ = [], []; lato_ = 4; anelli = [(0, .55), (.10, 1), (.36, 1), (.44, 1), (.70, .92), (.78, .84), (.93, .5), (1, .08)]; tinta = [CREMA, CREMA, CREMA, SCURO, SCURO, (.62,.42,.22), (.76,.60,.38), (.78,.64,.42)]; n = 0
+    rnd = random.Random(4); QU = 6400; forme = [[] for _ in range(4)]; C, WQ = [], []; lato_ = 4; anelli = [(0, .55), (.10, 1), (.26, 1), (.36, 1), (.73, .9), (.82, .78), (.94, .46), (1, .08)]; tinta = [CREMA, CREMA, CREMA, (.070,.028,.013), (.060,.024,.012), (.56,.34,.155), (.72,.50,.26), (.74,.55,.32)]; n = 0
     while n < QU:
         u, v = rnd.random(), rnd.uniform(-1, 1); i = u*(len(TAB)-1); j = min(int(i), len(TAB)-2); g = TAB[j] + (TAB[j+1]-TAB[j])*(i-j)
         passo_ = np.linalg.norm(TAB[j+1]-TAB[j]) if 0 else max(.2, math.hypot(*(TAB[j+1][[0, 2]]-TAB[j][[0, 2]])))
-        if rnd.random() > passo_*(g[2]+g[3])*g[4]/(6.5*100*106): continue
+        if rnd.random() > passo_*(g[2]+g[3])*g[4]/(6.5*100*106)*(1 + 1.2*ss(.84, 1, u)): continue
         n += 1; fr = ss(.80, 1, u); orlo = ss(.72, 1, abs(v)); L = (21.5 - 6*fr - 4*orlo)*rnd.uniform(.82, 1.12); r = .62*(1-.25*fr)*rnd.uniform(.9, 1.1); gi, ra = rnd.gauss(0, 27), rnd.gauss(0, 9); scu = rnd.uniform(.72, 1.15); w = pesi(manto(u, v).x); cr = (rnd.gauss(0, 20), rnd.gauss(0, 20))
         for h, c in enumerate((0, *CHIUSURE)):
             p, N, du = telaio_manto(u, v, c); al = lerp(34 + 22*fr + ra, 78, ss(0, .6, c)); d = gira(-du, N, rad(gi)); d = (d*math.cos(rad(al)) + N*math.sin(rad(al))); d = (d + (du*math.tan(rad(cr[0])) + N.cross(du)*math.tan(rad(cr[1])))*ss(0, .6, c)).normalized(); la = d.cross(N if abs(d.dot(N)) < .97 else du).normalized(); su = la.cross(d)
@@ -94,7 +94,7 @@ def costruisci():
     for h in range(3): kb = ac.shape_key_add(name='palla%d' % (h+1)); kb.value = 0; kb.data.foreach_set('co', A[h+1].ravel())
     b.manto = [cu, ac]
     # ---- piedi scuri e nudi con unghie da scavo, orecchie corte, tartufo bagnato
-    mu = Mucchio(); scura = lambda u, t: mix((.075,.045,.036), (.13,.082,.068), max(0, -math.sin(t))); un = lambda u: mix((.16,.11,.08), (.50,.42,.32), u)
+    mu = Mucchio(); scura = lambda u, t: mix((.075,.045,.036), (.13,.082,.068), max(0, -math.sin(t))); un = lambda u: mix((.050,.036,.030), (.17,.125,.095), u)
     for z, q in LATI:
         piede(mu, b, 'dietro', z, [(-6.4,-20,9,2.3), (-3.4,-8,12.5,2.4), (0,0,13,2.4), (3.5,8,12,2.3), (6.4,24,8,2.1)], scura, un, (6.2,7.4), 7.5, 1, (.15,.09,.075), 1.3, .62)
         piede(mu, b, 'davanti', z, [(-6.0,-26,7.5,2.2), (-3.1,-10,10.5,2.4), (0,0,11.5,2.4), (3.1,10,10.5,2.4), (6.0,28,7.5,2.1)], scura, un, (5.8,7.2), 9.5, 1, (.15,.09,.075), .9, .68)
@@ -112,8 +112,9 @@ def costruisci():
         if t > 63 or p.z < 4 or z_ > .85: return None
         if math.hypot(t-33, (u-7.2)*1.05) < 4.6 and abs(l) > 7: return None
         # sotto la cuffia il pelo non serve
-        if t < 18 and p.z > 84 or (p.x < 118 and p.z > 74): return None
-        cf, _ = faccia(p); c = mix(fianco(p), cf, e); L = lerp(lerp(21, 13, ss(40, 28, p.z)), lerp(14, 2.6, ss(12, 50, t)), e); L = lerp(L, 5.5, ss(.3, .8, g_)*(1-e))
+        g = [float(np.interp(p.x, TAB[:, 0], TAB[:, m])) for m in (1, 4)]
+        if p.x < 149 and math.degrees(math.atan2(abs(p.y), p.z - g[0])) < g[1] - 9: return None
+        cf, _ = faccia(p); c = mix(fianco(p), cf, e); L = lerp(lerp(19, 10, ss(46, 32, p.z)), lerp(14, 2.6, ss(12, 50, t)), e); L = lerp(L, 5.5, ss(.3, .8, g_)*(1-e))
         v = Vector((-.75, .10*q, -.75)).lerp(H @ Vector((-1, .35*q, -.15 - .3*ss(2, -12, u))), e).lerp(Vector((-.25, 0, -1)), ss(.3, .8, g_)*(1-e))
         return L, v, .20 + .05*e, mix(c, SCURO, .45), mix(c, CREMA, .30*(1-ss(38, 48, t))*(1-.8*ss(.3, .8, g_))), .26
     pelliccia(b, pelle, W, 42000, regola, mp, largo=.022, ombra=.45, ruga=.2)
@@ -122,13 +123,13 @@ def costruisci():
     print('RICCIO aculei', QU, 'punti', sum(len(o.data.vertices) for o in bpy.data.objects if o.type == 'MESH')); return b
 
 def due(n, x, y, z, **c): return {n+'_s': dict(c, posto=(x, y, z)), n+'_d': dict(c, posto=(x, -y, z))}
-FOTO = dict(pos=(0, 0, 76), ang=(28, 6, -14, -24, -30), davanti_s=dict(posto=(82, 26, 5), piede=-14), davanti_d=dict(posto=(128, -26, 5), piede=-16, scap=16), dietro_s=dict(posto=(36, 26, 5), piede=-6), dietro_d=dict(posto=(52, -26, 5), piede=-10))
+FOTO = dict(pos=(6, 0, 78), ang=(40, 12, -18, -28, -26), davanti_s=dict(posto=(82, 26, 5), piede=-14), davanti_d=dict(posto=(128, -26, 5), piede=-16, scap=16), dietro_s=dict(posto=(36, 26, 5), piede=-6), dietro_d=dict(posto=(52, -26, 5), piede=-10))
 CHIUSO = dict(pos=(10, 0, 60), ang=(70, 20, -40, -95, -140), palla=1, **due('dietro', 50, 18, 30, piede=20), **due('davanti', 70, 14, 40, piede=-20))
 MEZZO = dict(pos=(4, 0, 52), ang=(36, 10, -26, -46, -52), palla=.42, dove=(40, 0, 66), **due('dietro', 30, 24, 5, piede=-4), **due('davanti', 88, 20, 5, piede=-10))
 
 def mostra(FUORI, b):
     """Il foglio di confronto."""
-    b.metti(FOTO); print('MANCA mm', b.dove_manca); scatta(FUORI, 'riccio-foto', 1280, 960, .215, (58, 0, 84), b.k); b.metti(dict(FOTO, ang=(16, 4, -10, -16, -24))); scatta(FUORI, 'riccio-muso', 900, 700, .16, (150, 0, 72), b.k, -70, 5)
+    b.metti(FOTO); print('MANCA mm', b.dove_manca); scatta(FUORI, 'riccio-foto', 1280, 960, .205, (66, 0, 84), b.k); b.metti(dict(FOTO, ang=(16, 4, -10, -16, -24))); scatta(FUORI, 'riccio-muso', 900, 700, .16, (150, 0, 72), b.k, -70, 5)
     foglio(FUORI, 'riccio', b, [({}, -90, 0, (70, 0, 62), 290), (FOTO, -40, 14, (70, 0, 64), 270), (FOTO, 0, 6, (70, 0, 70), 190), (MEZZO, -50, 14, (50, 0, 60), 230), (CHIUSO, -60, 16, (40, 0, 66), 210), (FOTO, -72, 6, (150, 0, 72), 125)])
 if __name__ == '__main__':
     FUORI = sys.argv[sys.argv.index('--')+1]; b = costruisci(); luci(); mostra(FUORI, b)

@@ -1,5 +1,6 @@
 import { UNGULATI } from '../sim/cervelli/ungulati.ts';
 import { LASCIA, NONFUGGE, PENSA } from '../sim/cervello.ts';
+import { PICCOLI } from '../sim/cervelli/piccoli.ts';
 import type { Sonar } from '../sim/cervelli/pipistrello.ts';
 import { RAPACI, credenza, siSente } from '../sim/cervelli/rapaci.ts';
 import { ANIMALS, VERT, type Kind } from '../sim/species.ts';
@@ -180,7 +181,7 @@ export class Pensieri {
           const li = el('li', i.nome === c!.scelta?.nome ? 'scelta' : '');
           const nome = i.nome === NONFUGGE ? 'continuare ciò che fa' : i.nome;
           const dice = i.dice ?? (i.nome === LASCIA ? 'risparmia il fiato' : `${caccia ? 'la prende' : t ? 'se la cava' : 'nessuno lo sorprende'} ${Math.round(i.riesce * 100)} su 100`);
-          li.append(el('span', '', maiuscola(nome)), el('small', '', dice));
+          li.append(el('span', '', maiuscola(nome)), el('small', dice.length > 24 ? 'lungo' : '', dice));
           li.style.setProperty('--quanto', `${Math.round(18 + 82 * (alto - basso < 1e-6 ? 1 : (i.vale - basso) / (alto - basso)))}%`);
           return li;
         }),
@@ -196,7 +197,7 @@ export class Pensieri {
         const n = Math.round(p.si + p.no);
         frasi.push(`Con ${ANIMALS[t.kind].plural.toLowerCase()} gli è andata bene ${Math.round(p.si)} volte su ${n}.`.replace(' gli ', a.female ? ' le ' : ' gli '));
       }
-    } else if (!PENSA.has(a.kind)) frasi.push('Per ora sceglie d’istinto: non immagina ancora le conseguenze.');
+    } else if (!PENSA.has(a.kind) && !PICCOLI.has(a.kind) && !c?.sonar) frasi.push('Per ora sceglie d’istinto: non immagina ancora le conseguenze.');
     this.sa.textContent = frasi.join(' ');
   }
 

@@ -24,13 +24,13 @@ def tinte(b, p):
 def costruisci():
     vuota(); b = nuovo(); k = b.k; pz = []
     pz.append(b.tronco([(-29,80,68,5), (-23,88,58,13), (-10,97,50,20), (6,103,48,23), (26,106,51,22.5), (48,107,54,21), (70,107,54,20), (92,106,55,19.5), (110,104,58,17.5), (126,106,66,15.5), (142,110,74,14)]))
-    pz.append(b.testa([(-14,14,18,13), (-3,17.5,19,16), (9,19.5,18,18.5), (20,19.4,15.6,18.4), (28,17.6,12.8,15.6), (35,14.2,10.8,12.6), (41,10.6,8.8,9.8), (45.4,6.8,6.0,6.8), (47.6,2.6,2.8,3.0)]))
+    pz.append(b.testa([(-14,14,18,13), (-3,18.8,20,16.4), (9,21,19,19), (20,21,16.6,18.8), (28,19.2,13.8,16), (35,15.6,11.6,13), (41,11.6,9.4,10.2), (45.4,6.8,6.0,6.8), (47.6,2.6,2.8,3.0)]))
     for q in (1, -1):
         pz += [b.pal((8,15*q,70), (25,11,25), .55), b.pal((26,20*q,58), (15,8.5,17), .8), b.pal((106,14*q,76), (15,8.5,21), .35), b.pal(b.capo(17, -4, 12*q), (9,5.5,7.5)), b.pal(b.capo(41, -2.4, 4.8*q), (5.4,4.2,4.4))]
         pz.append(b.zampa('dietro', q, [(0,17,9), (.4,17.5,10.5), (.8,15,9.5), (1.1,11.5,8), (1.45,8.4,6.4), (1.8,5.6,4.9), (2,4.8,4.4), (2.3,4.0,4.6), (2.6,3.4,4.6)]))
         pz.append(b.zampa('davanti', q, [(1,12,8), (1.35,11,7.5), (1.75,8.6,6.6), (2.1,7.2,5.7), (2.5,5.0,4.5), (2.9,3.7,3.9), (3.2,3.2,3.9)]))
     pelle = pulita(pz, 1.0*k, 8); pelle.name = 'scoiattolo'
-    mand = pulita([b.testa([(16,-6,16.4,11), (25,-6,15,10.5), (32,-5,13,8.4), (37.5,-4.4,10.8,6.4), (42,-4.2,8.6,4.2), (44.2,-4.6,7.0,1.9)], nome='mandibola')], .8*k, 4); mand.name = 'mandibola'
+    mand = pulita([b.testa([(16,-6.4,16.4,12.2), (25,-6.4,15,11.6), (32,-5.4,13,9.6), (37.5,-4.8,10.8,7.4), (42,-4.4,8.6,4.9), (44.2,-4.6,7.0,1.9)], nome='mandibola')], .8*k, 4); mand.name = 'mandibola'
     coda = b.codino([(0,8.5), (.06,6.6), (.25,5.2), (.6,4.0), (.9,2.4), (1,.5)]); liscio(coda)
     b.scheletro(); W = b.pesa(pelle); nomi = list(b.R); Wc = b.pesa(coda, tuple(n for n in nomi if not n.startswith('coda')))
     H = b.base_(4)
@@ -77,12 +77,12 @@ def costruisci():
 
 def due(n, x, y, z, **c): return {n+'_s': dict(c, posto=(x, y, z)), n+'_d': dict(c, posto=(x, -y, z))}
 # ---- le pose delle foto: a quattro zampe (0,245 mm a pixel) e ritto (0,30)
-FOTO = dict(pos=(0, 0, 58), ang=(40, 16, -22, 14, -8), coda=(16, 48, 74, 72, 50, 26, 4, -16, -34, -48, -58), **due('dietro', 24, 23, 4.5, piede=-8), davanti_s=dict(posto=(84, 18, 5), piede=-20, scap=0), davanti_d=dict(posto=(93, -16, 12), piede=-24, scap=12))
-RITTO = dict(pos=(-4, 0, 44), ang=(56, 76, 98, 78, -4), coda=(-24, -18, -10, -5, -2, 0, 2, 3, 3, 2, 0), **due('dietro', 30, 19, 4.5, piede=-6), davanti_s=dict(rel=(-16, -11, 36), piede=-50, dita=-80), davanti_d=dict(rel=(-16, -11, 36), piede=-50, dita=-80))
+FOTO = dict(pos=(4, 0, 50), ang=(60, 30, -24, 12, -10), coda=(16, 48, 74, 72, 50, 26, 4, -16, -34, -48, -58), **due('dietro', 24, 23, 4.5, piede=-8), davanti_s=dict(posto=(88, 18, 5), piede=-20, scap=0), davanti_d=dict(posto=(97, -16, 12), piede=-24, scap=12))
+RITTO = dict(pos=(-4, 0, 44), ang=(50, 68, 90, 70, -4), coda=(-24, -18, -10, -5, -2, 0, 2, 3, 3, 2, 0), **due('dietro', 30, 19, 4.5, piede=-6), davanti_s=dict(rel=(-34, -14, 40), piede=-16, dita=-64), davanti_d=dict(rel=(-34, -14, 40), piede=-16, dita=-64))
 
 def mostra(FUORI, b):
     """Il foglio di confronto."""
-    b.metti(FOTO); print('MANCA mm', b.dove_manca); scatta(FUORI, 'scoiattolo-foto', 1280, 854, .31, (41, 0, 84), b.k); b.metti(RITTO); print('MANCA mm', b.dove_manca); scatta(FUORI, 'scoiattolo-ritto', 1280, 854, .31, (-3, 0, 85), b.k, -75, 4)
+    b.metti(FOTO); print('MANCA mm', b.dove_manca); scatta(FUORI, 'scoiattolo-foto', 1280, 854, .34, (36, 0, 95), b.k); b.metti(RITTO); print('MANCA mm', b.dove_manca); scatta(FUORI, 'scoiattolo-ritto', 1280, 854, .31, (-3, 0, 85), b.k, -75, 4)
     foglio(FUORI, 'scoiattolo', b, [({}, -90, 0, (0, 0, 75), 430), (FOTO, -42, 14, (40, 0, 72), 300), (RITTO, -90, 3, (-60, 0, 110), 330), (RITTO, -38, 5, (10, 0, 105), 240), (FOTO, -66, 6, (140, 0, 100), 112), (FOTO, -140, 25, (0, 0, 80), 330)])
 if __name__ == '__main__':
     FUORI = sys.argv[sys.argv.index('--')+1]; b = costruisci(); luci(); mostra(FUORI, b)

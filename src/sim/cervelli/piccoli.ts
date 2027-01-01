@@ -72,7 +72,7 @@ const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? 
 const giro = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const verso = (a: { x: number; y: number }, x: number, y: number): number => Math.atan2(y - a.y, x - a.x);
 const passi = (d: number): string => `${Math.max(1, Math.round(d))} ${Math.round(d) > 1 ? 'passi' : 'passo'}`;
-const secondi = (s: number): string => (Math.abs(s) < 0.95 ? 'un attimo' : `${Math.round(Math.abs(s))} secondi`);
+const secondi = (s: number): string => (Math.abs(s) < 0.95 ? 'un attimo' : Math.round(Math.abs(s)) === 1 ? 'un secondo' : `${Math.round(Math.abs(s))} secondi`);
 /** Quanto vale la pelle, rispetto a un pasto. */
 const PELLE = 2.2;
 

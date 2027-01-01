@@ -18,7 +18,7 @@ APERTA = dict(omero=(-.36,.93,0), radio=(.60,.80,0), pollice=(.9,.35,.25), d2=(.
               femore=(-.42,.90,-.10), tibia=(-.985,.17,-.05), piede=(-.93,.30,-.2), ditap=(-.9,.3,-.3))
 RACCOLTA = dict(omero=(-.80,.60,0), radio=(.86,.51,0), pollice=(.9,.2,.3), d2=(-.45,.89,0), m3=(-.55,.835,0), f3a=(-.72,.694,0), f3b=(-.90,.436,0), m4=(-.84,.54,0), f4a=(-.90,.436,0), f4b=(-.96,.28,0), m5=(-.99,.14,0), f5a=(-1,.05,0), f5b=(-1,0,0),
                 femore=(-.55,.83,-.1), tibia=(-.99,.10,-.05), piede=(-.93,.30,-.2), ditap=(-.9,.3,-.3))
-AVVOLTA = dict(omero=(-27,-5.4,-20), radio=(56,3.2,-3), pollice=(.5,.1,-.86), d2=(-33,13,3), m3=(-36,16,12), f3a=(-17,0,10), f3b=(-26,-12,3), m4=(-39,16,7), f4a=(-11,1,3), f4b=(-19,-3,5), m5=(-41,12,3), f5a=(-13,1.5,2), f5b=(-14,-1.5,3),
+AVVOLTA = dict(omero=(-27,-7.4,-19), radio=(56,4.6,-3), pollice=(.5,.1,-.86), d2=(-33,13,3), m3=(-36,16,12), f3a=(-17,0,10), f3b=(-26,-12,3), m4=(-39,16,7), f4a=(-11,1,3), f4b=(-19,-3,5), m5=(-41,12,3), f5a=(-13,1.5,2), f5b=(-14,-1.5,3),
                femore=(-.95,.03,-.25), tibia=(-.99,-.02,.08), piede=(-.95,-.02,-.3), ditap=(-.70,0,-.71))
 NORMA_AVV = dict(omero=(0,.6,-.8), radio=(0,.3,-.95), pollice=(1,0,0), d2=(0,.6,-.8), m3=(.2,.85,-.5), f3a=(0,.98,.2), f3b=(0,.85,.5), m4=(.2,.85,-.5), f4a=(0,.95,-.3), f4b=(0,.98,0), m5=(.2,.7,-.7), f5a=(0,.85,-.5), f5b=(0,.9,-.4), femore=(0,.1,1), tibia=(0,.1,1), piede=(-.3,0,1), ditap=(-.7,0,.7))
 def quat(d, n):
@@ -104,13 +104,13 @@ def telo(b, nome, davanti, dietro, sx, dx, gonfio, tinta, mat, libero='dietro'):
         for x in np.unique(col[col > 0]): g.add(np.where(col == x)[0].tolist(), float(x), 'REPLACE')
     o.modifiers.new('ossa', 'ARMATURE').object = b.A; o.parent = b.A; o.shape_key_add(name='Basis')
     g = o.shape_key_add(name='gonfia'); g.slider_min = -1; q = co.copy(); q[:, 2] += h.ravel()*k; g.data.foreach_set('co', q.astype(np.float32).ravel())
-    a = o.shape_key_add(name='avvolto'); a.data.foreach_set('co', avvolto(b, co, np.round(Wf, 2), nv, nu, libero).astype(np.float32).ravel()); b.teli.append(o); return o
+    a = o.shape_key_add(name='avvolto'); a.data.foreach_set('co', avvolto(b, co, np.round(Wf, 2), nv, nu, libero, nome.startswith('plagio')).astype(np.float32).ravel()); b.teli.append(o); return o
 LARGO = ((-10,7,7), (0,11,10), (12,13.5,12.5), (26,15,14), (40,14.5,13.5), (52,13,12.5), (62,9.5,10), (72,4,5))   # quanto occupa il corpo col pelo: x, di lato, in alto
 def fuori(p, k):
     """Spinge i punti fuori dal corpo."""
     x = p[..., 0]/k; L = np.interp(x, [r[0] for r in LARGO], [r[1] for r in LARGO], left=.1, right=.1)*k; H = np.interp(x, [r[0] for r in LARGO], [r[2] for r in LARGO], left=.1, right=.1)*k; z0 = 1.5*k
     e = np.sqrt((p[..., 1]/L)**2 + ((p[..., 2]-z0)/H)**2); s = np.where(e < 1, 1/np.maximum(e, .15), 1); q = p.copy(); q[..., 1] *= s; q[..., 2] = z0 + (q[..., 2]-z0)*s; return q
-def avvolto(b, co, W, nv, nu, libero):
+def avvolto(b, co, W, nv, nu, libero, piega=False):
     """Dove deve stare il telo in partenza perche', messe le ossa nel riposo, cada intorno al corpo senza attraversarlo."""
     G = b.posa(dict(ala=dict(avvolgi=1), gamba=dict(avvolgi=1))); M = np.array([np.array(G[n] @ b.R[n].inverted()) for n in b.R]); T = np.einsum('vn,nij->vij', W/W.sum(1, keepdims=True), M)
     p = (np.einsum('vij,vj->vi', T, np.column_stack([co, np.ones(len(co))]))[:, :3]).reshape(nv, nu, 3)
@@ -120,7 +120,11 @@ def avvolto(b, co, W, nv, nu, libero):
     elif libero == 'davanti': p[0, 1:-1] = tira(p[0, 0], p[0, -1], nu)[1:-1]
     else: p[1:-1, -1] = tira(p[0, -1], p[-1, -1], nv)[1:-1]
     u, v = np.linspace(0, 1, nu)[None, :, None], np.linspace(0, 1, nv)[:, None, None]; Q = (1-v)*p[:1] + v*p[-1:] + (1-u)*p[:, :1] + u*p[:, -1:] - ((1-u)*(1-v)*p[0, 0] + u*(1-v)*p[0, -1] + (1-u)*v*p[-1, 0] + u*v*p[-1, -1]); p[1:-1, 1:-1] = Q[1:-1, 1:-1]; fisso = p.copy()
+    # fra gomito e caviglia la membrana fa una piega davanti al ventre, e da li' torna al fianco: nelle foto e' la V scura che lo chiude
+    if piega:
+        jg = round(LUNGHE['omero']/(LUNGHE['omero']+LUNGHE['radio'])*(nu-1)); va = np.linspace(0, 1, nv)[1:-1]; ii = np.arange(1, nv-1); jj = np.maximum(1, np.round(jg*(1-va)).astype(int)); V_ = fuori(p[0, jg][None] + (p[-1, 0]-p[0, jg])[None]*va[:, None], b.k)
     for g in range(260):
+        if piega: p[ii, jj] = V_; p[ii, np.minimum(jj+1, nu-2)] = V_
         p[1:-1, 1:-1] = .25*(p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:])
         if g % 4 == 3: p[1:, :] = fuori(p[1:, :], b.k)
     p[0], p[:, 0], p[:, -1] = fisso[0], fisso[:, 0], fisso[:, -1]; p = p.reshape(-1, 3); A = T[:, :3, :3]; d = p - np.einsum('vij,vj->vi', T, np.column_stack([co, np.ones(len(co))]))[:, :3]

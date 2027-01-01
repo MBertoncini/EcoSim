@@ -39,24 +39,24 @@ class Andatura:
         return p
 
 # ---------------------------------------------------------------- balzi: dietro insieme, volo disteso, davanti uno dopo l'altro, volo raccolto
-def balzi(b, falcata, z0, su, raccolta, distesa, dietro, davanti, alto, suolo, coda, y=(8, 8), appoggio=.20):
+def balzi(b, falcata, z0, su, raccolta, distesa, dietro, davanti, alto, suolo, coda, y=(8, 8), appoggio=.20, tallone=(-6, -44, -14), spinta=5):
     """Il galoppo a balzi dei roditori: la schiena e' la molla. `raccolta` e `distesa` sono gli angoli della schiena ai due estremi."""
     def corpo(f):
-        k = .5 + .5*math.cos(pi2*(f-.93)); ang = list(mescola(distesa, raccolta, k)); z = z0 + su*(.5-.5*math.cos(2*pi2*(f-.14))); n = len(b.cl)
+        k = .5 + .5*math.cos(pi2*(f-.93)); ang = list(mescola(distesa, raccolta, k)); z = z0 + su*(.5-.5*math.cos(2*pi2*(f-.14))) + spinta*math.exp(-((f-.29)/.13)**2); n = len(b.cl)
         return dict(pos=(-6*k*b.P.get('grande', 1), 0, z), ang=tuple(ang), coda=tuple(coda[i] + 9*math.sin(pi2*(f - .05*i) + 1.2) for i in range(n)), orecchie=(-26 - 8*k, 0), scap_davanti_s=dict(scap=24*math.cos(pi2*(f-.50))), scap_davanti_d=dict(scap=24*math.cos(pi2*(f-.56))))
-    return Andatura(falcata, dict(dietro_s=(.02, .24), dietro_d=(.0, .24), davanti_s=(.50, appoggio), davanti_d=(.56, appoggio)), dict(dietro_s=(dietro, y[1]), dietro_d=(dietro-2, -y[1]), davanti_s=(davanti, y[0]), davanti_d=(davanti+5, -y[0])), alto, corpo, (-6, -58, -30), suolo)
+    return Andatura(falcata, dict(dietro_s=(.02, .24), dietro_d=(.0, .24), davanti_s=(.50, appoggio), davanti_d=(.56, appoggio)), dict(dietro_s=(dietro, y[1]), dietro_d=(dietro-2, -y[1]), davanti_s=(davanti, y[0]), davanti_d=(davanti+5, -y[0])), alto, corpo, tallone, suolo)
 
 def azioni(specie, b):
     """Nome -> (durata in secondi, posa(t), quanti quadri, colonne, vista, suolo): la vista e' (giro, alza, centro, largo)."""
     A = {}
     if specie == 'topo':
-        g = balzi(b, 165, 20.5, 6.5, (46, 18, -24, 2, -12), (8, 4, 2, 14, -6), 12, 41, dict(davanti=9, dietro=12), dict(davanti=1.6, dietro=1.9), (14, 10, 6, 3, 0, -2, -4, -4, -3, -2), (6.5, 9.5))
+        g = balzi(b, 165, 20.5, 6.5, (46, 18, -24, 2, -12), (8, 4, 2, 14, -6), 12, 41, dict(davanti=9, dietro=7), dict(davanti=1.6, dietro=1.9), (14, 10, 6, 3, 0, -2, -4, -4, -3, -2), (6.5, 9.5))
         A['balzi'] = (.13, lambda t: g.posa(t/.13), 8, 4, (-90, 5, (30, 0, 27), 185), ('tappeto', 165/.13)), g
     if specie == 'riccio':
         def corpo(f): o = pi2*f; return dict(pos=(0, 2.5*math.sin(o), 63 + 1.6*math.sin(2*o)), ang=(20 + 2*math.sin(2*o), 4, -16, -20, -24 + 4*math.sin(o)), storta=(3*math.sin(o), 1.5*math.sin(o), -3*math.sin(o), 0, 5*math.sin(o+.6)), rollio=2.5*math.cos(o), scap_davanti_s=dict(scap=18*math.cos(pi2*(f-.26))), scap_davanti_d=dict(scap=18*math.cos(pi2*(f-.76))))
         g = Andatura(84, dict(dietro_s=(0, .62), davanti_s=(.24, .60), dietro_d=(.5, .62), davanti_d=(.74, .60)), dict(dietro_s=(26, 24), dietro_d=(26, -24), davanti_s=(92, 24), davanti_d=(92, -24)), dict(davanti=17, dietro=14), corpo, (-6, -38, -22), 5)
         A['passo'] = (.44, lambda t: g.posa(t/.44), 8, 4, (-62, 8, (75, 0, 58), 300), ('tappeto', 84/.44)), g
-        import riccio as M; SU = piena(b, dict(M.FOTO, palla=0, dove=(50, 0, 66), rotola=10)); GIU_ = piena(b, dict(M.FOTO, pos=(6, 0, 58), ang=(32, 6, -22, -40, -62), palla=.16, dove=(46, 0, 66), rotola=14)); ME = piena(b, dict(M.MEZZO, rotola=18)); CH = piena(b, dict(M.CHIUSO, rotola=24)); NA = piena(b, dict(M.MEZZO, palla=.62, rotola=20, ang=(40, 12, -30, -52, -40)))
+        import riccio as M; SU = piena(b, dict(M.FOTO, palla=0, dove=(50, 0, 66), rotola=10)); GIU_ = piena(b, dict(M.FOTO, pos=(6, 0, 58), ang=(32, 6, -22, -40, -62), palla=.16, dove=(46, 0, 66), rotola=14)); ME = piena(b, dict(M.MEZZO, rotola=18, dove=(40, 0, 53))); CH = piena(b, dict(M.CHIUSO, rotola=24)); NA = piena(b, dict(M.MEZZO, palla=.62, rotola=20, dove=(40, 0, 57), ang=(40, 12, -30, -52, -40)))
         K = [(0, SU), (.18, GIU_), (.45, ME), (.8, CH), (2.2, CH), (2.9, NA), (3.5, mescola(NA, ME, .6)), (4.2, SU)]; A['palla'] = (4.2, lambda t: chiavi(K, t), 8, 4, (-52, 12, (62, 0, 60), 290), ('fermo', 0)), None
     if specie == 'scoiattolo':
         R = 150; su_tronco = lambda x, y: math.sqrt(R*R - y*y) - R
@@ -73,7 +73,7 @@ def azioni(specie, b):
         K = [(0, ST), (.16, AC), (.25, SP), (.25+T*.25, V1), (.25+T*.62, V2), (.25+T, AT), (.78, FI), (.9, FI)]; A['salto'] = (.80, lambda t: chiavi(K, t), 8, 2, (-90, 6, (L/2+20, 0, 120), 1100), ('fermo', 0)), None
     if specie == 'marmotta':
         import marmotta as M; due = M.due
-        g = balzi(b, 560, 84, 20, (40, 14, -28, 6, -6), (4, -2, -10, 18, 2), 56, 210, dict(davanti=44, dietro=46), dict(davanti=8, dietro=9), (-8, -4, 2, 6, 6, 4), (40, 46), .15)
+        g = balzi(b, 560, 92, 18, (40, 12, -32, 4, -6), (0, -6, -14, 20, 4), 18, 210, dict(davanti=44, dietro=22), dict(davanti=8, dietro=9), (-8, -4, 2, 6, 6, 4), (40, 46), .15, (-6, -30, -12), 26)
         A['corsa'] = (.42, lambda t: g.posa(t/.42), 8, 4, (-90, 5, (140, 0, 120), 760), ('tappeto', 560/.42)), g
         PI = piena(b, dict(pos=(0, 0, 118), ang=(22, 8, -10, 14, -6), coda=(-22, -14, 0, 10, 14, 8), **due('dietro', 52, 44, 9, piede=-6), davanti_s=dict(posto=(226, 42, 8), piede=-20), davanti_d=dict(posto=(250, -42, 8), piede=-16))); ME = piena(b, dict(M.RITTA, pos=(-6, 0, 98), ang=(50, 52, 46, 40, 6), davanti_s=dict(rel=(-30, -8, 34), piede=-70, dita=-50), davanti_d=dict(rel=(-22, -8, 30), piede=-70, dita=-50))); RI = piena(b, M.RITTA); GI = dict(RI, storta=(0, 0, 4, 18, 46)); FI = dict(RI, bocca=22, ang=(73, 80, 92, 84, 14), orecchie=(-14, 0)); CH = dict(RI, ang=(74, 83, 85, 74, 2))
         K = [(0, PI), (.35, ME), (.7, RI), (1.3, RI), (1.6, GI), (2.2, GI), (2.5, CH), (2.62, FI), (2.80, FI), (2.92, CH), (3.1, CH), (3.22, FI), (3.4, FI), (3.6, RI)]; A['sentinella'] = ([0, .2, .45, .8, 1.7, 2.45, 2.7, 3.0], lambda t: chiavi(K, t), 8, 4, (-62, 5, (60, 0, 235), 600), ('fermo', 0)), None
