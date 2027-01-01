@@ -82,6 +82,23 @@ export class Razzie {
     return this.assalta(a, d, gusti![d.kind]?.[1] ?? 0, provide);
   }
 
+  /** Per chi sceglie da sé: la casa che fiuta adesso, se ne fiuta una; quanto gli piace; se vale ancora; e andarci. */
+  annusa(a: Bestia): Den | undefined {
+    const gusti = PREDONI[a.kind];
+    return gusti && this.w.time >= (this.w.fauna.tregue.get(a.id) ?? 0) ? this.fiuta(a, gusti) : undefined;
+  }
+  gusto(a: Beast, d: Beast): [number, number] {
+    return PREDONI[a]?.[d] ?? [0, 0];
+  }
+  aperta(a: Bestia, d: Den): boolean {
+    return this.piena(d) && d.id !== a.home && this.w.time >= (this.w.fauna.tregue.get(a.id) ?? 0);
+  }
+  parte(a: Bestia, d: Den): void {
+    a.target = d.id;
+    a.state = VERSO;
+    a.timer = 12 + (1.5 * dist(d.x - a.x, d.y - a.y)) / (VERT[a.kind].walk * 1.4);
+  }
+
   private piena(d: Den): boolean {
     return !d.vuota && this.w.fauna.young(d.id).some((k) => !k.dead && k.home === d.id && d.portato !== k.id);
   }
@@ -256,7 +273,7 @@ export class Razzie {
 
   // ------------------------------------------------- le uova dei rettili
 
-  private fiutaUova(a: Bestia): boolean {
+  fiutaUova(a: Bestia): boolean {
     const { w } = this;
     let e: Animal | undefined;
     w.around(a.x, a.y, 9, (b) => {

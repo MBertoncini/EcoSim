@@ -47,6 +47,8 @@ export function stimoli(w: World, a: Animal): Stimolo[] {
     const come = t.sicuro < 0.8 ? 'ricorda' : { vista: 'vede', olfatto: 'fiuta', udito: 'sente', branco: 'il branco vede' }[t.come];
     di('altri', `${come} ${un(t.kind)}`, Math.max(0.3, t.sicuro * vicino(d, 170)), t.sicuro < 0.8 ? 'memoria' : zona);
   }
+  // Volpe e orso dicono anche cosa hanno fiutato e sentito mentre sceglievano.
+  for (const s of w.fauna.golosi.sentori(a)) di(s.gruppo, s.nome, s.forza, s.zona);
   const visti = new Map<Kind, { n: number; d: number; b: Animal }>();
   const raggio = bestia ? 130 : 34;
   const occhi = !bestia || !/dorme|riposa/.test(a.state);
