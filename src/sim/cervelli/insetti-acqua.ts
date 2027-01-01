@@ -27,7 +27,7 @@ let quante = 0;
 let prima = '';
 let tenace = 0;
 
-function prova(nome: string, a: Animal, x: number, y: number, passo: number, vale: number, riesce: number, costo: number, rischio: number, dice: string): void {
+export function prova(nome: string, a: Animal, x: number, y: number, passo: number, vale: number, riesce: number, costo: number, rischio: number, dice: string): void {
   const p = prove[quante++];
   p.nome = nome;
   p.x = x;
@@ -41,13 +41,13 @@ function prova(nome: string, a: Animal, x: number, y: number, passo: number, val
   // Chi sta già facendo una cosa la lascia solo per una che vale un po' di più.
   p.vale = vale - costo - rischio + (nome === prima ? tenace : 0);
 }
-function comincia(c: Cervello, a: Animal): void {
+export function comincia(c: Cervello, a: Animal): void {
   quante = 0;
   prima = c.scelta?.nome ?? '';
   tenace = 0.03 * a.genes.firm;
 }
 /** Mette in fila le possibilità e tiene le migliori cinque, riscrivendo quelle di prima. */
-function decidi(w: World, c: Cervello): Idea {
+export function decidi(w: World, c: Cervello): Idea {
   for (let i = 1; i < quante; i++) {
     const p = prove[i];
     let j = i;
@@ -78,7 +78,7 @@ function decidi(w: World, c: Cervello): Idea {
 }
 
 /** Ciò che ha in mente di un altro: un oggetto solo, riscritto. */
-function segna(c: Cervello, id: number, kind: Kind, name: string, x: number, y: number, sicuro: number, come: Traccia['come']): Traccia {
+export function segna(c: Cervello, id: number, kind: Kind, name: string, x: number, y: number, sicuro: number, come: Traccia['come']): Traccia {
   const t = (c.traccia ??= { id, kind, name, x, y, vx: 0, vy: 0, sicuro, come, corre: 0 });
   if (t.id !== id) t.vx = t.vy = t.corre = 0;
   t.id = id;

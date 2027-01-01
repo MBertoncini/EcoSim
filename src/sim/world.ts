@@ -15,6 +15,7 @@ import { inesperto, type Pratica, type Voglia } from './istinto.ts';
 import { OUTLET, SPRING, TORRENT, makeAcqua, type Acqua, type Pond, type Site } from './acqua.ts';
 import { aloof, attraction, clashing, dryness, frost, misplaced, native, nature, onLand, parched, relief, spend, upkeep, warmth, BEAST, LAND } from './geni.ts';
 import { LAPSE, TREELINE, makeTerra, type Biome, type Terra } from './terra.ts';
+import { rana } from './cervelli/sangue-freddo.ts';
 import { HOPPER_ADULT, hopper, stockHoppers } from './cavallette.ts';
 import { around, settle, solid } from './ostacoli.ts';
 import { falcata, GAMBE, scivola } from './passo.ts';
@@ -449,12 +450,6 @@ export const hidden = (a: Animal): boolean => (a.kind === 'cicogna' || a.kind ==
 /** Un animale può riprodursi solo da adulto. */
 export const mature = (a: Animal): boolean => a.age >= (MATING[a.kind]?.adult ?? Infinity);
 
-/** Chi una rana non vuole avere vicino. Gli animali grossi la spaventano anche se non la cercano. */
-const FROG_FOES = new Set<Kind>(['cicogna', 'biscia', 'volpe', 'corvo', 'riccio']);
-const PLUNGE = 'si tuffa in acqua';
-const BOLT = 'balza via nell’erba';
-const UNDER = 'sta sott’acqua';
-const FROG_FOOD = new Set<Kind>(['ape', 'fuco', 'regina', 'farfalla', 'formica', 'coccinella', 'larva', 'bruco', 'vespa', 'effimera', 'libellula', 'gerride', 'cavalletta']);
 /** Anni per arrivare alla piena altezza. */
 const GROW = 5;
 /** Quanti alberi al massimo: nel mondo grande il bosco è più ampio, ma anche più rado. */
@@ -3372,7 +3367,7 @@ export class World extends Sheet {
     this.go(a, a.tx, a.ty, 0, ANIMALS.girino.speed);
   }
 
-  private hop(a: Animal, x: number, y: number): number {
+  hop(a: Animal, x: number, y: number): number {
     const t = (this.time * 1.1 + a.id * 0.37) % 1;
     if (t > 0.5) {
       a.z *= 0.5;
@@ -3417,7 +3412,7 @@ export class World extends Sheet {
     return this.wet[k] > 0.42 && (this.pond[k] < 1.9 || this.acqua.stream[k] < 9) && !this.isWater(x, y) ? [x, y] : null;
   }
   /** Il posto di una rana: lontano da quelli delle altre. In amore i maschi si sentono, ma nessuno sta addosso a un altro. */
-  private nook(a: Animal, roam: boolean): [number, number] {
+  nook(a: Animal, roam: boolean): [number, number] {
     const love = this.season <= 1 && mature(a) && a.cooldown <= 0;
     const gap = love ? 8 : 15;
     let best: [number, number] = [a.x, a.y];
@@ -3434,65 +3429,6 @@ export class World extends Sheet {
     }
     return best;
   }
-  /** Un'ombra che si avvicina: un tuffo, e si resta sotto finché non è passata. Vero se è occupata a salvarsi. */
-  private plunge(a: Animal): boolean {
-    if (a.state === UNDER) {
-      a.timer -= DT;
-      a.z = 0;
-      if (a.timer > 0) return true;
-      a.state = 'in agguato';
-      a.tx = a.x;
-      a.ty = a.y;
-      a.timer = this.rng.range(2, 6);
-      return false;
-    }
-    if (a.state === PLUNGE || a.state === BOLT) {
-      const left = this.go(a, a.tx, a.ty, 0, ANIMALS.rana.speed * 1.9);
-      a.z = this.isWater(a.x, a.y) ? 0 : 0.5 + Math.abs(Math.sin(this.time * 4 + a.id)) * 1.4;
-      a.timer -= DT;
-      if (left > 0.8 && a.timer > 0) return true;
-      const wet = this.isWater(a.x, a.y);
-      a.state = wet ? UNDER : 'in agguato';
-      a.timer = wet ? this.rng.range(4, 9) : this.rng.range(6, 14);
-      a.tx = a.x;
-      a.ty = a.y;
-      return wet;
-    }
-    if ((this.tick + a.id) % 5) return false;
-    const foe = this.first(a.x, a.y, 8, (b, d) => {
-      const foes = FROG_FOES.has(b.kind);
-      if (!(foes || BIG.has(b.kind)) || b.z > 4 || hidden(b)) return false;
-      // Chi striscia verso di lei con pazienza a volte non lo vede arrivare.
-      return b.target === a.id ? d < 6 && this.rng.chance(0.12) : b.moving && d < (foes ? 6 : 8);
-    });
-    if (!foe) return false;
-    const { pond, d, level } = this.basin(a.x, a.y);
-    a.timer = 4;
-    a.state = PLUNGE;
-    if (d < level + 0.5 && level > 0.35) {
-      const h = Math.atan2(pond.y - a.y, pond.x - a.x);
-      for (let r = 3; r < 20; r += 2) {
-        a.tx = a.x + Math.cos(h) * r;
-        a.ty = a.y + Math.sin(h) * r;
-        const b = this.basin(a.tx, a.ty);
-        if (b.d < b.level * 0.88) return true;
-      }
-    }
-    if (this.acqua.stream[this.cell(a.x, a.y)] < 6) {
-      const f = this.acqua.fords.reduce((p, q) => (dist(q.x - a.x, q.y - a.y) < dist(p.x - a.x, p.y - a.y) ? q : p));
-      if (dist(f.x - a.x, f.y - a.y) < 12 && this.isWater(f.x, f.y)) {
-        [a.tx, a.ty] = [f.x, f.y];
-        return true;
-      }
-    }
-    // Lontano dall'acqua restano le zampe.
-    a.state = BOLT;
-    const h = Math.atan2(a.y - foe.y, a.x - foe.x) + this.rng.gauss() * 0.4;
-    a.tx = clamp(a.x + Math.cos(h) * 11, 9, W - 9);
-    a.ty = clamp(a.y + Math.sin(h) * 11, 9, H - 9);
-    return true;
-  }
-
   private frog(a: Animal, cold: boolean, pace: number): void {
     a.energy -= (DT / 540) * pace * this.toll;
     // Moscerini e larve sull'acqua: il cibo che la simulazione non mostra.
@@ -3516,15 +3452,6 @@ export class World extends Sheet {
       else a.z = 0;
       return;
     }
-    if (this.plunge(a)) return;
-    if (a.state === 'lancia la lingua') {
-      a.timer -= DT;
-      if (a.timer > 0) return;
-      a.state = 'in agguato';
-      a.timer = this.rng.range(6, 14);
-      a.tx = a.x;
-      a.ty = a.y;
-    }
     if (a.sire) {
       if (a.state !== 'porta le uova in acqua') {
         a.state = 'porta le uova in acqua';
@@ -3538,59 +3465,7 @@ export class World extends Sheet {
       }
       return;
     }
-    if (a.energy < 0.9) {
-      const reach = ANIMALS.rana.sense * a.genes.sense * (0.6 + 0.4 * Math.min(1, a.age / 170));
-      const b = this.first(a.x, a.y, reach, (o) => o.moving && o.z <= 7 && FROG_FOOD.has(o.kind) && !hidden(o) && !(a.wary && (o.kind === 'coccinella' || o.kind === 'larva')) && this.rng.chance(0.3 * DT));
-      if (b) {
-        a.tx = b.x;
-        a.ty = b.y;
-        a.dir = Math.atan2(b.y - a.y, b.x - a.x);
-        a.state = 'lancia la lingua';
-        a.timer = 0.7;
-        // I più pronti schivano.
-        if (b.kind === 'libellula' && this.rng.chance(0.7)) return;
-        if (ANIMALS[b.kind].flies && this.rng.chance(clamp(0.3 * b.genes.speed * b.genes.sense, 0, 0.75))) return;
-        if (b.kind === 'coccinella' || b.kind === 'larva') {
-          a.wary = true;
-          this.noteOnce('amara', YEAR * 2, `La rana ${a.name} ha sputato una coccinella: è amara. D’ora in poi eviterà quel rosso.`, 'nota');
-          return;
-        }
-        this.eat('rana', b, a);
-        a.energy = Math.min(1, a.energy + (b.kind === 'formica' ? 0.08 : 0.2));
-        return;
-      }
-    }
-    if (this.season <= 1) {
-      if (this.here > 0.4 && this.courtship(a, 150, ANIMALS.rana.speed * 0.7)) return;
-      if (!a.female && mature(a) && a.cooldown <= 0 && this.light < 0.5 && dist(a.tx - a.x, a.ty - a.y) < 1) {
-        a.state = 'gracida';
-        a.z *= 0.8;
-        a.timer -= DT;
-        if (a.timer <= 0) this.shift(a);
-        return;
-      }
-    }
-    if (dist(a.tx - a.x, a.ty - a.y) < 1) {
-      a.state = 'in agguato';
-      a.z *= 0.7;
-      a.timer -= DT;
-      if (a.timer <= 0) this.shift(a);
-      return;
-    }
-    a.state = this.pond[this.cell(a.x, a.y)] > 1.5 ? 'saltella nell’erba umida' : 'saltella lungo la riva';
-    this.hop(a, a.tx, a.ty);
-  }
-  /** Una rana cambia posto di poco e di rado, a meno che non sia troppo stretta fra le altre. */
-  private shift(a: Animal): void {
-    let tight = 0;
-    for (const f of this.#toads) if (f !== a && dist(f.x - a.x, f.y - a.y) < 8) tight++;
-    if (!tight && this.rng.chance(0.4)) {
-      a.timer = this.rng.range(14, 40);
-      a.dir += this.rng.gauss();
-      return;
-    }
-    a.timer = this.rng.range(20, 55);
-    [a.tx, a.ty] = this.nook(a, tight > 1 && this.rng.chance(0.6));
+    rana(this, a);
   }
 
   private ant(a: Animal, cold: boolean): void {

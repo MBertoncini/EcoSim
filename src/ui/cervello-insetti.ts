@@ -1,13 +1,15 @@
 import { PENSA_ACQUA } from '../sim/cervelli/insetti-acqua.ts';
 import { dist, type Animal } from '../sim/world.ts';
+import { aSangueFreddo, credeFreddo, saFreddo, sceglieFreddo } from './cervello-freddo.ts';
 
-/** Le parole del pannello «Cervello» per chi ha solo una fila di gangli. */
-export const gangli = (a: Animal): boolean => PENSA_ACQUA.has(a.kind);
+/** Le parole del pannello «Cervello» per chi pesa solo ciò che può fare adesso: una fila di gangli, o un cervello a sangue freddo. */
+export const gangli = (a: Animal): boolean => PENSA_ACQUA.has(a.kind) || aSangueFreddo(a);
 /** Sta scegliendo adesso? Chi dorme, sverna o depone segue il corpo, e le idee di prima non contano più. */
-export const sceglie = (a: Animal): boolean => gangli(a) && !!a.cervello?.idee.length && !a.partner && !/sverna|per l’inverno|dorme|aspetta il sole|pelle|boccheggia|torna sull|acqua calma|depo|valuta|esplora/.test(a.state);
+export const sceglie = (a: Animal): boolean => (aSangueFreddo(a) ? sceglieFreddo(a) : gangli(a) && !!a.cervello?.idee.length && !a.partner && !/sverna|per l’inverno|dorme|aspetta il sole|pelle|boccheggia|torna sull|acqua calma|depo|valuta|esplora/.test(a.state));
 
 /** Dove crede che sia ciò che ha sentito. Niente, se non sta badando a niente. */
 export function crede(a: Animal): string {
+  if (aSangueFreddo(a)) return credeFreddo(a);
   const t = a.cervello?.traccia;
   if (!t || !sceglie(a)) return '';
   const d = Math.max(1, Math.round(dist(t.x - a.x, t.y - a.y)));
@@ -17,6 +19,7 @@ export function crede(a: Animal): string {
 }
 /** Cosa sa di sé e del posto: tutto quello che un cervello così tiene a mente. */
 export function sa(a: Animal): string {
+  if (aSangueFreddo(a)) return saFreddo(a);
   const c = a.cervello;
   if (!c || !sceglie(a)) return 'Adesso non sceglie: segue il corpo.';
   const resa = c.resa ?? 0.5;
