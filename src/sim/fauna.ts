@@ -4,6 +4,7 @@ import { DT, H, SINGERS, W, YEAR, dist, hidden, hueDist, mature, type Animal, ty
 import { ASPETTA, NONFUGGE, PENSA, cervello, decideFuga, fiatone, immagina, impara, percepisce, progetta, respiro, scoperto, sente, brucia, type Attesa, type Compagno } from './cervello.ts';
 import { Golosi, SCEGLIE, type Fonte } from './cervelli/volpe-orso.ts';
 import { RAPACI, rapace } from './cervelli/rapaci.ts';
+import { UNGULATI, pensa } from './cervelli/ungulati.ts';
 import { CREEP, FREEZES, HIDING, STILL, WIND } from './paura.ts';
 import { BERRY } from './frutti.ts';
 import { AZZANNA, ACCERCHIA, Lotta, assalito, braccio, grossa } from './lotta.ts';
@@ -242,7 +243,7 @@ export class Fauna {
   /** Fino a quando chi ha tentato un assalto lascia stare i nidi. */
   tregue = new Map<number, number>();
   /** Lupi, orsi e volpi in giro: chi ne ha paura li tiene d'occhio. */
-  private feared: Animal[] = [];
+  feared: Animal[] = [];
   /** Le loro posizioni a inizio passo, una accanto all’altra. */
   private posts = new Float64Array(0);
   /** Per ogni preda, quali cacciatori la riguardano. */
@@ -1385,7 +1386,7 @@ export class Fauna {
   // ------------------------------------------------------------------ fuga
 
   /** Chi si accorge del pericolo avvisa i vicini, anche di altre specie: il messaggio è lo stesso per tutti. */
-  private warn(a: Animal & { kind: Beast }, foe: Animal): void {
+  warn(a: Animal & { kind: Beast }, foe: Animal): void {
     this.w.around(a.x, a.y, 34, (b) => {
       if (b === a || !isBeast(b) || !FOES[b.kind]?.of.includes(foe.kind as Beast)) return;
       b.fear = Math.min(1, b.fear + (b.kind === a.kind ? 0.45 : 0.25));
@@ -1422,6 +1423,7 @@ export class Fauna {
     }
     const v = VERT[a.kind];
     if (SCEGLIE.has(a.kind)) return this.golosi.allerta(a);
+    if (UNGULATI.has(a.kind)) return pensa(w, a, foes, this);
     if (PENSA.has(a.kind)) return this.prudenza(a);
     const running = a.state === 'fugge';
     const { hunters, posts } = this;
@@ -1642,7 +1644,7 @@ export class Fauna {
   }
 
   /** Nessuno in vista: chi stava scappando raggiunge un riparo, si nasconde, e solo dopo un po' riprende a vivere. */
-  private recover(a: Animal & { kind: Beast }, cover: number): boolean {
+  recover(a: Animal & { kind: Beast }, cover: number): boolean {
     const w = this.w;
     if (a.state === 'fugge') {
       if (a.kind === 'camoscio' || a.kind === 'marmotta' || a.kind === 'scoiattolo') return false;
@@ -1677,7 +1679,7 @@ export class Fauna {
     if (a.state === 'carica il lupo' || a.state === STANDS) return this.calm(a);
     return false;
   }
-  private calm(a: Animal): false {
+  calm(a: Animal): false {
     a.state = 'esplora';
     a.timer = 0;
     return false;

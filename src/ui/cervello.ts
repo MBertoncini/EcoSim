@@ -1,3 +1,4 @@
+import { UNGULATI } from '../sim/cervelli/ungulati.ts';
 import { LASCIA, NONFUGGE, PENSA } from '../sim/cervello.ts';
 import { RAPACI, credenza, siSente } from '../sim/cervelli/rapaci.ts';
 import { ANIMALS, VERT, type Kind } from '../sim/species.ts';
@@ -159,7 +160,8 @@ export class Pensieri {
     const c = a.cervello;
     const t = c?.traccia;
     const vola = RAPACI.has(a.kind);
-    const vivo = !!c?.idee.length && (!!t || ((vola || !!c.idee[0].dice) && !FERMO.test(a.state)));
+    // C'è chi sceglie anche quando non ha davanti nessuno: dove volare, cosa mangiare, se alzare la testa o finire il boccone.
+    const vivo = !!c?.idee.length && (!!t || ((vola || UNGULATI.has(a.kind) || !!c.idee[0].dice) && !FERMO.test(a.state)));
     this.crede.hidden = !t;
     if (t) {
       const d = Math.round(dist(t.x - a.x, t.y - a.y));
@@ -170,13 +172,13 @@ export class Pensieri {
     this.strade.hidden = !vivo;
     this.titolo.textContent = vivo ? 'Le strade che immagina' : PENSA.has(a.kind) ? 'Nessuna scelta difficile adesso' : 'Cosa fa';
     if (vivo) {
-      const caccia = a.target === t?.id;
+      const caccia = !!t && a.target === t.id;
       const [alto, basso] = [c!.idee[0].vale, c!.idee[c!.idee.length - 1].vale];
       this.strade.replaceChildren(
         ...c!.idee.map((i) => {
           const li = el('li', i.nome === c!.scelta?.nome ? 'scelta' : '');
           const nome = i.nome === NONFUGGE ? 'continuare ciò che fa' : i.nome;
-          const dice = i.dice ?? (i.nome === LASCIA ? 'risparmia il fiato' : `${caccia ? 'la prende' : 'se la cava'} ${Math.round(i.riesce * 100)} su 100`);
+          const dice = i.dice ?? (i.nome === LASCIA ? 'risparmia il fiato' : `${caccia ? 'la prende' : t ? 'se la cava' : 'nessuno lo sorprende'} ${Math.round(i.riesce * 100)} su 100`);
           li.append(el('span', '', maiuscola(nome)), el('small', '', dice));
           li.style.setProperty('--quanto', `${Math.round(18 + 82 * (alto - basso < 1e-6 ? 1 : (i.vale - basso) / (alto - basso)))}%`);
           return li;
@@ -282,7 +284,7 @@ export function immaginate(g: Ctx, a: Animal, punto: (x: number, y: number, z?: 
   const c = a.cervello;
   if (c && RAPACI.has(a.kind)) return immaginaInVolo(g, a, punto, da);
   const insetto = gangli(a);
-  if (!c?.idee.length || (insetto ? !sceglie(a) : !c.traccia && (!c.idee[0].dice || FERMO.test(a.state)))) return;
+  if (!c?.idee.length || (insetto ? !sceglie(a) : !c.traccia && (!(UNGULATI.has(a.kind) || c.idee[0].dice) || FERMO.test(a.state)))) return;
   const t = c.traccia;
   const caccia = !!t && a.target === t.id;
   g.save();
