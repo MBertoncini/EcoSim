@@ -105,7 +105,7 @@ def scena_ingoia(N=72, fps=6):
         for b, s_ in zip(ossa, ix): c = dentro-.045 + .16*fine; g_ = 1.25*math.exp(-((s_-max(c, 0)+.012)/.034)**2)*ss(0, .2, t+.2); g_ = max(g_, .55*ss(.05, .0, s_)*apre); P.S[b] = 1 + g_
         P.testa(unit(d + V(0,0,.05 + .30*apre + .05*passo_*apre))); P.ruota('mandibola', rot('Y', (30 + 4*passo_)*apre + .0) @ rot('Z', 5*math.cos(t*2*math.pi*.9)*apre)); P.S['mandibola'] = (1+.75*apre, 1, 1); P.S['testa'] = (1+.32*apre, 1, 1+.06*apre); P.scrivi(i)
         # la rana: zampe dietro distese gia' dentro, il corpo scende lungo la gola
-        R0 = trasl(ts(S-dentro+.100) + V(0, 0, quota(0)+testa_su*.9-.0015)) @ giro(ang, 0); RA.matrix_world = R0 @ Matrix.Scale(SC, 4) @ trasl(V(0,0,-.19)); RA.rotation_mode = 'QUATERNION'; RA.keyframe_insert('location', frame=i); RA.keyframe_insert('rotation_quaternion', frame=i); Q.nuova(); Q.corpo(DRITTO)
+        R0 = trasl(ts(S-dentro+.100) + V(0, 0, quota(0)+testa_su*.9*ss(.10, .0, max(0, dentro-.10))-.0015)) @ giro(ang, 0); RA.matrix_world = R0 @ Matrix.Scale(SC, 4) @ trasl(V(0,0,-.19)); RA.rotation_mode = 'QUATERNION'; RA.keyframe_insert('location', frame=i); RA.keyframe_insert('rotation_quaternion', frame=i); Q.nuova(); Q.corpo(DRITTO)
         for l, q in LATI:
             dd = lambda y_, z_: unit(V(-1, y_*q, z_)); b = [f'femore.{l}', f'tibia.{l}', f'tarso.{l}', f'piede.{l}']; p = Q.g('c02') @ Q.testa_[b[0]]
             for b_, v_ in zip(b, (dd(.10,.02), dd(-.06,0), dd(-.02,0), dd(0,0))): Q.punta_(b_, p, v_, Z, Z); p = Q.g(b_) @ Q.coda[b_]
