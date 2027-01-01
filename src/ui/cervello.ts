@@ -161,7 +161,7 @@ export class Pensieri {
     const t = c?.traccia;
     const vola = RAPACI.has(a.kind);
     // C'è chi sceglie anche quando non ha davanti nessuno: dove volare, cosa mangiare, se alzare la testa o finire il boccone.
-    const vivo = !!c?.idee.length && (!!t || ((vola || UNGULATI.has(a.kind) || !!c.idee[0].dice) && !FERMO.test(a.state)));
+    const vivo = !!c?.idee.length && !FERMO.test(a.state) && (!!t || vola || UNGULATI.has(a.kind) || !!c.idee[0].dice);
     this.crede.hidden = !t;
     if (t) {
       const d = Math.round(dist(t.x - a.x, t.y - a.y));
@@ -282,9 +282,9 @@ export class Pensieri {
 /** Sul prato: le strade che sta immaginando e il punto dove crede che sia l'altro. */
 export function immaginate(g: Ctx, a: Animal, punto: (x: number, y: number, z?: number) => [number, number], da: [number, number]): void {
   const c = a.cervello;
-  if (c && RAPACI.has(a.kind)) return immaginaInVolo(g, a, punto, da);
+  if (c && RAPACI.has(a.kind)) return FERMO.test(a.state) ? undefined : immaginaInVolo(g, a, punto, da);
   const insetto = gangli(a);
-  if (!c?.idee.length || (insetto ? !sceglie(a) : !c.traccia && (!(UNGULATI.has(a.kind) || c.idee[0].dice) || FERMO.test(a.state)))) return;
+  if (!c?.idee.length || (insetto ? !sceglie(a) : FERMO.test(a.state) || (!c.traccia && !UNGULATI.has(a.kind) && !c.idee[0].dice))) return;
   const t = c.traccia;
   const caccia = !!t && a.target === t.id;
   g.save();
