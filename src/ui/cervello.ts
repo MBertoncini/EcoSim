@@ -1,6 +1,7 @@
 import { UNGULATI } from '../sim/cervelli/ungulati.ts';
 import { LASCIA, NONFUGGE, PENSA } from '../sim/cervello.ts';
 import { RAPACI, credenza, siSente } from '../sim/cervelli/rapaci.ts';
+import { UCCELLETTI, conArco, credono, sanno } from '../sim/cervelli/uccelletti.ts';
 import { ANIMALS, VERT, type Kind } from '../sim/species.ts';
 import { accese, stimoli, type Gruppo, type Zona } from '../sim/stimoli.ts';
 import { dist, type Animal, type World } from '../sim/world.ts';
@@ -160,6 +161,7 @@ export class Pensieri {
     const c = a.cervello;
     const t = c?.traccia;
     const vola = RAPACI.has(a.kind);
+    const piccolo = UCCELLETTI.has(a.kind);
     // C'è chi sceglie anche quando non ha davanti nessuno: dove volare, cosa mangiare, se alzare la testa o finire il boccone.
     const vivo = !!c?.idee.length && !FERMO.test(a.state) && (!!t || vola || UNGULATI.has(a.kind) || !!c.idee[0].dice);
     this.crede.hidden = !t;
@@ -169,8 +171,12 @@ export class Pensieri {
       this.crede.textContent = t.sicuro > 0.9 ? `Sa dov’è ${chi}: a ${d} passi.` : `Non percepisce più ${chi}. Crede che sia a ${d} passi, ed è ${t.sicuro > 0.6 ? 'abbastanza sicuro' : 'sempre meno sicuro'}.`.replace('sicuro', a.female ? 'sicura' : 'sicuro').replace(/meno sicuro/, a.female ? 'meno sicura' : 'meno sicuro');
       if (vola) this.crede.textContent = credenza(a) || this.crede.textContent;
     }
+    if (piccolo) {
+      this.crede.textContent = vivo ? credono(a) : '';
+      this.crede.hidden = !this.crede.textContent;
+    }
     this.strade.hidden = !vivo;
-    this.titolo.textContent = vivo ? 'Le strade che immagina' : PENSA.has(a.kind) ? 'Nessuna scelta difficile adesso' : 'Cosa fa';
+    this.titolo.textContent = vivo ? 'Le strade che immagina' : PENSA.has(a.kind) || piccolo ? 'Nessuna scelta difficile adesso' : 'Cosa fa';
     if (vivo) {
       const caccia = !!t && a.target === t.id;
       const [alto, basso] = [c!.idee[0].vale, c!.idee[c!.idee.length - 1].vale];
@@ -195,7 +201,8 @@ export class Pensieri {
         const n = Math.round(p.si + p.no);
         frasi.push(`Con ${ANIMALS[t.kind].plural.toLowerCase()} gli è andata bene ${Math.round(p.si)} volte su ${n}.`.replace(' gli ', a.female ? ' le ' : ' gli '));
       }
-    } else if (!PENSA.has(a.kind)) frasi.push('Per ora sceglie d’istinto: non immagina ancora le conseguenze.');
+    } else if (piccolo) frasi.push(sanno(a) || 'Pensa in fretta: ha sempre fame.');
+    else if (!PENSA.has(a.kind)) frasi.push('Per ora sceglie d’istinto: non immagina ancora le conseguenze.');
     this.sa.textContent = frasi.join(' ');
   }
 
@@ -283,6 +290,7 @@ export class Pensieri {
 export function immaginate(g: Ctx, a: Animal, punto: (x: number, y: number, z?: number) => [number, number], da: [number, number]): void {
   const c = a.cervello;
   if (c && RAPACI.has(a.kind)) return FERMO.test(a.state) ? undefined : immaginaInVolo(g, a, punto, da);
+  if (c?.idee.length && UCCELLETTI.has(a.kind)) return FERMO.test(a.state) ? undefined : immaginaInVolo(g, { ...a, cervello: { ...c, idee: conArco(a) } }, punto, da);
   const insetto = gangli(a);
   if (!c?.idee.length || (insetto ? !sceglie(a) : FERMO.test(a.state) || (!c.traccia && !UNGULATI.has(a.kind) && !c.idee[0].dice))) return;
   const t = c.traccia;

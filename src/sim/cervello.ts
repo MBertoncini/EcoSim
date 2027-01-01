@@ -1,4 +1,5 @@
 import type { Ali } from './cervelli/rapaci.ts';
+import type { Penne } from './cervelli/uccelletti.ts';
 import { GAMBE } from './passo.ts';
 import type { Menu } from './cervelli/volpe-orso.ts';
 import { WIND } from './paura.ts';
@@ -91,6 +92,8 @@ export interface Cervello {
   menu?: Menu;
   /** Solo per chi caccia dall'aria: vedi cervelli/rapaci.ts. */
   ali?: Ali;
+  /** Per gli uccelli piccoli: vedi cervelli/uccelletti.ts. */
+  penne?: Penne;
   /** Per chi pascola: quando ha guardato intorno l'ultima volta, e fino a quando tiene la testa alta. */
   visto?: number;
   guarda?: number;
