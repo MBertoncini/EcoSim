@@ -61,7 +61,8 @@ describe('nidi e tane si costruiscono', () => {
 
   test('una casa nuova costa tempo, e più a chi scava che a chi intreccia due foglie', () => {
     expect(Object.keys(durata).length).toBeGreaterThan(5);
-    for (const [k, s] of Object.entries(durata)) expect(s, k).toBeGreaterThan(3);
+    // Il cavo dell'allocco chiede 5 secondi di lavoro: in coppia ne bastano 2,5.
+    for (const [k, s] of Object.entries(durata)) expect(s, k).toBeGreaterThan(2);
   });
 
   test('chi intreccia va a prendere rami, foglie e muschio, un carico per volta', () => {
