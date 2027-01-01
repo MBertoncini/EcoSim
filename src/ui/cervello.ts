@@ -2,6 +2,7 @@ import { LASCIA, NONFUGGE, PENSA } from '../sim/cervello.ts';
 import { ANIMALS, VERT, type Kind } from '../sim/species.ts';
 import { accese, stimoli, type Gruppo, type Zona } from '../sim/stimoli.ts';
 import { dist, type Animal, type World } from '../sim/world.ts';
+import { crede, gangli, sa, sceglie } from './cervello-insetti.ts';
 
 /**
  * Il cervello di un animale, da guardare mentre pensa: cosa gli arriva, quali parti si accendono, che strade prova in testa e quale prende.
@@ -131,7 +132,26 @@ export class Pensieri {
     this.dipingi(this.chiE, ora);
   }
 
+  /** Chi ha solo gangli pesa ciò che può fare adesso, anche senza nessuno davanti. */
+  private pesa(a: Animal): void {
+    const idee = sceglie(a) ? a.cervello!.idee : [];
+    this.crede.textContent = crede(a);
+    this.crede.hidden = !this.crede.textContent;
+    this.strade.hidden = !idee.length;
+    this.titolo.textContent = idee.length ? 'Cosa può fare adesso' : 'Nessuna scelta adesso';
+    const [alto, basso] = [idee[0]?.vale, idee[idee.length - 1]?.vale];
+    this.strade.replaceChildren(
+      ...idee.map((i, n) => {
+        const li = el('li', n ? '' : 'scelta');
+        li.append(el('span', '', maiuscola(i.nome)), el('small', '', `${i.dice}: ${Math.round(i.riesce * 100)} su 100`));
+        li.style.setProperty('--quanto', `${Math.round(18 + 82 * (alto - basso < 1e-6 ? 1 : (i.vale - basso) / (alto - basso)))}%`);
+        return li;
+      }),
+    );
+    this.sa.textContent = sa(a);
+  }
   private pensa(a: Animal): void {
+    if (gangli(a)) return this.pesa(a);
     const c = a.cervello;
     const t = c?.traccia;
     const vivo = !!c?.idee.length && !!t;
@@ -254,15 +274,16 @@ export class Pensieri {
 /** Sul prato: le strade che sta immaginando e il punto dove crede che sia l'altro. */
 export function immaginate(g: Ctx, a: Animal, punto: (x: number, y: number) => [number, number], da: [number, number]): void {
   const c = a.cervello;
-  if (!c?.traccia || !c.idee.length) return;
+  const insetto = gangli(a);
+  if (!c?.idee.length || (insetto ? !sceglie(a) : !c.traccia)) return;
   const t = c.traccia;
-  const caccia = a.target === t.id;
+  const caccia = !!t && a.target === t.id;
   g.save();
   g.lineCap = 'round';
   for (const i of [...c.idee].reverse()) {
     if (i.passo < 0.05) continue;
     const scelta = i === c.scelta || (i.nome === c.scelta?.nome && i.verso === c.scelta.verso);
-    const lungo = scelta ? 26 : 19;
+    const lungo = insetto ? Math.min(19, dist(i.x - a.x, i.y - a.y)) : scelta ? 26 : 19;
     const p: [number, number][] = [da];
     // Parte dove guarda adesso e piega verso dove andrebbe, come farebbe camminando.
     let [x, y, h] = [a.x, a.y, a.dir];
@@ -291,8 +312,8 @@ export function immaginate(g: Ctx, a: Animal, punto: (x: number, y: number) => [
     g.stroke();
   }
   // Più l'idea è vecchia, più il cerchio è largo: può essere ovunque lì dentro.
-  const [x, y] = punto(t.x, t.y);
-  if (x > -1e4) {
+  const [x, y] = t ? punto(t.x, t.y) : [-1e5, 0];
+  if (t && x > -1e4) {
     const r = 11 + 46 * (1 - t.sicuro);
     g.globalAlpha = 0.35 + 0.55 * t.sicuro;
     g.strokeStyle = caccia ? '#d9a520' : '#a8321c';
