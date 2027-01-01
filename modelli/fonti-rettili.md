@@ -1,6 +1,6 @@
 # Riferimenti per rana, lucertola, biscia e vipera
 
-Foto di Wikimedia Commons usate per confronto e per le misure di `misura_rettili.py`. La pagina di ogni file è `https://commons.wikimedia.org/wiki/File:<nome>`. Gli originali non sono nel repository; i fogli `*-confronto.jpg` in `modelli/giri/` ne mostrano alcune, ridotte e ritagliate, accanto al modello, e per quelle parti vale la licenza della foto.
+Foto di Wikimedia Commons usate per confronto e per le misure di `misura_rettili.py`. La pagina di ogni file è `https://commons.wikimedia.org/wiki/File:<nome>`. Gli originali non sono nel repository; i fogli di confronto affiancati sono ancora da fare.
 
 ## Rana verde (*Pelophylax* kl. *esculentus*)
 

@@ -220,6 +220,7 @@ Il lupo, la lepre, il capriolo, il camoscio e il cinghiale non hanno mosse scrit
 - **Gerride, libellula e ninfa** hanno cervelli piccoli, diversi da quelli dei mammiferi: niente futuro provato passo per passo, una cosa sola in mente e per pochi secondi. Ci ripensano una o due volte al secondo e prendono ciò che vale di più lì per lì. Il gerride sente l’acqua con le zampe: distingue chi si dibatte, un rivale, un pesce sotto; pioggia e corrente coprono le onde, e può sbagliarsi. Impara quanto rende il suo pezzo d’acqua, e solo se rende lo difende. La libellula vede ciò che si muove e punta dove la preda sarà; coi muscoli freddi si scalda prima di volare. La ninfa sa fin dove arriva la sua maschera: resta immobile, si avvicina di un passo o scatta.
 - **La volpe**: sente i topi sotto l'erba e la neve, si accosta, ascolta e balza dove crede che il topo sarà. Pesa ogni boccone con il rischio di lupi e aquile, e rinuncia presto.
 - **L'orso**: sceglie col naso fra frutti, carogne, pesci e prede. Davanti a una carcassa contesa guarda quanti sono i lupi, quanta fame ha e quanto rischia; la madre si mette fra i piccoli e il pericolo, e prima del letargo la fame pesa di più.
+- **Rana, lucertola, biscia e vipera** sono a sangue freddo: il sole dà o toglie forza ai muscoli, e da quello dipende quanto si fidano di uno scatto. Fredde si scaldano, calde cacciano, e se scottano cercano l’ombra. La rana vede solo ciò che si muove e ogni tanto lancia la lingua a una foglia; chi le viene addosso piano la sorprende. La lucertola pesa la fessura più vicina, e se la prendono può lasciare la coda. La biscia segue l’odore, entra in acqua se è abbastanza calda e da vicino può soffiare o fingersi morta. La vipera aspetta, dosa il veleno, lascia andare la preda morsa e poi ne segue la scia. Ricordano poco: un posto che rende e l’ultima cosa vista.
 - **Si vede**: «Cervello» sul cartellino mostra il cervello della specie con le parti che si accendono, cosa arriva da dentro, dai simili, dalle altre specie e dal luogo, e le strade immaginate. Le stesse strade compaiono sul prato, con un cerchio dove crede che sia l'altro: più è largo, meno ne è sicuro. Per gli insetti d’acqua disegna una fila di gangli, e accanto quanto vale ogni possibilità che hanno pesato. Gli altri animali mostrano gli stimoli, ma scelgono ancora d'istinto.
 
 ## La memoria
@@ -305,8 +306,8 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/sim/istinto.ts`: cosa vuole ogni animale, quanto ci tiene e cosa gli insegna la vita
 - `src/sim/mente.ts`: i ricordi di ogni animale, come nascono, sbiadiscono, riaffiorano e si insegnano
 - `src/sim/cervello.ts`, `stimoli.ts`: come lupo e lepre percepiscono, immaginano e scelgono, e cosa arriva al cervello di ognuno
-- `src/sim/cervelli/`: i cervelli degli altri. `insetti-acqua.ts` è di gerride, libellula e ninfa; `volpe-orso.ts` dice cosa mangiare e quando rischiare; `rapaci.ts` è di aquila e allocco, con il volo immaginato in quota; `ungulati.ts` è di capriolo, camoscio e cinghiale
-- `scripts/acque.ts`, `volpe-orso.ts`, `rapaci.ts`, `ungulati.ts`: contano prede, fughe e morti di ogni gruppo
+- `src/sim/cervelli/`: i cervelli degli altri. `insetti-acqua.ts` è di gerride, libellula e ninfa; `volpe-orso.ts` dice cosa mangiare e quando rischiare; `rapaci.ts` è di aquila e allocco, con il volo immaginato in quota; `ungulati.ts` è di capriolo, camoscio e cinghiale; `sangue-freddo.ts` è di rana, lucertola, biscia e vipera
+- `scripts/acque.ts`, `volpe-orso.ts`, `rapaci.ts`, `ungulati.ts`, `rettili.ts`: contano prede, fughe e morti di ogni gruppo
 - `src/sim/frutti.ts`: cespugli, bacche, ghiande, funghi e semi portati dagli animali
 - `src/sim/salute.ts`: malattie, parassiti e immunità
 - `src/sim/geni.ts`: cosa fanno i geni al corpo, quanto costano e chi si sceglie
@@ -327,12 +328,13 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/render/orso.ts`: la testa dell’orso, le sue espressioni e le unghie
 - `src/render/forme3d.ts`, `vivi3d.ts`, `gesti.ts`: uccelli, rettili, rane, pesci e insetti in tre dimensioni, con penne, squame e ali trasparenti, e le loro pose; le uova e chi è troppo lontano restano figure piatte
 - `modelli/uccelli.py`, `moto_uccelli.py`, `aquila.py`, `allocco.py`: gli uccelli in Blender, non ancora nel gioco: ali con ossa e penne vere, e il volo calcolato da aria e peso
+- `modelli/rettili.py`, `rana.py`, `lucertola.py`, `biscia.py`, `vipera.py`, `moto_rettili.py`, `misura_rettili.py`: rana e rettili in Blender, non ancora nel gioco: squame una per una, corpi che seguono la propria traccia, proporzioni confrontate con le foto (`fonti-rettili.md`)
 - `src/sim/casa.ts`, `razzia.ts`: costruire, riparare, ereditare e traslocare una casa; chi la saccheggia e chi la difende
 - `src/sim/cronaca.ts`: chi racconta: protagonisti, crisi, rivali, cause e conseguenze, bilanci degli anni
 - `src/render/operatore.ts`, `ritratti.ts`: chi muove la telecamera attorno a chi si segue, e i ritratti dipinti dai corpi veri
 - `src/ui/cronache.ts`, `album.ts`, `voce.ts`, `invito.ts`: il libro del prato, ciò che si è visto, le frasi in basso e il benvenuto
 - `src/sim/memoria.ts`: lo stato completo di un mondo, casualità compresa; se una modifica rende illeggibili i vecchi salvataggi va aumentato `SAVE`
-- `src/ui/`: interfaccia, suoni e archivio; `ricordi.ts` disegna le scenette, `cervello.ts` il cervello e le strade immaginate, `cervello-insetti.ts` i gangli
+- `src/ui/`: interfaccia, suoni e archivio; `ricordi.ts` disegna le scenette, `cervello.ts` il cervello e le strade immaginate, `cervello-insetti.ts` i gangli, `cervello-freddo.ts` le parole di rana e rettili
 - `tests/`: dodici mondi simulati per quattro anni e tre con un clima vero, più territorio, la caccia grossa e i suoi pasti, le piccole abitudini, acqua, pesci, specie dei monti e delle grotte, ereditarietà, cicli vitali, vertebrati, inverno, migrazioni, paesaggio, consanguineità, evoluzione, adattamento, memoria degli animali, istinti e propositi, nidi, tane e predoni, ostacoli e corpi in tre dimensioni, salvataggio (`npm test`)
 - `scripts/lunga.mjs`: dodici anni su tre mondi, per i declini lenti che quattro anni non mostrano (`npm run prova:lunga`, una decina di minuti)
 - `scripts/bilancio.ts`: andamento delle popolazioni da terminale (`npm run bilancio -- 5 alfa beta`)

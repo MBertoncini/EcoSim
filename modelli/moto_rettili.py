@@ -1,5 +1,5 @@
 """Il moto di rana, lucertola, biscia e vipera, sulle ossa fatte da rettili.py.
-Uso: blender -b -P moto_rettili.py -- <cartella dei .blend> <rana|lucertola|biscia|vipera> <scena> [foglio] [vista=alto|fianco|vicino]
+Uso: blender -b -P moto_rettili.py -- <cartella dei .blend> <rana|lucertola|biscia|vipera> <scena> [foglio] [vista=alto|fianco|vicino] [quanti=12; con 1 fa un solo quadro grande, per il confronto con le foto]
 Chi striscia segue una traccia: ogni punto del corpo passa dove e' passata la testa, quindi di lato non scivola per costruzione. Chi cammina tiene il piede
 fermo dove l'ha posato finche' non lo stacca. Salto e nuoto seguono le forze. Unita': corpi (vedi i modelli) e secondi veri."""
 import sys, os
@@ -97,20 +97,22 @@ def scena_nuota(N=36, fps=24):
     print(f'BISCIA nuota: onda {onda_v:.2f} corpi/s verso la coda, avanza {vel:.2f}: scivola del {100*(1-vel/onda_v):.0f}%, valore scelto e non misurato; catena allungata {P.allunga*100:.3f}%'); return P, N, fps, via, {'alto': (-90, 55, .95), 'fianco': (-70, 16, .7), 'vicino': (-50, 20, .32)}, prima, V(0,0,0)
 def scena_ingoia(N=72, fps=6):
     """Dalle zampe, come nella foto: prima un lato della mandibola, poi l'altro, e la rana sparisce a piccoli tratti."""
-    import biscia as M; P = PosaR(bpy.data.objects['ossa']); ossa = [b for b in P.R if b[0] == 'c']; SC = .066; RA = aggiungi('rana', SC); Q = PosaR(RA); ts = Traccia(lambda q: 1.25*math.sin(q*6.2)+.25, 1.6); S = 1.02; via = []; T = N/fps; ix = [M.COLLO - P.testa_[b].x for b in ossa]
+    import biscia as M; P = PosaR(bpy.data.objects['ossa']); ossa = [b for b in P.R if b[0] == 'c']; SC = .066; RA = aggiungi('rana', SC); Q = PosaR(RA); S = 1.02; ts = Traccia(lambda q: (1.25*math.sin(q*6.2)+.25)*ss(S-.16, S-.30, q), 1.6); via = []; T = N/fps; ix = [M.COLLO - P.testa_[b].x for b in ossa]
     boc = ts(S)+V(0,0,.0); d = unit(ts(S+.02)-ts(S-.02)); ang = math.degrees(math.atan2(d.y, d.x)); quota = lambda s_: M.FORMA(M.COLLO-max(0, min(s_, .969)))[0]
     for i in range(N):
-        t = i/fps; k = curva(t, [(.5, 0), (T*.72, 1)]); passo_ = math.sin(t*2*math.pi*.9); dentro = .058 + .070*(k*(1 + .0) + .018*passo_*(0 < k < 1)); fine = ss(T*.72, T*.84, t); P.nuova(); testa_su = (.010 + .016*ss(0, 1, k))*(1-.3*fine)
+        t = i/fps; k = curva(t, [(.5, 0), (T*.72, 1)]); passo_ = math.sin(t*2*math.pi*.9); dentro = .058 + .108*(k*(1 + .0) + .018*passo_*(0 < k < 1)); fine = ss(T*.72, T*.84, t); P.nuova(); testa_su = (.010 + .016*ss(0, 1, k))*(1-.3*fine)
         f = lambda s_: ts(S-s_) + V(0, 0, quota(s_) + testa_su*ss(.10, .0, s_)); P.distesa(ossa, f, 0); apre = 1-fine
         for b, s_ in zip(ossa, ix): c = dentro-.045 + .16*fine; g_ = 1.25*math.exp(-((s_-max(c, 0)+.012)/.034)**2)*ss(0, .2, t+.2); g_ = max(g_, .55*ss(.05, .0, s_)*apre); P.S[b] = 1 + g_
         P.testa(unit(d + V(0,0,.05 + .30*apre + .05*passo_*apre))); P.ruota('mandibola', rot('Y', (30 + 4*passo_)*apre + .0) @ rot('Z', 5*math.cos(t*2*math.pi*.9)*apre)); P.S['mandibola'] = (1+.75*apre, 1, 1); P.S['testa'] = (1+.32*apre, 1, 1+.06*apre); P.scrivi(i)
         # la rana: zampe dietro distese gia' dentro, il corpo scende lungo la gola
-        R0 = trasl(ts(S-dentro+.100) + V(0, 0, quota(0)+testa_su*.9-.0015)) @ giro(ang, 9); RA.matrix_world = R0 @ Matrix.Scale(SC, 4) @ trasl(V(0,0,-.19)); RA.rotation_mode = 'QUATERNION'; RA.keyframe_insert('location', frame=i); RA.keyframe_insert('rotation_quaternion', frame=i); Q.nuova(); Q.corpo(DRITTO)
+        R0 = trasl(ts(S-dentro+.100) + V(0, 0, quota(0)+testa_su*.9-.0015)) @ giro(ang, 0); RA.matrix_world = R0 @ Matrix.Scale(SC, 4) @ trasl(V(0,0,-.19)); RA.rotation_mode = 'QUATERNION'; RA.keyframe_insert('location', frame=i); RA.keyframe_insert('rotation_quaternion', frame=i); Q.nuova(); Q.corpo(DRITTO)
         for l, q in LATI:
             dd = lambda y_, z_: unit(V(-1, y_*q, z_)); b = [f'femore.{l}', f'tibia.{l}', f'tarso.{l}', f'piede.{l}']; p = Q.g('c02') @ Q.testa_[b[0]]
             for b_, v_ in zip(b, (dd(.10,.02), dd(-.06,0), dd(-.02,0), dd(0,0))): Q.punta_(b_, p, v_, Z, Z); p = Q.g(b_) @ Q.coda[b_]
             for h in range(1, 6): bb = f'ditoP{h}.{l}'; Q.punta_(bb, p, dd(.03*(3-h), 0), Z, Z)
             sbr = 10*math.sin(t*5+q)*(1-k); Q.ruota(f'omero.{l}', rot('Z', q*(18+sbr)) @ rot('X', -q*8)); Q.ruota(f'avambraccio.{l}', rot('Z', q*(25+sbr)))
+        for b in Q.R:                                                             # cio' che e' gia' in gola e' stretto contro il corpo
+            if b.startswith(('omero', 'avambraccio', 'mano', 'ditoA')): Q.S[b] = 1 - .9*ss(.55, .70, k)
         Q.scrivi(i); via.append(boc - d*.05)
     RA.hide_render = False; suolo((-1, 2), (-1, 1), .02, grana=3)
     def prima(i): bpy.data.objects['rana'].hide_render = i/fps > T*.76
@@ -143,11 +145,11 @@ def scena_vipera(cosa):
         else: assaggia(P, t, 1.6, 1, .3)
         te = P.g('testa') @ V(.5, 0, .011)
         if prec is not None: vmax = max(vmax, (te-prec).length*fps)
-        prec = te; P.scrivi(i); via.append(V(.13, 0, .02) if morso else V(0,0,.015))
+        prec = te; P.scrivi(i); via.append(V(.13, 0, .02) if morso else V(0,.03,.015))
         if morso:            # la lucertola sobbalza quando i denti entrano
             W.nuova(); colpo = ss(TG, TG+.02, t)*ss(TG+.16, TG+.05, t); f = ss(TG+.05, TG+.2, t); W.corpo(trasl(V(f*.9, .10*colpo, .03*colpo)) @ giro(14*colpo*math.sin(t*90))); W.scrivi(i)
     lung = sum((P.coda[b]-P.testa_[b]).length for b in ossa); print(f'VIPERA {cosa}: spire larghe {2*.1:.2f} corpi, collo carico {NC*L:.2f}' + (f'; colpo lungo {(fin-collo(1,0)[0]).length:.2f} corpi in {(TG-.015)*1000:.0f} ms, punta a {vmax:.1f} corpi/s ({vmax*.65:.1f} m/s per 65 cm)' if morso else ''))
-    suolo((-.6, .9), (-.6, .6), .012, grana=4); return P, N, fps, via, {'alto': (-90, 60, .36 if not morso else .62), 'fianco': (-80, 16, .58), 'vicino': (-70, 30, .30)}, None, V(0,0,0)
+    suolo((-.6, .9), (-.6, .6), .012, grana=4); return P, N, fps, via, {'alto': (-90, 60, .46 if not morso else .62), 'fianco': (-80, 16, .58), 'vicino': (-70, 30, .30)}, None, V(0,0,0)
 
 # ---- la lucertola
 class Passo:
@@ -206,11 +208,11 @@ def scena_lucertola(cosa):
                 for j in range(base-1, -1, -1): pt[j] = pt[j+1] + V(math.cos(ang[j]), math.sin(ang[j]), .25*math.sin(e*31+j)*am)*L[j]/math.sqrt(1+(.25*math.sin(e*31+j)*am)**2)
                 for j in range(base, len(k)): pt[j+1] = pt[j] - V(math.cos(ang[j]), math.sin(ang[j]), 0)*L[j]
                 for j, b in enumerate(k): z = w.M.FORMA(P.testa_[b].x)[0]*.9; P.punta_(b, V(pt[j].x, pt[j].y, max(pt[j].z, z)), pt[j+1]-pt[j], Z, Z)
-        P.scrivi(i); via.append((T(u-.25, 0).to_translation() if T else V(u-.25, 0, 0)) if cosa != 'coda' else V(.25, 0, 0) + V(u*.38, 0, 0))
+        P.scrivi(i); via.append((T(u-.25, 0).to_translation() if T else V(u-.25, 0, 0)) if cosa != 'coda' else V(-.62, 0, 0))
     if cosa == 'pietra': suolo((-2.6, 4.2), (-1.3, 1.3), .045, ((.20,.19,.175), (.42,.40,.36)), roccia, .8, 'pietra')
     else: suolo((-3.5, 7), (-1.6, 1.6), .05, grana=1.0)
     print(f'LUCERTOLA {cosa}: fino a {max(w.v[:int(4000*N/fps/(N/fps+.6))]):.1f} corpi/s ({max(w.v[:int(4000*N/fps/(N/fps+.6))])*.065:.2f} m/s), passi al secondo {np.gradient(w.fa, w.t).max():.1f}, piede fermo che scivola {w.scivola:.5f} corpi, catena allungata {P.allunga*100:.3f}%')
-    return P, N, fps, via, {'alto': (-90, 50, 2.9 if cosa != 'coda' else 3.4), 'fianco': (-90, 7, 2.6), 'vicino': (-52, 24, 1.5)}, prima, V(0,0,.05)
+    return P, N, fps, via, {'alto': (-90, 50, 2.9 if cosa != 'coda' else 3.4), 'fianco': (-90, 7, 2.6), 'vicino': (-52, 24, 1.5) if cosa != 'pietra' else (-122, 34, 2.3)}, prima, V(0,0,.05)
 
 # ---- la rana
 class Rana:
@@ -255,7 +257,7 @@ def scena_rana(cosa):
                 if t <= TG: meta = punta_l
                 P.pr = getattr(P, 'pr', []) + [punta_l.copy()]; occhi(ss(.13, .17, t)*ss(.24, .20, t))
             else: occhi(ss(1.15, 1.25, t)*ss(1.5, 1.35, t))
-            P.scrivi(i); via.append(V(.05 if cosa == 'seduta' else .28, 0, .18))
+            P.scrivi(i); via.append(V(.05 if cosa == 'seduta' else .42, 0, .18))
         if cosa == 'lingua':
             qm = next(i for i in range(N) if i/fps >= TG)
             for i in range(N): pA.location = P.pr[qm] + V(.02,0,.0) + V(0, .004*math.sin(i*2.1), .006*math.sin(i*1.7)) if i <= qm else P.pr[i]; pA.scale = (.9,)*3 if i/fps < .112 else (.001,)*3; pA.keyframe_insert('location', frame=i); pA.keyframe_insert('scale', frame=i)
@@ -284,7 +286,7 @@ def scena_rana(cosa):
             else: p = mescola(volo(TL), Z_, ss(0, .10, t-TL))
             if T0+TS <= t < T0+TS+.022:       # lo stacco: la posa di spinta si scioglie in quella di volo
                 k = ss(0, .022, t-T0-TS); pv = volo(t); pu = {l: tuple((a.lerp(b, k) if isinstance(a, Vector) else (b if isinstance(a, tuple) else a+(b-a)*k)) for a, b in zip((piede0[l][0]+V(.0,0,.05)+V(1,0,.8)*(t-T0-TS)*20, piede0[l][1], 78.0, unit(V(.62,.10*q,.75)), (.80,.55*q,.20)), pv[3][l])) for l, q in LATI}; p = (*pv[:3], pu, pv[4])
-            dita = -7*ss(T0+TS, T0+TS+.05, t)*ss(TL, TL-.05, t); r.posa(*p, dita=dita); occhi(.55*ss(T0, T0+.02, t)*ss(T0+TS+.06, T0+TS+.02, t) + .8*ss(TL-.02, TL+.02, t)*ss(TL+.12, TL+.06, t)); P.scrivi(i); q_ = P.g('c01').to_translation(); via.append(V(q_.x+.1, 0, max(.35, q_.z*.62)))
+            dita = -7*ss(T0+TS, T0+TS+.05, t)*ss(TL, TL-.05, t); r.posa(*p, dita=dita); occhi(.55*ss(T0, T0+.02, t)*ss(T0+TS+.06, T0+TS+.02, t) + .8*ss(TL-.02, TL+.02, t)*ss(TL+.12, TL+.06, t)); P.scrivi(i); q_ = P.g('c01').to_translation(); via.append(V(q_.x+.1, 0, max(.35, q_.z*.92)))
         alto = (VV*math.sin(ANG))**2/2/gv+c1.z; print(f'RANA salto: spinta di {TS*1000:.0f} ms su {d_sp:.2f} corpi, stacco a {VV*.07:.1f} m/s ({VV*VV/(2*d_sp)/gv:.1f} g), {xa:.1f} corpi lontano ({xa*7:.0f} cm) e {alto:.1f} in alto, in aria {tv*1000:.0f} ms'); suolo((-2.6, 9.5), (-2.5, 2.5), .09, grana=.5)
     else:            # nuoto: raccoglie piano, calcia in un decimo di secondo, scivola distesa
         fps, N, T_ = 30, 36, .60; x = 0; v = 5.0; X0 = []
@@ -294,12 +296,12 @@ def scena_rana(cosa):
             if i % 20 == 0: X0.append((t, x, v, k, f))
         for i, (t, x, v, k, f) in enumerate(X0):
             bec = 7+3*math.sin(2*math.pi*f); M = trasl(V(x, 0, -.215)) @ giro(0, bec); R3 = M.to_3x3(); pe, ma = {}, {}
-            for l, q in LATI: hip = M @ V(-.395,.05*q,.158); ap = math.sin(math.pi*min(1, max(0, (f-.44)/.20))) if .44 < f < .64 else 0; d1, d2 = V(-1.24,.14*q,-.05), V(-.20,.42*q,-.07); pe[l] = (hip + R3 @ (d1.lerp(d2, k) + V(.0,.28*q*ap,0)), 172-62*k-30*ap, 8, R3 @ unit(V(-1,.06*q,0)).lerp(unit(V(-.25,.95*q,0)), k), (.45,.9*q,.05)); ma[l] = (M @ V(-.20-.02*k,(.235+.03*k)*q,.120), 172, 5, (-.1,.9*q,.3))
+            for l, q in LATI: hip = M @ V(-.395,.05*q,.158); ap = math.sin(math.pi*min(1, max(0, (f-.44)/.20))) if .44 < f < .64 else 0; d1, d2 = V(-1.24,.14*q,-.05), V(-.42,.52*q,-.07); pe[l] = (hip + R3 @ (d1.lerp(d2, k) + V(.0,.28*q*ap,0)), 172-62*k-30*ap, 8, R3 @ unit(V(-1,.06*q,0)).lerp(unit(V(-.80,.60*q,0)), k), (.45,.9*q,.05)); ma[l] = (M @ V(-.20-.02*k,(.235+.03*k)*q,.120), 172, 5, (-.1,.9*q,.3))
             r.posa(M, 0, -6, pe, ma, dita=-9+13*(.44 < f < .66)); P.scrivi(i); via.append(V(x-.45, 0, 0))
         o, X_, Y_ = lago((-4, X0[-1][1]+3.5), (-3, 3), .05, alfa=.34); suolo((-4.5, X0[-1][1]+4), (-3.5, 3.5), .12, ((.07,.085,.05), (.15,.16,.09)), lambda x, y: -1.1+.12*noise.noise(V(x, y, 0)), .5)
         def prima(i): t, x, v, k, f = X0[i]; d = np.hypot(X_-x-.3, (Y_)*1.0); z = .022*np.sin(d*9-t*16)*np.exp(-d*1.0) + .008*np.sin(X_*3+t*2)*np.sin(Y_*4-t); c = np.empty(len(o.data.vertices)*3, np.float32); o.data.vertices.foreach_get('co', c); c[2::3] = z.ravel(); o.data.vertices.foreach_set('co', c); o.data.update()
         print(f'RANA nuoto: da {min(z[2] for z in X0[6:]):.1f} a {max(z[2] for z in X0[6:]):.1f} corpi/s, {X0[-1][1]/X0[-1][0]*.07:.2f} m/s in media')
-    largo = {'seduta': 1.25, 'lingua': 1.35, 'salto': 3.0, 'nuoto': 2.9}[cosa]; return P, N, fps, via, {'fianco': (-90, 7 if cosa != 'nuoto' else 20, largo), 'alto': (-90, 62, largo), 'vicino': (-48, 22, largo*.95)}, prima, V(0,0,0)
+    largo = {'seduta': 1.25, 'lingua': 1.7, 'salto': 3.3, 'nuoto': 2.9}[cosa]; return P, N, fps, via, {'fianco': (-90, 7 if cosa != 'nuoto' else 20, largo), 'alto': (-90, 62, largo), 'vicino': (-48, 22, largo*.95)}, prima, V(0,0,0)
 
 SCENE = {'rana': (('seduta', 'vicino'), ('salto', 'fianco'), ('nuoto', 'alto'), ('lingua', 'fianco')), 'lucertola': (('passo', 'alto'), ('scatto', 'alto'), ('pietra', 'vicino'), ('coda', 'alto')), 'biscia': (('striscia', 'alto'), ('nuoto', 'alto'), ('ingoia', 'vicino')), 'vipera': (('spire', 'alto'), ('striscia', 'alto'), ('morso', 'alto'))}
 def scena(chi, cosa):
@@ -310,10 +312,10 @@ def gira_r(chi, cosa, foglio, vista, quanti=12, px=(400, 250)):
     print(f'CONTROLLI {chi} {cosa}: zampa oltre la sua lunghezza {max(0, P.tirato):.4f} ({getattr(P, "chi_t", "")})'); nome = f'{chi}-{cosa}'; bpy.ops.wm.save_as_mainfile(filepath=f'{CART}/{nome}.blend', copy=True)
     if not foglio: return
     vista = vista or dict(SCENE[chi])[cosa]; g, a, largo = viste_[vista]; s, cam = motore(px, 8); cam.data.lens = 70; cam.data.clip_start = .005; d = Vector((math.cos(rad(a))*math.cos(rad(g)), math.cos(rad(a))*math.sin(rad(g)), math.sin(rad(a)))); cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler(); pz = []
-    for i in [round(j*(N-1)/(quanti-1)) for j in range(quanti)]:
+    for i in ([round(j*(N-1)/(quanti-1)) for j in range(quanti)] if quanti > 1 else [0]):
         s.frame_set(i); prima and prima(i); cam.location = via[i] + av + d*largo*70/36; s.render.filepath = f'{CART}/q-{nome}-{i:03d}.png'; bpy.ops.render.render(write_still=True); pz.append(leggi(s.render.filepath)); os.remove(s.render.filepath)
-    scrivi_immagine(f'{CART}/{nome}.jpg', tavola(pz, 4))
+    scrivi_immagine(f'{CART}/{nome}{"" if quanti > 1 else "-uno-" + vista}.jpg', tavola(pz, 4) if quanti > 1 else pz[0])
 
 if __name__ == '__main__':
     CART, CHI, COSA, *ALTRO = sys.argv[sys.argv.index('--') + 1:]; V_ = next((z[6:] for z in ALTRO if z.startswith('vista=')), None); QN = next((int(z[7:]) for z in ALTRO if z.startswith('quanti=')), 12)
-    for cosa, _ in (SCENE[CHI] if COSA == 'tutte' else ((COSA, 0),)): gira_r(CHI, cosa, 'foglio' in ALTRO, V_, QN)
+    for cosa, _ in (SCENE[CHI] if COSA == 'tutte' else ((COSA, 0),)): gira_r(CHI, cosa, 'foglio' in ALTRO, V_, QN, (400, 250) if QN > 1 else (720, 450))

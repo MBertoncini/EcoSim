@@ -1043,9 +1043,9 @@ export class Fauna {
     if (casa && (a.sire || brood.length || this.casa.attesa(casa)) && a.energy > limite(w, a, 'casa', 0.4, 0.24) && this.casa.lavora(a, true)) return vuole(w, a, 'casa');
     const season = inWindow(w.yearPhase, v.breeds) && !brood.length && (a.kind !== 'lupo' || this.chiefs.has(a.id)) && (a.female || !this.landless(a));
     if (REPTILE.has(a.kind)) {
-      if (season && a.female && a.energy > 0.44 && this.meet(a)) return vuole(w, a, 'amore');
+      if (season && a.female && this.meet(a)) return vuole(w, a, 'amore');
       vuole(w, a, a.energy < 0.66 ? 'fame' : 'ozio');
-      return rettile(w, a as Rettile, season && a.cooldown <= 0 && a.energy > 0.44);
+      return rettile(w, a as Rettile, season && a.cooldown <= 0 && a.energy > (a.crush ? 0.28 : 0.44 - 0.1 * this.need(a.kind)));
     }
     // Chi è già in cammino verso una femmina stringe la cinghia; chi si è fermato a mangiare riparte solo quando è in forze.
     // Con una soglia sola tutti restavano a metà strada: un boccone, due passi, di nuovo fame.

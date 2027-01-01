@@ -370,6 +370,9 @@ const presa = (b: Animal, c: Cervello): number => clamp(((CATCH[b.kind] ?? 0.85)
 const posto: [number, number] = [0, 0];
 function cercaSole(w: World, a: Animal, raggio: number, ombra = false): void {
   let top = -Infinity;
+  // In mezzo all'acqua nessun posto va bene: resta dov'è.
+  posto[0] = a.x;
+  posto[1] = a.y;
   const vale = (x: number, y: number, extra: number): void => {
     if (!w.inside(x, y, 9) || w.isWater(x, y)) return;
     const s = sole(w, x, y) * (ombra ? -1 : 1) + extra - dist(x - a.x, y - a.y) / (raggio * 2.5);
@@ -423,7 +426,7 @@ function pensaRettile(w: World, a: Rettile, c: Cervello, puoAmare: boolean): voi
   else prova('scaldarsi al sole', a, sx, sy, passoSole, Math.max(la, qui) * (0.95 * gela + 0.1 + 0.16 * a.energy) + 0.03, Math.max(la, qui), 0.01, 0, 'si scalda');
 
   // Aspetta che la stagione e le forze ci siano, poi l'amore pesa quasi quanto la fame.
-  if (puoAmare && !a.female && !(w.time < (c.nonAma ?? 0))) prova('seguire una femmina', a, a.x, a.y, 0.6, (0.42 + 0.3 * a.energy) * (1 - 0.6 * gela), 0.5 * a.energy, 0.03, 0, 'la trova');
+  if (puoAmare && !a.female && !(w.time < (c.nonAma ?? 0))) prova('seguire una femmina', a, a.x, a.y, 0.6, ((a.crush ? 0.62 : 0.42) + 0.3 * a.energy) * (1 - 0.6 * gela), 0.5 * a.energy, 0.03, 0, 'la trova');
   const voglia = 0.06 + 1.25 * fame;
   if (a.kind === 'vipera') pensaVipera(w, a, c, preda, voglia, forza, gela);
   else {

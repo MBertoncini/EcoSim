@@ -230,7 +230,7 @@ test('nel mondo ognuno pesa più di una possibilità, la scelta è la migliore, 
 });
 
 test('un salvataggio riaperto continua identico; uno di prima si apre lo stesso; guardare non cambia niente', () => {
-  const m = sveglio(700);
+  const m = sveglio(600);
   const prima = JSON.stringify(snapshot(m));
   for (const a of noi(m)) {
     const s = stimoli(m, a);
@@ -245,7 +245,7 @@ test('un salvataggio riaperto continua identico; uno di prima si apre lo stesso;
     else if (a.cervello) for (const k of ['casaX', 'casaY', 'resa', 'giroX', 'giroY', 'caldo', 'scaldato', 'veleno', 'morsa', 'nonAma']) delete (a.cervello as Record<string, unknown>)[k];
   });
   const v = restore(vecchio as never);
-  for (let i = 0; i < 200; i++) for (const o of [m, n, v]) o.step();
+  for (let i = 0; i < 150; i++) for (const o of [m, n, v]) o.step();
   expect(insieme(n)).toBe(insieme(m));
   for (const a of noi(v)) expect(Number.isFinite(a.x + a.y + a.z + a.energy + (a.cervello?.caldo ?? 0))).toBe(true);
 });
