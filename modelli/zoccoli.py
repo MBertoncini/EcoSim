@@ -10,12 +10,13 @@ NERO = (.012,.010,.010)
 
 class Bestia:
     """Un animale che si sta costruendo: la foto, l'asse della testa, i pezzi."""
-    def __init__(s, nome, scala, terra, cx, nuca, naso):
+    def __init__(s, nome, scala, terra, cx, nuca, naso, capo=(1, 1, 1)):
+        """`capo`: quanto allungare, alzare e allargare la testa rispetto alle sue misure."""
         s.nome, s.F, s.terra, s.cx = nome, Foto(scala, terra, cx), terra, cx; s.K = s.F.k; s.p = s.F.p
         s.O, n = s.p(*nuca), s.p(*naso); s.AV = (n - s.O).normalized(); s.SU = -s.AV.cross(Y).normalized(); s.SU = s.SU if s.SU.z > 0 else -s.SU
-        s.pezzi, s.oggetti = [], []; s.dentro = {}
-    def capo(s, t, u, l=0.0): return s.O + s.AV*(t*s.K) + s.SU*(u*s.K) + Y*(l*s.K)
-    def tu(s, p): d = p - s.O; return d.dot(s.AV)/s.K, d.dot(s.SU)/s.K
+        s.ct, s.cu, s.cl = capo; s.pezzi, s.oggetti = [], []; s.dentro = {}
+    def capo(s, t, u, l=0.0): return s.O + s.AV*(t*s.ct*s.K) + s.SU*(u*s.cu*s.K) + Y*(l*s.cl*s.K)
+    def tu(s, p): d = p - s.O; return d.dot(s.AV)/s.K/s.ct, d.dot(s.SU)/s.K/s.cu
     def px(s, p): return p.x/s.K + s.cx, abs(p.y)/s.K, s.terra - p.z/s.K          # x, distanza dal centro, y della foto
     def pal(s, c, r, giro=0.0): return palla(c, r, s.K, giro)
 
@@ -24,7 +25,7 @@ class Bestia:
         for x, t, b, w, q in infittisci(st, n): r.append(sezione(s.p(x, (t+b)/2), Z, Y, (b-t)/2*s.K, (b-t)/2*s.K, w*s.K, 2.1, q))
         s.pezzi.append(tubo('tronco', r))
     def testa(s, st):
-        s.pezzi.append(tubo('testa', [sezione(s.capo(t,(u-d)/2), s.SU, Y, (u+d)/2*s.K, (u+d)/2*s.K, w*s.K, 2.2, q) for t,u,d,w,q in infittisci(st, 5)]))
+        s.pezzi.append(tubo('testa', [sezione(s.capo(t,(u-d)/2), s.SU, Y, (u+d)/2*s.K*s.cu, (u+d)/2*s.K*s.cu, w*s.K*s.cl, 2.2, q) for t,u,d,w,q in infittisci(st, 5)]))
     def arti(s, davanti, dietro):
         for q in (1, -1):
             for st in (davanti, dietro): s.pezzi.append(arto('zampa', st, s.F, q))
@@ -55,7 +56,7 @@ class Bestia:
                 liscio(o); o.data.materials.clear(); o.data.materials.append(m)
     def fondi(s, voxel, lisci=10, mand=None, voxel2=None):
         s.corpo = unisci(s.pezzi, voxel, lisci); s.corpo.name = s.nome
-        s.mandibola = unisci([tubo('mandibola', [sezione(s.capo(t,(a+b)/2), s.SU, Y, (a-b)/2*s.K, (a-b)/2*s.K, w*s.K, 2.4) for t,a,b,w in infittisci(mand, 5)])], voxel2 or voxel*.6, 4); s.mandibola.name = 'mandibola'
+        s.mandibola = unisci([tubo('mandibola', [sezione(s.capo(t,(a+b)/2), s.SU, Y, (a-b)/2*s.K*s.cu, (a-b)/2*s.K*s.cu, w*s.K*s.cl, 2.4) for t,a,b,w in infittisci(mand, 5)])], voxel2 or voxel*.6, 4); s.mandibola.name = 'mandibola'
     def orecchie(s, base_, cima, apre, st, dentro, fuori, orlo=None, curva=0.0):
         """Una foglia arrotolata. `base_` e `cima` in (t, u, lato); `apre` da che parte guarda la conca (avanti, lato, su); st: altezza 0..1, mezza larghezza, quanto e' profonda."""
         s.orec = {}
@@ -78,8 +79,8 @@ class Bestia:
         for o in [s.corpo, s.mandibola] + [v[0] for v in s.orec.values()]: o.data.materials.clear(); o.data.materials.append(s.pelo)
     def occhi(s, posto, guarda, raggio, colori, contorno, **altro):
         for q in (1, -1): base.occhio(q, s.capo(posto[0], posto[1], posto[2]*q), s.AV*guarda[0] + Y*(guarda[1]*q) + s.SU*guarda[2], raggio, s.AV, s.SU, s.K, s.pelo, colori, contorno, **altro)
-    def sfera(s, c, r, col, ruvido, nome):
-        o = s.pal(c, r); liscio(o); o.data.materials.append(materia(nome, ruvido, col)); o.name = nome; return o
+    def sfera(s, c, r, col, ruvido, nome, giro=0.0):
+        o = s.pal(c, r, giro); liscio(o); o.data.materials.append(materia(nome, ruvido, col)); o.name = nome; return o
     def pelliccia(s, quante, regola, orecchio=900, fine=1.0):
         """`fine` < 1: setole sottili invece di ciocche larghe."""
         o = ciocche(s.corpo, quante, regola, s.pelo, s.K); o.name = 'ciocche'

@@ -16,12 +16,12 @@ def eredita(nomi):
 
 # ---------------------------------------------------------------- le specie, nei pixel della loro foto
 SPECIE = dict(
-    capriolo=dict(foto=(646, 638, 420), alto=464, spina=[(215,222),(310,205),(410,205),(510,215),(600,235)], collo=[(600,235),(690,234),(752,205)], testa=[(752,205),(876,268)], coda=[(186,232),(174,262)],
-        ant=[(600,215),(640,322),(592,388),(586,492),(590,583),(604,616),(629,637)], post=[(238,242),(285,352),(184,482),(200,578),(214,616),(240,637)], lato=(39,40), mand=((34,-18),(126,-30)), ore=((6,34,27),(-34,112,50)), ventre=385, sfere=(340,395), schiena=.85),
-    camoscio=dict(foto=(625, 666, 440), alto=488, spina=[(275,235),(365,215),(460,216),(550,220),(628,232)], collo=[(628,232),(688,204),(712,142)], testa=[(712,142),(822,232)], coda=[(262,232),(228,260),(206,288)],
-        ant=[(612,216),(660,335),(604,398),(595,500),(601,608),(616,646),(645,665)], post=[(305,252),(352,362),(234,492),(252,602),(268,644),(299,665)], lato=(41,42), mand=((34,-22),(132,-28)), ore=((4,32,26),(-14,98,56)), ventre=398, sfere=(350,405), schiena=1.0),
-    cinghiale=dict(foto=(690, 640, 430), alto=564, spina=[(130,190),(240,160),(360,150),(480,150),(600,165)], collo=[(600,165),(665,180),(700,190)], testa=[(700,190),(936,322)], coda=[(88,200),(66,245),(55,300),(54,352)],
-        ant=[(600,150),(640,345),(574,425),(570,528),(572,586),(586,622),(613,639)], post=[(150,240),(205,358),(98,508),(113,586),(130,622),(157,639)], lato=(60,61), mand=((40,-60),(214,-34)), ore=((8,66,48),(0,150,74)), ventre=470, sfere=(400,470), schiena=.55))
+    capriolo=dict(foto=(646, 638, 420), alto=446, spina=[(222,262),(312,242),(408,238),(508,234),(596,236)], collo=[(596,236),(690,190),(764,76)], testa=[(764,76),(888,139)], coda=[(194,252),(184,282)],
+        ant=[(584,216),(632,322),(579,386),(578,492),(582,583),(596,616),(621,637)], post=[(252,262),(292,358),(197,484),(205,579),(219,616),(245,637)], lato=(35,34), mand=((34,-18),(126,-30)), ore=((6,34,27),(-34,112,50)), ventre=398, sfere=(350,405), schiena=.85),
+    camoscio=dict(foto=(625, 666, 440), alto=476, spina=[(277,242),(365,222),(460,224),(550,228),(628,238)], collo=[(628,238),(688,206),(714,142)], testa=[(714,142),(824,232)], coda=[(262,232),(228,260),(206,288)],
+        ant=[(606,222),(660,334),(600,398),(597,500),(602,608),(617,646),(646,665)], post=[(308,258),(354,362),(252,494),(258,602),(273,644),(304,665)], lato=(37,37), mand=((33,-21),(127,-27)), ore=((3.8,31,25),(-13.4,95,54)), ventre=392, sfere=(345,400), schiena=1.0),
+    cinghiale=dict(foto=(690, 640, 430), alto=566, spina=[(128,190),(238,162),(358,152),(478,152),(590,172)], collo=[(590,172),(640,182),(676,174)], testa=[(676,174),(892,383)], coda=[(92,160),(67,206),(57,262),(56,312)],
+        ant=[(566,172),(628,338),(547,424),(545,530),(547,588),(561,622),(588,639)], post=[(152,236),(212,362),(119,508),(122,586),(141,622),(169,639)], lato=(52,48), mand=((47,-67),(252,-38)), ore=((9.4,74,51),(-12,137,70)), ventre=408, sfere=(355,425), schiena=.55))
 D_ = SPECIE[CHI]; F = Foto(*D_['foto']); TERRA, CX = D_['foto'][1:]; K = F.k; ALT = D_['alto']; U = ALT/464          # U: quanto e' grande rispetto al capriolo, in pixel
 eredita({'P','M3','rot','ang','cos','wrap','fuori','curva','GRAV','GREZZO','catena'})
 PIEGHE = (1, .42, -.35, -1)
@@ -29,7 +29,7 @@ OSSA = {}; petto = catena('spina', D_['spina'], None); collo = catena('collo', D
 CODE = [n for n in OSSA if n.startswith('coda')]
 _o, _n = P(D_['testa'][0]), P(D_['testa'][1]); _av = (_n-_o)/np.linalg.norm(_n-_o); _su = np.array([-_av[1], _av[0]]); capo2 = lambda t, u: _o + _av*t + _su*u
 OSSA['mandibola'] = (capo2(*D_['mand'][0]), capo2(*D_['mand'][1]), 0, 'testa')
-if CHI == 'cinghiale': OSSA['grugno'] = (capo2(205,0), capo2(250,0), 0, 'testa')
+if CHI == 'cinghiale': OSSA['grugno'] = (capo2(238,0), capo2(290,0), 0, 'testa')
 ANT_, POST_ = ('scapola','omero','radio','metacarpo','pastorale_a','unghia_a'), ('femore','tibia','metatarso','pastorale_p','unghia_p'); ORE = []
 for i, q in enumerate((1, -1)):
     s = 'sd'[i]
@@ -110,7 +110,7 @@ def ruba(co, w):
     s = min(1, .92/t); return [(n, k*(1-t*s)) for n, k in w] + [(n, k*s) for n, k in tolto]
 def tenera(p):
     """Quanto la pelle e' lenta: poco sulla schiena, di piu' su ventre e gola, niente sulle zampe basse e sul muso."""
-    x, z = p.x/K+CX, TERRA-p.z/K; a, b = D_['sfere']; g = .10 + (.50 if CHI == 'cinghiale' else .36)*ss(a-110*U, a, z) + .22*ss(sp[-1][0], sp[-1][0]+50, x)*ss(sp[-1][1], a-60, z)
+    x, z = p.x/K+CX, TERRA-p.z/K; a, b = D_['sfere']; g = .10 + (.24 if CHI == 'cinghiale' else .15)*ss(a-110*U, a, z) + .22*ss(sp[-1][0], sp[-1][0]+50, x)*ss(sp[-1][1], a-60, z)
     return min(.62, g)*ss(b+45*U, b, z)*ss(D_['testa'][0][0]+8, D_['testa'][0][0]-30, x)
 W = [stacca(v.co, w) for v, w in zip(corpo.data.vertices, W)]
 for _ in range(3):                       # si sfuma con i vicini, perche' fra tronco e zampa non resti un gradino
@@ -158,9 +158,9 @@ def forma(o, nome, fn):
     FORME[nome] = k
 if CHI == 'capriolo':
     def apre(r):
-        x, y, z = r.x/K+CX, r.y/K, TERRA-r.z/K; d = math.hypot((abs(y)-10)/30, (z-268)/50)
-        if d > 1.05 or x > 232: return None
-        fuori_ = Vector((-.55, .75*(1 if y > 0 else -1)*(.4+abs(y)/25), .5*(268-z)/45)).normalized(); return lambda q: (q*.25 + fuori_*q.length*1.15)
+        x, y, z = r.x/K+CX, r.y/K, TERRA-r.z/K; d = math.hypot((abs(y)-9)/27, (z-284)/48)
+        if d > 1.05 or x > 236: return None
+        fuori_ = Vector((-.55, .75*(1 if y > 0 else -1)*(.4+abs(y)/25), .5*(284-z)/45)).normalized(); return lambda q: (q*.25 + fuori_*q.length*1.15)
     forma(bpy.data.objects['ciocche'], 'specchio', apre)
 if 'cresta' in bpy.data.objects: forma(bpy.data.objects['cresta'], 'ritta', lambda r: lambda q: Vector((q.x*.45, q.y*1.2, q.z*1.45 + abs(q.x)*.35)))
 print('OSSA', len(OSSA), 'punti', len(W), 'rimasti senza osso', vuoti)
@@ -173,14 +173,14 @@ A_PASSO = [(0,17),(.5,0),(.85,-20),(1,-30),(1.25,-62),(1.5,-52),(1.75,-4),(1.92,
 A_CORSA = [(0,20),(.4,4),(.8,-24),(1,-42),(1.25,-108),(1.5,-100),(1.72,-26),(1.92,16)]; P_CORSA = [(0,34),(.4,16),(.8,-12),(1,-32),(1.25,-66),(1.5,-52),(1.8,8),(1.94,30)]
 ANDATURE = {
     # passo: dietro sinistra, davanti sinistra, dietro destra, davanti destra. Tre piedi a terra, o due.
-    ('capriolo','passo'): dict(T=.95, S=m(.76), tocca=[(.25,.62),(.75,.62),(0,.64),(.5,.64)], alza=(62,46), z=-13, p=0, arco=lambda f: 1.5*cos(2*f), collo=(4,0,-4), cenno=2.6),
-    ('camoscio','passo'): dict(T=1.0, S=m(.78), tocca=[(.25,.62),(.75,.62),(0,.64),(.5,.64)], alza=(62,48), z=-13, p=0, arco=lambda f: 1.5*cos(2*f), collo=(-6,-8,4), cenno=2.4),
-    ('cinghiale','passo'): dict(T=.84, S=m(.72), tocca=[(.24,.61),(.74,.61),(0,.62),(.5,.62)], alza=(52,42), z=-15, p=0, arco=lambda f: 1*cos(2*f), collo=(-5,-3,-2), cenno=1.8),
+    ('capriolo','passo'): dict(T=.95, S=m(.76), tocca=[(.25,.62),(.75,.62),(0,.64),(.5,.64)], alza=(62,46), z=-9.5, p=0, arco=lambda f: 1.5*cos(2*f), collo=(-4,-5,3), cenno=2.6),
+    ('camoscio','passo'): dict(T=1.0, S=m(.78), tocca=[(.25,.62),(.75,.62),(0,.64),(.5,.64)], alza=(62,48), z=-9.5, p=0, arco=lambda f: 1.5*cos(2*f), collo=(-6,-8,4), cenno=2.4),
+    ('cinghiale','passo'): dict(T=.84, S=m(.72), tocca=[(.24,.61),(.74,.61),(0,.62),(.5,.62)], alza=(54,44), z=-11, p=0, arco=lambda f: 1*cos(2*f), collo=(0,1,2), cenno=1.8),
     # corsa: il capriolo a grandi balzi, il camoscio al galoppo, il cinghiale al trotto fitto
-    ('capriolo','corsa'): dict(T=.66, S=m(6.1), tocca=[(.63,.10),(.695,.10),(0,.10),(.03,.10)], alza=(150,120), z=-14, p=-1, arco=arco(1), collo=(26,16,-14), cenno=0, davanti=.54, dondola=.55, protende=.55),
+    ('capriolo','corsa'): dict(T=.66, S=m(6.1), tocca=[(.63,.10),(.695,.10),(0,.10),(.03,.10)], alza=(150,120), z=-14, p=-1, arco=arco(1), collo=(0,-6,5), cenno=0, davanti=.54, dondola=.55, protende=.55),
     ('camoscio','corsa'): dict(T=.47, S=m(3.9), tocca=[(.42,.135),(.525,.135),(0,.135),(.075,.135)], alza=(135,130), z=-12, p=-1, arco=arco(1.05), collo=(-4,-14,2), cenno=0, davanti=.56, dondola=.75),
-    ('cinghiale','corsa'): dict(T=.39, S=m(1.0), tocca=[(0,.44),(.5,.44),(.515,.43),(.015,.43)], alza=(72,58), z=-13, p=0, arco=lambda f: 1.2*cos(2*f), collo=(-4,-2,1), cenno=1.2, trotto=True),
-    ('cinghiale','carica'): dict(T=.41, S=m(3.1), tocca=[(.42,.145),(.52,.145),(0,.145),(.085,.145)], alza=(84,96), z=-6, p=-1.5, arco=arco(1.1), collo=(-17,-10,5), cenno=0, davanti=.60, dondola=.65),
+    ('cinghiale','corsa'): dict(T=.39, S=m(1.0), tocca=[(0,.44),(.5,.44),(.515,.43),(.015,.43)], alza=(74,60), z=-11, p=0, arco=lambda f: 1.2*cos(2*f), collo=(2,2,3), cenno=1.2, trotto=True),
+    ('cinghiale','carica'): dict(T=.41, S=m(3.1), tocca=[(.42,.145),(.52,.145),(0,.145),(.085,.145)], alza=(84,96), z=-6, p=-1.5, arco=arco(1.1), collo=(-3,-3,2), cenno=0, davanti=.60, dondola=.65),
 }
 GIRA = (CHI, FA) in ANDATURE; CORRE = FA in ('corsa','carica') and not ANDATURE.get((CHI, FA), {}).get('trotto')
 lega_ = lambda t, a, b, xa, xb, va, vb: (lambda h, e: (2*e**3-3*e*e+1)*xa + (e**3-2*e*e+e)*h*va + (-2*e**3+3*e*e)*xb + (e**3-e*e)*h*vb)((b-a), min(1, max(0, (t-a)/(b-a))))
@@ -245,7 +245,7 @@ def testa_a(f, c, dp):
         return a, b, h
     if FA == 'allerta':
         k = lambda v: curva(v, t); morso = 2.6*math.sin(2*math.pi*t*1.7)*ss(1.05, .85, t)
-        return k([(0,-70),(.5,-73),(1.05,-70),(1.44,24),(1.58,31),(1.9,28),(4.6,27)]) + morso, k([(0,-20),(1.05,-20),(1.47,24),(1.65,24),(4.6,23)]) + morso*.5, k([(0,8),(1.05,8),(1.35,-14),(1.6,-20),(1.9,-24),(4.6,-25)])
+        return k([(0,-70),(.5,-73),(1.05,-70),(1.44,2),(1.58,9),(1.9,6),(4.6,5)]) + morso, k([(0,-20),(1.05,-20),(1.47,4),(1.65,6),(4.6,4)]) + morso*.5, k([(0,8),(1.05,8),(1.35,-4),(1.6,-5),(1.9,-3),(4.6,-3)])
     k = lambda v: curva(v, t); g = math.degrees(dp)
     return k([(0,0),(.5,-14),(.74,-8),(1.0,-6),(1.24,2),(1.42,-20),(1.8,2),(2.1,0)]) - .5*g, k([(0,0),(.5,-6),(.74,-10),(1.24,-2),(1.42,-10),(2.1,0)]) - .3*g, k([(0,0),(.35,-10),(.5,-4),(.74,6),(1.0,-4),(1.24,-12),(1.45,4),(1.8,0),(2.1,0)])
 def busto(f, tutto=False):
@@ -399,10 +399,10 @@ if FA == 'salto':
         o = maglia('roccia', [Vector(q) for q in V_], [(i*18+j, i*18+(j+1)%18, (i+1)*18+(j+1)%18, (i+1)*18+j) for i in range(4) for j in range(18)] + [tuple(range(18))]); o.data.materials.append(pietra)
 else:
     for i in range(-20, round(corpo_a(f_di(N))['x']/passo_)+22): o = maglia('suolo', [M3((i*passo_,-1), -5*ALT), M3(((i+1)*passo_,-1), -5*ALT), M3(((i+1)*passo_,-1), 6*ALT), M3((i*passo_,-1), 6*ALT)], [(0,1,2,3)]); o.data.materials.append(bpy.data.materials.get(f's{i%2}') or materia(f's{i%2}', 1, verde[i%2]))
-cam.data.type = 'ORTHO'; largo = ALT*K*(2.95 if FA != 'salto' else 6.3); cam.data.ortho_scale = largo; giu_ = math.atan(.5/5)
+cam.data.type = 'ORTHO'; LARGO, ALZATA = (6.3, .78) if FA == 'salto' else (3.5, .84) if CHI == 'capriolo' else (2.95, .62); largo = ALT*K*LARGO; cam.data.ortho_scale = largo; giu_ = math.atan(.5/5)
 for i in range(N+1):
     x, z = applica(f_di(i), i+1); x = m(1.42) if FA == 'salto' else x; dx = (.10 if FA != 'salto' else 0)
-    cam.location = Vector((x*K + dx, 0, ALT*K*(.62 if FA != 'salto' else .78))) + (Vector((3.6, -3.4, 1.35)) if TQ else Vector((0, -5, .5))); cam.keyframe_insert('location', frame=i+1)
+    cam.location = Vector((x*K + dx, 0, ALT*K*ALZATA)) + (Vector((3.6, -3.4, 1.35)) if TQ else Vector((0, -5, .5))); cam.keyframe_insert('location', frame=i+1)
 cam.rotation_euler = (math.pi/2 - math.atan(1.35/math.hypot(3.6, 3.4)), 0, math.atan2(3.6, 3.4)) if TQ else (math.pi/2 - giu_, 0, 0)
 import bmesh
 def volume(o_):
