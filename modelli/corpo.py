@@ -7,6 +7,12 @@ X, Y, Z = Vector((1,0,0)), Vector((0,1,0)), Vector((0,0,1))
 GOLA, NERO = (.20,.045,.045), (.014,.011,.011)
 
 def rumore(p, k=1.0): return noise.noise(Vector((p.x*16, p.y*45, p.z*45))*k)*.6 + noise.noise(Vector((p.x*45, p.y*120, p.z*110))*k)*.5
+def solco(x, z, f, pts, l):
+    """Quanto siamo dentro l'ombra fra due muscoli: una riga che sfuma ai capi."""
+    k = 0
+    for a, b in zip(pts, pts[1:]):
+        if a[1] <= z <= b[1]: w = (z-a[1])/(b[1]-a[1]); k = max(k, ss(l, l*.2, abs(x - (a[0]+(b[0]-a[0])*w)) + f*2.5))
+    return k*math.sin(math.pi*min(1, max(0, (z-pts[0][1])/(pts[-1][1]-pts[0][1]))))**.5
 def tronco(F, tab):
     """x, dorso, ventre, mezza larghezza, quanto pesa in basso."""
     r = []
@@ -23,8 +29,8 @@ def coda(F, tab, piatta=.92):
 
 class Capo:
     """Il sistema della testa: t lungo l'asse dalla nuca al naso, u verso l'alto, l di lato."""
-    def __init__(s, F, nuca, naso):
-        s.K, s.O = F.k, F.p(*nuca); s.AV = (F.p(*naso)-s.O).normalized(); su = s.AV.cross(Y).normalized(); s.SU = su if su.z > 0 else -su
+    def __init__(s, F, nuca, naso, scala=1.0):
+        s.K, s.O = F.k*scala, F.p(*nuca); s.AV = (F.p(*naso)-s.O).normalized(); su = s.AV.cross(Y).normalized(); s.SU = su if su.z > 0 else -su
     def __call__(s, t, u, l=0.0): return s.O + s.AV*(t*s.K) + s.SU*(u*s.K) + Y*(l*s.K)
     def tu(s, p): d = p - s.O; return d.dot(s.AV)/s.K, d.dot(s.SU)/s.K
     def cranio(s, tab): return tubo('testa', [sezione(s(t,(u-d)/2), s.SU, Y, (u+d)/2*s.K, (u+d)/2*s.K, w*s.K, 2.2, q) for t,u,d,w,q in infittisci(tab, 5)])
@@ -48,13 +54,3 @@ class Denti:
     def __init__(s, capo): s.c, s.sotto, s.sopra, s.m = capo, [], [], materia('dente', .35, (.80,.74,.60))
     def __call__(s, giu, t, u, l, lungo, r, indietro=0):
         o = cono(s.c(t, u, l), s.c(t-indietro, u+lungo, l*.96), r*s.c.K); o.data.materials.append(s.m); (s.sotto if giu else s.sopra).append(o)
-
-def confronta(oggetti, F, TERRA, CX, foto, nome, salto=2.2):
-    """Dorso e ventre del modello contro quelli misurati sulla foto, in pixel."""
-    P = np.array([(q.x/F.k+CX, TERRA-q.z/F.k) for o in oggetti for q in (o.matrix_world @ v.co for v in o.data.vertices)]); err = []
-    for x, (a, b) in foto.items():
-        q = P[abs(P[:,0]-x) < salto][:,1]
-        if a: err.append((x, 'su', round(float(q.min()-a), 1)))
-        if b: err.append((x, 'giu', round(float(q[q < TERRA-60].max()-b) if (q < TERRA-60).any() else 0, 1)))
-    m = lambda s: round(float(np.mean([abs(e[2]) for e in err if e[1] == s] or [0])), 2)
-    print('SCARTO medio px,', nome, 'dorso', m('su'), 'ventre', m('giu'), '| oltre 4:', [e for e in err if abs(e[2]) > 4])
