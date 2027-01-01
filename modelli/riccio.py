@@ -49,7 +49,7 @@ CHIUSURE = (1/3, 2/3, 1)
 
 def costruisci():
     vuota(); b = nuovo(); k = b.k; pz = []; nomi = list(b.R)
-    pz.append(b.tronco([(-38,64,50,7), (-31,82,40,23), (-12,98,37,36), (16,108,35,41), (48,109,34,42), (78,104,36,39), (102,96,40,33), (120,92,43,29), (136,88,50,23)]))
+    pz.append(b.tronco([(-38,64,50,7), (-31,82,40,23), (-12,98,33,36), (16,108,29,42), (48,109,28,43), (78,104,31,40), (102,96,37,34), (120,92,43,29), (136,88,50,23)]))
     pz.append(b.testa([(-12,20,23,24), (3,22,23,25), (16,21.5,20.5,23.5), (27,17.8,16,19), (37,15.4,13,16), (46,12.4,10.2,12.4), (54,9.8,8,9.6), (60,7.6,6.2,7.4), (64,4.6,4,4.8), (66,1.5,1.4,1.7)]))
     for q in (1, -1):
         pz += [b.pal((4,20*q,62), (21,13,22), .5), b.pal((98,19*q,66), (14,11,22), .3), b.pal(b.capo(22, -7, 14*q), (12,8,9))]
@@ -114,7 +114,7 @@ def costruisci():
         # sotto la cuffia il pelo non serve
         g = [float(np.interp(p.x, TAB[:, 0], TAB[:, m])) for m in (1, 4)]
         if p.x < 149 and math.degrees(math.atan2(abs(p.y), p.z - g[0])) < g[1] - 9: return None
-        cf, _ = faccia(p); c = mix(fianco(p), cf, e); L = lerp(lerp(19, 10, ss(46, 32, p.z)), lerp(14, 2.6, ss(12, 50, t)), e); L = lerp(L, 5.5, ss(.3, .8, g_)*(1-e))
+        cf, _ = faccia(p); c = mix(fianco(p), cf, e); L = lerp(lerp(21, 13, ss(40, 28, p.z)), lerp(14, 2.6, ss(12, 50, t)), e); L = lerp(L, 5.5, ss(.3, .8, g_)*(1-e))
         v = Vector((-.75, .10*q, -.75)).lerp(H @ Vector((-1, .35*q, -.15 - .3*ss(2, -12, u))), e).lerp(Vector((-.25, 0, -1)), ss(.3, .8, g_)*(1-e))
         return L, v, .20 + .05*e, mix(c, SCURO, .45), mix(c, CREMA, .30*(1-ss(38, 48, t))*(1-.8*ss(.3, .8, g_))), .26
     pelliccia(b, pelle, W, 42000, regola, mp, largo=.022, ombra=.45, ruga=.2)
