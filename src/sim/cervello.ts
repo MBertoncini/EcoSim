@@ -1,3 +1,4 @@
+import type { Becco } from './cervelli/corvo-cicogna-picchio.ts';
 import type { Ali } from './cervelli/rapaci.ts';
 import { GAMBE } from './passo.ts';
 import type { Menu } from './cervelli/volpe-orso.ts';
@@ -91,6 +92,8 @@ export interface Cervello {
   menu?: Menu;
   /** Solo per chi caccia dall'aria: vedi cervelli/rapaci.ts. */
   ali?: Ali;
+  /** Corvo, cicogna e picchio: i posti provati, chi li minaccia, cosa hanno scelto. */
+  becco?: Becco;
   /** Per chi pascola: quando ha guardato intorno l'ultima volta, e fino a quando tiene la testa alta. */
   visto?: number;
   guarda?: number;

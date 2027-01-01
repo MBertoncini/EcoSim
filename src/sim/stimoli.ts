@@ -51,6 +51,7 @@ export function stimoli(w: World, a: Animal): Stimolo[] {
   }
   // Volpe e orso dicono anche cosa hanno fiutato e sentito mentre sceglievano.
   for (const s of w.fauna.golosi.sentori(a)) di(s.gruppo, s.nome, s.forza, s.zona);
+  for (const s of w.fauna.becchi.sentori(a)) di(s.gruppo, s.nome, s.forza, s.zona);
   const visti = new Map<Kind, { n: number; d: number; b: Animal }>();
   const raggio = bestia ? 130 : 34;
   const occhi = !bestia || !/dorme|riposa/.test(a.state);

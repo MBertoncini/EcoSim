@@ -4,6 +4,7 @@ import { DT, H, SINGERS, W, YEAR, dist, hidden, hueDist, mature, type Animal, ty
 import { ASPETTA, NONFUGGE, PENSA, cervello, decideFuga, fiatone, immagina, impara, percepisce, progetta, respiro, scoperto, sente, brucia, type Attesa, type Compagno } from './cervello.ts';
 import { Golosi, SCEGLIE, type Fonte } from './cervelli/volpe-orso.ts';
 import { RAPACI, rapace } from './cervelli/rapaci.ts';
+import { BECCHI, Becchi } from './cervelli/corvo-cicogna-picchio.ts';
 import { UNGULATI, pensa } from './cervelli/ungulati.ts';
 import { CREEP, FREEZES, HIDING, STILL, WIND } from './paura.ts';
 import { BERRY } from './frutti.ts';
@@ -239,6 +240,8 @@ export class Fauna {
   readonly razzie: Razzie;
   /** Volpe e orso scelgono cosa mangiare e come difendersi: vedi cervelli/volpe-orso.ts. */
   readonly golosi: Golosi;
+  /** Corvo, cicogna e picchio: vedi cervelli/corvo-cicogna-picchio.ts. */
+  readonly becchi: Becchi;
   /** Rami e stecchi caduti, zona per zona, 0..1. */
   legna = new Float32Array(zoneLegna()).fill(1);
   /** Fino a quando chi ha tentato un assalto lascia stare i nidi. */
@@ -279,6 +282,20 @@ export class Fauna {
       calma: (a) => this.calm(a),
       ripara: (a, folto) => this.recover(a, folto),
       avvisa: (a, foe) => this.warn(a, foe),
+    });
+    this.becchi = new Becchi(w, {
+      carcassa: (a, provide, c) => this.scavenge(a, provide, c),
+      caccia: (a, provide) => this.hunt(a, provide),
+      cerca: (a, provide) => {
+        // Con il timer acceso `hunt` non punta nessuno da sé: a scegliere è il cervello.
+        a.target = 0;
+        a.timer = 1;
+        this.hunt(a, provide);
+      },
+      segue: (a, capo) => this.tagAlong(a, capo),
+      gola: (a, b) => this.appetite(a, b),
+      pasto: (k) => MEAL[k] ?? 0.2,
+      presa: (k) => CATCH[k] ?? 0.85,
     });
   }
   /** Un piccolo cambia casa. */
@@ -1843,12 +1860,12 @@ export class Fauna {
   }
 
   /** Dove c'è chi fatica, c'è chi approfitta: il corvo segue i lupi, il pettirosso il cinghiale che scava. */
-  private tagAlong(a: Animal & { kind: Beast }): boolean {
+  private tagAlong(a: Animal & { kind: Beast }, capo?: Animal): boolean {
     const w = this.w;
     const crow = a.kind === 'corvo';
-    if (!crow && a.kind !== 'pettirosso') return false;
-    if (crow && (a.id % 3 !== 0 || w.season < 2)) return false;
-    const lead = this.others(crow ? 'lupo' : 'cinghiale').find((b) => !b.dead && !hidden(b) && (crow ? b.moving : b.state === DIG) && dist(b.x - a.x, b.y - a.y) < (crow ? 420 : 75));
+    // Il corvo ha già scelto chi seguire; il pettirosso va dietro al primo cinghiale che scava.
+    if (!capo && a.kind !== 'pettirosso') return false;
+    const lead = capo ?? this.others('cinghiale').find((b) => !b.dead && !hidden(b) && b.state === DIG && dist(b.x - a.x, b.y - a.y) < 75);
     if (!lead) return false;
     if (crow) {
       a.state = 'segue i lupi dall’alto';
@@ -2377,6 +2394,7 @@ export class Fauna {
   private forage(a: Animal & { kind: Beast }, provide: boolean): void {
     const w = this.w;
     if (SCEGLIE.has(a.kind)) return this.golosi.mangia(a, provide);
+    if (BECCHI.has(a.kind)) return this.becchi.mangia(a, provide);
     if (this.razzie.prova(a, provide)) return;
     if (!provide && HOARD.has(a.kind) && this.dig(a)) return;
     if (a.kind in RANK && this.scavenge(a, provide)) return;
@@ -2777,7 +2795,7 @@ export class Fauna {
     if (!prey) {
       a.target = 0;
       if (this.tagAlong(a)) return;
-      if (!provide && a.energy < 0.6 && (w.tick + a.id) % 60 === 0 && this.revisit(a)) return;
+      if (!provide && a.energy < 0.6 && !BECCHI.has(a.kind) && (w.tick + a.id) % 60 === 0 && this.revisit(a)) return;
       const spot = PERCH[a.kind];
       if (spot) {
         this.perch(a, spot);
@@ -3370,6 +3388,7 @@ export class Fauna {
   private idle(a: Animal & { kind: Beast }): void {
     const w = this.w;
     if (RAPACI.has(a.kind)) return rapace(w, a, false, true);
+    if (BECCHI.has(a.kind) && this.becchi.ozia(a)) return;
     if (a.kind === 'rondine') return this.swoop(a, 'volteggia sull’acqua');
     if (a.kind === 'pipistrello') return this.swoop(a, 'vola a zigzag nel buio');
     if (a.kind === 'scoiattolo') {

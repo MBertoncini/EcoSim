@@ -1,6 +1,7 @@
 import { UNGULATI } from '../sim/cervelli/ungulati.ts';
 import { LASCIA, NONFUGGE, PENSA } from '../sim/cervello.ts';
 import { RAPACI, credenza, siSente } from '../sim/cervelli/rapaci.ts';
+import { BECCHI, saDiSe } from '../sim/cervelli/corvo-cicogna-picchio.ts';
 import { ANIMALS, VERT, type Kind } from '../sim/species.ts';
 import { accese, stimoli, type Gruppo, type Zona } from '../sim/stimoli.ts';
 import { dist, type Animal, type World } from '../sim/world.ts';
@@ -170,7 +171,7 @@ export class Pensieri {
       if (vola) this.crede.textContent = credenza(a) || this.crede.textContent;
     }
     this.strade.hidden = !vivo;
-    this.titolo.textContent = vivo ? 'Le strade che immagina' : PENSA.has(a.kind) ? 'Nessuna scelta difficile adesso' : 'Cosa fa';
+    this.titolo.textContent = vivo ? 'Le strade che immagina' : PENSA.has(a.kind) || BECCHI.has(a.kind) ? 'Nessuna scelta difficile adesso' : 'Cosa fa';
     if (vivo) {
       const caccia = !!t && a.target === t.id;
       const [alto, basso] = [c!.idee[0].vale, c!.idee[c!.idee.length - 1].vale];
@@ -195,7 +196,8 @@ export class Pensieri {
         const n = Math.round(p.si + p.no);
         frasi.push(`Con ${ANIMALS[t.kind].plural.toLowerCase()} gli è andata bene ${Math.round(p.si)} volte su ${n}.`.replace(' gli ', a.female ? ' le ' : ' gli '));
       }
-    } else if (!PENSA.has(a.kind)) frasi.push('Per ora sceglie d’istinto: non immagina ancora le conseguenze.');
+    } else if (BECCHI.has(a.kind)) frasi.push(saDiSe(a));
+    else if (!PENSA.has(a.kind)) frasi.push('Per ora sceglie d’istinto: non immagina ancora le conseguenze.');
     this.sa.textContent = frasi.join(' ');
   }
 
@@ -282,7 +284,7 @@ export class Pensieri {
 /** Sul prato: le strade che sta immaginando e il punto dove crede che sia l'altro. */
 export function immaginate(g: Ctx, a: Animal, punto: (x: number, y: number, z?: number) => [number, number], da: [number, number]): void {
   const c = a.cervello;
-  if (c && RAPACI.has(a.kind)) return FERMO.test(a.state) ? undefined : immaginaInVolo(g, a, punto, da);
+  if (c && (RAPACI.has(a.kind) || BECCHI.has(a.kind))) return FERMO.test(a.state) ? undefined : immaginaInVolo(g, a, punto, da);
   const insetto = gangli(a);
   if (!c?.idee.length || (insetto ? !sceglie(a) : FERMO.test(a.state) || (!c.traccia && !UNGULATI.has(a.kind) && !c.idee[0].dice))) return;
   const t = c.traccia;

@@ -66,7 +66,7 @@ export function snapshot(w: World): Saved {
   const { code, rng, fauna, stirpe, paura, frutti, salute, mente, cronaca, actor: _actor, clima: _clima, terra: _terra, acqua: _acqua, pondAt: _near, baseSoil: _soil, patch: _patch, ...world } = w as unknown as Fields & { code: string; rng: { state: number }; fauna: Fields; stirpe: Fields };
   // Nella mappa più grande anche queste due griglie, che rinascono uguali dal codice, peserebbero milioni di byte a ogni salvataggio.
   if (w.scale > 2) for (const k of ['pond', 'baseMoist']) delete (world as Fields)[k];
-  const { w: _, posts: _posts, lotta: _lotta, casa: _casa, razzie: _razzie, golosi: _golosi, ...den } = fauna;
+  const { w: _, posts: _posts, lotta: _lotta, casa: _casa, razzie: _razzie, golosi: _golosi, becchi: _becchi, ...den } = fauna;
   const { brush: _brush, ...fruit } = frutti as Fields;
   const fear = { ...(paura as Fields) };
   let griglie: Saved['griglie'];
