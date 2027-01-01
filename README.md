@@ -214,6 +214,7 @@ Per ora il lupo e la lepre non hanno mosse scritte in anticipo: quando uno cacci
 
 - **Percepiscono**: di un altro sanno solo ciò che dicono occhi, naso, orecchie o i compagni di branco. Quando non lo percepiscono più, resta loro un'idea di dove potrebbe essere, che invecchia e può sbagliare.
 - **Immaginano**: provano in testa tante direzioni, ognuna con sforzi diversi, e per ognuna prevedono come va a finire, con il corpo che sanno di avere, il fiato che resta e quello che si aspettano dall'altro. Il lupo può strisciare, aggirare, risparmiare fiato, scattare, aspettare o lasciar perdere; la lepre continuare a brucare, restare immobile, allontanarsi, correre nel folto o scartare. Sono i nomi di ciò che hanno scelto, non ordini.
+- **Aquila e allocco**: immaginano anche la quota. L'aquila sale gratis dove l'aria è calda, prevede la picchiata e sa che sbagliare costa la risalita, quanto pesa la preda da portare al nido e quanto copre il bosco. L'allocco sta su un ramo e ascolta: di chi fruscia ha solo un posto vago, e aspetta che il rumore si ripeta o cambia albero.
 - **Imparano**: quanto corrono davvero, quanto è difficile quella preda e da quanto lontano si accorge di loro.
 - **Gerride, libellula e ninfa** hanno cervelli piccoli, diversi da quelli dei mammiferi: niente futuro provato passo per passo, una cosa sola in mente e per pochi secondi. Ci ripensano una o due volte al secondo e prendono ciò che vale di più lì per lì. Il gerride sente l’acqua con le zampe: distingue chi si dibatte, un rivale, un pesce sotto; pioggia e corrente coprono le onde, e può sbagliarsi. Impara quanto rende il suo pezzo d’acqua, e solo se rende lo difende. La libellula vede ciò che si muove e punta dove la preda sarà; coi muscoli freddi si scalda prima di volare. La ninfa sa fin dove arriva la sua maschera: resta immobile, si avvicina di un passo o scatta.
 - **La volpe**: sente i topi sotto l'erba e la neve, si accosta, ascolta e balza dove crede che il topo sarà. Pesa ogni boccone con il rischio di lupi e aquile, e rinuncia presto.
@@ -305,6 +306,7 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/sim/cervello.ts`, `stimoli.ts`: come lupo e lepre percepiscono, immaginano e scelgono, e cosa arriva al cervello di ognuno
 - `src/sim/cervelli/`: i cervelli piccoli; `insetti-acqua.ts` è di gerride, libellula e ninfa
 - `src/sim/cervelli/volpe-orso.ts`: come volpe e orso scelgono cosa mangiare e quando rischiare
+- `src/sim/cervelli/rapaci.ts`: il cervello di aquila e allocco, con il volo immaginato in quota; `scripts/rapaci.ts` conta tuffi, prese e morti
 - `src/sim/frutti.ts`: cespugli, bacche, ghiande, funghi e semi portati dagli animali
 - `src/sim/salute.ts`: malattie, parassiti e immunità
 - `src/sim/geni.ts`: cosa fanno i geni al corpo, quanto costano e chi si sceglie
@@ -324,6 +326,7 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/render/capriolo.ts`: la testa del capriolo, le sue espressioni e le sue pose
 - `src/render/orso.ts`: la testa dell’orso, le sue espressioni e le unghie
 - `src/render/forme3d.ts`, `vivi3d.ts`, `gesti.ts`: uccelli, rettili, rane, pesci e insetti in tre dimensioni, con penne, squame e ali trasparenti, e le loro pose; le uova e chi è troppo lontano restano figure piatte
+- `modelli/uccelli.py`, `moto_uccelli.py`, `aquila.py`, `allocco.py`: gli uccelli in Blender, non ancora nel gioco: ali con ossa e penne vere, e il volo calcolato da aria e peso
 - `src/sim/casa.ts`, `razzia.ts`: costruire, riparare, ereditare e traslocare una casa; chi la saccheggia e chi la difende
 - `src/sim/cronaca.ts`: chi racconta: protagonisti, crisi, rivali, cause e conseguenze, bilanci degli anni
 - `src/render/operatore.ts`, `ritratti.ts`: chi muove la telecamera attorno a chi si segue, e i ritratti dipinti dai corpi veri

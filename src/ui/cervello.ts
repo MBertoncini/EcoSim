@@ -1,8 +1,10 @@
 import { LASCIA, NONFUGGE, PENSA } from '../sim/cervello.ts';
+import { RAPACI, credenza, siSente } from '../sim/cervelli/rapaci.ts';
 import { ANIMALS, VERT, type Kind } from '../sim/species.ts';
 import { accese, stimoli, type Gruppo, type Zona } from '../sim/stimoli.ts';
 import { dist, type Animal, type World } from '../sim/world.ts';
 import { crede, gangli, sa, sceglie } from './cervello-insetti.ts';
+import { immaginaInVolo } from './volo-immaginato.ts';
 
 /**
  * Il cervello di un animale, da guardare mentre pensa: cosa gli arriva, quali parti si accendono, che strade prova in testa e quale prende.
@@ -56,6 +58,8 @@ export const tipo = (k: Kind): Tipo => (STRISCIA.has(k) ? 'rettile' : !(k in VER
 const NOMI: Record<Zona, string> = { olfatto: 'odori', vista: 'vista', udito: 'suoni', memoria: 'memoria', paura: 'paura', fame: 'bisogni', moto: 'corpo', scelta: 'scelta' };
 const NOMI_INSETTO: Partial<Record<Zona, string>> = { olfatto: 'antenne', udito: 'vibrazioni', moto: 'zampe' };
 const TINTE: Record<Zona, string> = { olfatto: '#b8862b', vista: '#3f7fa0', udito: '#6a68a8', memoria: '#8c5a83', paura: '#b8361d', fame: '#c9682a', moto: '#5d8038', scelta: '#d9a520' };
+/** Beve, dorme o cova: le strade di prima non contano più. */
+const FERMO = /^(beve|dorme|cova|riposa|sverna|in letargo)/;
 const GRUPPI: [Gruppo, string][] = [['dentro', 'Dentro di sé'], ['simili', 'I suoi simili'], ['altri', 'Le altre specie'], ['luogo', 'Il luogo']];
 
 const calmo = matchMedia('(prefers-reduced-motion: reduce)');
@@ -154,12 +158,14 @@ export class Pensieri {
     if (gangli(a)) return this.pesa(a);
     const c = a.cervello;
     const t = c?.traccia;
-    const vivo = !!c?.idee.length && (!!t || !!c.idee[0].dice);
+    const vola = RAPACI.has(a.kind);
+    const vivo = !!c?.idee.length && (!!t || ((vola || !!c.idee[0].dice) && !FERMO.test(a.state)));
     this.crede.hidden = !t;
     if (t) {
       const d = Math.round(dist(t.x - a.x, t.y - a.y));
       const chi = t.name;
       this.crede.textContent = t.sicuro > 0.9 ? `Sa dov’è ${chi}: a ${d} passi.` : `Non percepisce più ${chi}. Crede che sia a ${d} passi, ed è ${t.sicuro > 0.6 ? 'abbastanza sicuro' : 'sempre meno sicuro'}.`.replace('sicuro', a.female ? 'sicura' : 'sicuro').replace(/meno sicuro/, a.female ? 'meno sicura' : 'meno sicuro');
+      if (vola) this.crede.textContent = credenza(a) || this.crede.textContent;
     }
     this.strade.hidden = !vivo;
     this.titolo.textContent = vivo ? 'Le strade che immagina' : PENSA.has(a.kind) ? 'Nessuna scelta difficile adesso' : 'Cosa fa';
@@ -170,7 +176,7 @@ export class Pensieri {
         ...c!.idee.map((i) => {
           const li = el('li', i.nome === c!.scelta?.nome ? 'scelta' : '');
           const nome = i.nome === NONFUGGE ? 'continuare ciò che fa' : i.nome;
-          const dice = i.nome === LASCIA ? 'risparmia il fiato' : i.dice ?? `${caccia ? 'la prende' : 'se la cava'} ${Math.round(i.riesce * 100)} su 100`;
+          const dice = i.dice ?? (i.nome === LASCIA ? 'risparmia il fiato' : `${caccia ? 'la prende' : 'se la cava'} ${Math.round(i.riesce * 100)} su 100`);
           li.append(el('span', '', maiuscola(nome)), el('small', '', dice));
           li.style.setProperty('--quanto', `${Math.round(18 + 82 * (alto - basso < 1e-6 ? 1 : (i.vale - basso) / (alto - basso)))}%`);
           return li;
@@ -181,7 +187,7 @@ export class Pensieri {
     const frasi: string[] = [];
     if (c && PENSA.has(a.kind)) {
       if (Math.abs(c.corsa - 1) > 0.05) frasi.push(c.corsa > 1 ? 'Sa di correre più della media.' : 'Sa di correre meno della media.');
-      frasi.push(a.breath < 0.35 ? 'Sente che il fiato sta finendo.' : a.breath < 0.75 ? 'Sente di aver già speso fiato.' : 'Si sente in forze.');
+      frasi.push(vola ? siSente(a) : a.breath < 0.35 ? 'Sente che il fiato sta finendo.' : a.breath < 0.75 ? 'Sente di aver già speso fiato.' : 'Si sente in forze.');
       const p = t && c.prove[t.kind];
       if (p && p.si + p.no >= 1 && a.kind in VERT && t.kind in VERT) {
         const n = Math.round(p.si + p.no);
@@ -272,10 +278,11 @@ export class Pensieri {
 }
 
 /** Sul prato: le strade che sta immaginando e il punto dove crede che sia l'altro. */
-export function immaginate(g: Ctx, a: Animal, punto: (x: number, y: number) => [number, number], da: [number, number]): void {
+export function immaginate(g: Ctx, a: Animal, punto: (x: number, y: number, z?: number) => [number, number], da: [number, number]): void {
   const c = a.cervello;
+  if (c && RAPACI.has(a.kind)) return immaginaInVolo(g, a, punto, da);
   const insetto = gangli(a);
-  if (!c?.idee.length || (insetto ? !sceglie(a) : !c.traccia && !c.idee[0].dice)) return;
+  if (!c?.idee.length || (insetto ? !sceglie(a) : !c.traccia && (!c.idee[0].dice || FERMO.test(a.state)))) return;
   const t = c.traccia;
   const caccia = !!t && a.target === t.id;
   g.save();

@@ -1,4 +1,5 @@
 import { PENSA_ACQUA, stimoliAcqua } from './cervelli/insetti-acqua.ts';
+import { RAPACI, stimoliRapaci } from './cervelli/rapaci.ts';
 import { FOES } from './fauna.ts';
 import { ANIMALS, VERT, type Beast, type Kind } from './species.ts';
 import { dist, hidden, type Animal, type World } from './world.ts';
@@ -93,6 +94,7 @@ export function stimoli(w: World, a: Animal): Stimolo[] {
       di('altri', p.n > 1 ? `${ANIMALS[k].plural.toLowerCase()} (${p.n})` : un(k), vicino(p.d, raggio) * (teme || caccia ? 1 : 0.55), teme || caccia ? 'paura' : 'vista');
     }
 
+  if (RAPACI.has(a.kind)) for (const s of stimoliRapaci(w, a)) di(s.gruppo, s.nome, s.forza, s.zona);
   const buio = 1 - w.light;
   di('luogo', 'buio', buio * 0.8, 'vista');
   di('luogo', 'pioggia', clamp(w.rain / 4), 'udito');

@@ -1,3 +1,4 @@
+import type { Ali } from './cervelli/rapaci.ts';
 import { GAMBE } from './passo.ts';
 import type { Menu } from './cervelli/volpe-orso.ts';
 import { WIND } from './paura.ts';
@@ -28,6 +29,8 @@ export interface Traccia {
   come: Senso;
   /** Da quanti secondi lo vede correre: si starà stancando. */
   corre: number;
+  /** Per chi la segue a orecchio: di quanti passi può sbagliare. */
+  raggio?: number;
 }
 /** Una strada provata in testa. */
 export interface Idea {
@@ -49,6 +52,11 @@ export interface Idea {
   basso?: boolean;
   /** Cosa si aspetta, a parole, quando non si tratta di prendere qualcuno o di cavarsela. */
   dice?: string;
+  /** Per chi vola: il percorso immaginato, con la quota da terra; quella che vuole tenere; se prima deve salire; l'albero su cui andrebbe. */
+  via?: [number, number, number][];
+  quota?: number;
+  sale?: boolean;
+  albero?: number;
 }
 /** Com'è andata con una specie: insegna quanto è difficile, e da quanto lontano si accorge di lui. */
 export interface Prova {
@@ -79,12 +87,14 @@ export interface Cervello {
   nonAma?: number;
   /** Volpe e orso: cosa c'è da mangiare e chi li minaccia. */
   menu?: Menu;
+  /** Solo per chi caccia dall'aria: vedi cervelli/rapaci.ts. */
+  ali?: Ali;
 }
 export const vergine = (): Cervello => ({ t: -9, traccia: null, idee: [], scelta: null, corsa: 1, prove: {}, no: 0, finoA: 0 });
 export const cervello = (a: Animal): Cervello => (a.cervello ??= vergine());
 
 /** Chi decide così, per ora. */
-export const PENSA = new Set<Kind>(['lupo', 'lepre', 'volpe', 'orso']);
+export const PENSA = new Set<Kind>(['lupo', 'lepre', 'volpe', 'orso', 'aquila', 'allocco']);
 
 export const LASCIA = 'lascia perdere';
 export const ASPETTA = 'aspetta e la tiene d’occhio';

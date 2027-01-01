@@ -401,7 +401,7 @@ export class Nuvole {
     this.segnala(w, r, k);
     const chosen = r.selected ? w.animal(r.selected) : undefined;
     if (chosen && isBeast(chosen) && !hidden(chosen)) {
-      if (pensa === chosen.id) immaginate(g, chosen, (x, y) => r.toScreen(x, y), r.toScreen(chosen.px + (chosen.x - chosen.px) * k, chosen.py + (chosen.y - chosen.py) * k, chosen.pz + (chosen.z - chosen.pz) * k));
+      if (pensa === chosen.id) immaginate(g, chosen, (x, y, z) => r.toScreen(x, y, z), r.toScreen(chosen.px + (chosen.x - chosen.px) * k, chosen.py + (chosen.y - chosen.py) * k, chosen.pz + (chosen.z - chosen.pz) * k));
       else this.chart(w, r, chosen, k);
     }
 
