@@ -1,10 +1,11 @@
-import { EGGS, ANIMALS, SIZE, VERT, type Beast, type Kind } from './species.ts';
+import { ANIMALS, SIZE, VERT, type Beast, type Kind } from './species.ts';
 import { girth, isFish } from './pesci.ts';
 import { DT, H, SINGERS, W, YEAR, dist, hidden, hueDist, mature, type Animal, type Corpse, type Plant, type Tree, type World } from './world.ts';
 import { ASPETTA, NONFUGGE, PENSA, cervello, decideFuga, fiatone, immagina, impara, percepisce, progetta, respiro, scoperto, sente, brucia, type Attesa, type Compagno } from './cervello.ts';
 import { Golosi, SCEGLIE, type Fonte } from './cervelli/volpe-orso.ts';
 import { RAPACI, rapace } from './cervelli/rapaci.ts';
 import { BECCHI, Becchi } from './cervelli/corvo-cicogna-picchio.ts';
+import { UCCELLETTI, spiaNidi, uccelletto } from './cervelli/uccelletti.ts';
 import { UNGULATI, pensa } from './cervelli/ungulati.ts';
 import { CREEP, FREEZES, HIDING, STILL, WIND } from './paura.ts';
 import { BERRY } from './frutti.ts';
@@ -259,7 +260,7 @@ export class Fauna {
   /** La coppia che guida ogni branco: solo loro si riproducono. */
   private chiefs = new Set<number>();
   /** Il cuculo e i nidi degli altri: uova deposte, scoperte e buttate fuori, piccoli involati. */
-  cuckoo = { laid: 0, found: 0, raised: 0 };
+  cuckoo: { laid: number; found: number; raised: number; chased?: number } = { laid: 0, found: 0, raised: 0 };
   /** Duelli tra maschi. */
   duels = 0;
   /** Scontri tra branchi, veglie, saluti: la vita sociale in numeri. */
@@ -1860,7 +1861,7 @@ export class Fauna {
   }
 
   /** Dove c'è chi fatica, c'è chi approfitta: il corvo segue i lupi, il pettirosso il cinghiale che scava. */
-  private tagAlong(a: Animal & { kind: Beast }, capo?: Animal): boolean {
+  tagAlong(a: Animal & { kind: Beast }, capo?: Animal): boolean {
     const w = this.w;
     const crow = a.kind === 'corvo';
     // Il corvo ha già scelto chi seguire; il pettirosso va dietro al primo cinghiale che scava.
@@ -2067,7 +2068,7 @@ export class Fauna {
   }
 
   /** Torna dove una volta ha mangiato bene. */
-  private revisit(a: Animal & { kind: Beast }): boolean {
+  revisit(a: Animal & { kind: Beast }): boolean {
     const w = this.w;
     if (a.errand || a.fear > 0.5) return false;
     const reach = Math.min(260, VERT[a.kind].range * 0.7);
@@ -2164,35 +2165,10 @@ export class Fauna {
   /** La femmina di cuculo cerca un nido altrui con le uova appena deposte, e ne scambia una con la sua. */
   private sneak(a: Animal & { kind: Beast }): void {
     const w = this.w;
-    let den = a.crush ? this.denById.get(a.crush) : undefined;
     const eggs = (d: Den): Animal | undefined => this.young(d.id).find((k) => k.kind === 'uovo' && !k.dead && HOSTS.has(k.of as Beast) && k.load < 0.9);
-    if (!den || !eggs(den) || this.young(den.id).some((k) => k.of === 'cuculo' || k.kind === 'cuculo')) {
-      den = undefined;
-      a.crush = 0;
-      if ((w.tick + a.id) % 20 === 0) {
-        let best = Infinity;
-        for (const d of this.dens) {
-          if (!HOSTS.has(d.kind) || !eggs(d) || this.young(d.id).some((k) => k.of === 'cuculo' || k.kind === 'cuculo')) continue;
-          const far = dist(d.x - a.x, d.y - a.y);
-          // Inutile partire per un nido dove le uova si schiuderanno prima dell'arrivo.
-          if (far / 32 > (0.85 - eggs(d)!.load) * EGGS[d.kind as keyof typeof EGGS].time) continue;
-          const e = far * (d.kind === 'pettirosso' ? 1 : 2.2);
-          if (e >= best) continue;
-          best = e;
-          den = d;
-        }
-        a.crush = den?.id ?? 0;
-      }
-    }
-    if (!den) {
-      if (a.energy < (a.state === SPIES ? 0.5 : 0.62)) return this.hunt(a, false);
-      return this.perch(a, SPIES);
-    }
-    a.state = 'spia un nido';
-    const d = dist(den.x - a.x, den.y - a.y);
-    if (d < 40) w.scene(`uovo-${a.id}`, 8, `La femmina di cuculo ${a.name} si avvicina al nido di ${VERT[den.kind].article}`, a);
-    // I nidi li tiene d'occhio da giorni: quando è il momento arriva in volo diretto.
-    if (this.move(a, den.x, den.y, den.z, d > 40 ? 32 : VERT.cuculo.walk) > 1) return;
+    // Quale nido, quando infilarsi e quando lasciar perdere lo sceglie lei: vedi cervelli/uccelletti.ts.
+    const den = spiaNidi(w, a, eggs)?.den;
+    if (!den) return;
     const own = eggs(den);
     if (!own) return;
     // Porta via un uovo e lascia il suo, in dieci secondi.
@@ -2233,7 +2209,7 @@ export class Fauna {
 
   // ------------------------------------------------------------------ cibo
 
-  private gain(a: Animal & { kind: Beast }, amount: number, provide: boolean): void {
+  gain(a: Animal & { kind: Beast }, amount: number, provide: boolean): void {
     if (provide) a.cargo = Math.min(1, amount * 2);
     else a.energy = Math.min(1, a.energy + amount);
   }
@@ -2711,6 +2687,7 @@ export class Fauna {
   private hunt(a: Animal & { kind: Beast }, provide: boolean): void {
     const w = this.w;
     if (RAPACI.has(a.kind)) return rapace(w, a, provide);
+    if (UCCELLETTI.has(a.kind)) return uccelletto(w, a, provide);
     const v = VERT[a.kind];
     let prey = a.target ? w.animal(a.target) : undefined;
     a.timer -= DT;
@@ -3237,7 +3214,7 @@ export class Fauna {
   }
 
   /** Quanto una preda è invitante, e quanto si fa notare. */
-  private appetite(a: Animal & { kind: Beast }, b: Animal): number {
+  appetite(a: Animal & { kind: Beast }, b: Animal): number {
     const { kind } = a;
     if (kind === 'cinciallegra') {
       if (b.kind === 'bruco') return 0.7 + b.load * 0.5;
@@ -3389,7 +3366,7 @@ export class Fauna {
     const w = this.w;
     if (RAPACI.has(a.kind)) return rapace(w, a, false, true);
     if (BECCHI.has(a.kind) && this.becchi.ozia(a)) return;
-    if (a.kind === 'rondine') return this.swoop(a, 'volteggia sull’acqua');
+    if (UCCELLETTI.has(a.kind)) return uccelletto(w, a, false, true);
     if (a.kind === 'pipistrello') return this.swoop(a, 'vola a zigzag nel buio');
     if (a.kind === 'scoiattolo') {
       this.bury(a);
