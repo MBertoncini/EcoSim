@@ -26,7 +26,7 @@ export function saFreddo(a: Animal): string {
   const c = a.cervello;
   if (!c || !sceglieFreddo(a)) return 'Adesso non sceglie: segue il corpo.';
   const caldo = c.caldo ?? 0.7;
-  const frasi = [caldo > 1.02 ? 'Scotta: deve togliersi dal sole.' : caldo < 0.25 ? 'È intorpidita dal freddo.' : caldo < 0.5 ? 'Ha i muscoli freddi: è lenta.' : 'Ha i muscoli caldi.'];
+  const frasi = [caldo > 1.02 ? 'Ha troppo caldo.' : caldo < 0.25 ? 'È intorpidita dal freddo.' : caldo < 0.5 ? 'Ha i muscoli freddi: è lenta.' : 'Ha i muscoli caldi.'];
   if (a.kind === 'vipera') frasi.push((c.veleno ?? 1) < 0.4 ? 'Ha quasi finito il veleno.' : `Ha veleno per ${(c.veleno ?? 1) > 0.75 ? 'più di un morso' : 'un morso'}.`);
   if (a.kind === 'lucertola' && a.tail < 0.9) frasi.push('La coda sta ricrescendo: non può lasciarla un’altra volta.');
   const resa = c.resa ?? 0.5;

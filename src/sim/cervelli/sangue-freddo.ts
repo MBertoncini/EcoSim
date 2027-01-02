@@ -968,7 +968,7 @@ export function stimoliFreddi(w: World, a: Animal, di: (gruppo: Gruppo, nome: st
   if (a.kind === 'vipera' && c) di('dentro', (c.veleno ?? 1) < 0.4 ? 'poco veleno' : 'veleno pronto', (c.veleno ?? 1) < 0.4 ? 0.8 : 0.5 * (c.veleno ?? 1), 'moto');
   if (a.kind === 'lucertola') di('dentro', 'la coda ricresce', 1 - a.tail, 'moto');
   if (c?.morsa) di('altri', c.morsa.morta ? 'l’odore della preda morsa, ferma' : 'la scia della preda morsa', 0.9, 'olfatto');
-  const s = sole(w, a.x, a.y);
+  const s = (a.state === OMBRA ? acquattato : sole)(w, a.x, a.y);
   di('luogo', s > 0.4 ? 'sole sulla schiena' : 'poco sole', s > 0.4 ? s * 0.7 : 0.6 * (1 - s), 'vista');
   if (c?.resa !== undefined) di('luogo', c.resa > 0.35 ? 'un posto che rende' : 'un posto che rende poco', 0.2 + 0.5 * Math.abs(c.resa - 0.35), 'memoria');
   if (a.kind !== 'rana') return;
