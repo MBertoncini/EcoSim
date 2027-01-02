@@ -9,6 +9,8 @@ export interface Bush {
   y: number;
   /** Grandezza, 0..1. */
   s: number;
+  /** Con che grandezza sta sulla mappa dei nascondigli, che si ridisegna ogni tanto: un salvataggio riaperto deve ritrovare la stessa. */
+  disegno?: number;
   full: number;
   age: number;
   maxAge: number;
@@ -121,16 +123,18 @@ export class Frutti {
     const r = BUSHES[sp].size * 0.55;
     if (this.bushes.some((b) => dist(b.x - x, (b.y - y) * 1.3) < r + BUSHES[b.sp].size * 0.2)) return null;
     if (w.nests.some((n) => dist(n.x - x, n.y - y) < 8) || w.nearestTree(x, y, 4)) return null;
-    const b: Bush = { id: this.next--, sp, x, y, s: 0.08, full: w.rng.range(0.75, 1.15), age: 0, maxAge: YEAR * w.rng.range(5, 11), bloom: 0, nectar: 0, set: 0, fruit: 0, ripe: 0, by };
+    const b: Bush = { id: this.next--, sp, x, y, s: 0.08, disegno: 0, full: w.rng.range(0.75, 1.15), age: 0, maxAge: YEAR * w.rng.range(5, 11), bloom: 0, nectar: 0, set: 0, fruit: 0, ripe: 0, by };
     this.bushes.push(b);
     return b;
   }
 
-  /** Ridisegna la mappa dei nascondigli. */
-  stamp(w: World): void {
+  /** Ridisegna la mappa dei nascondigli; `riapre`: com'era quando il mondo è stato salvato. */
+  stamp(w: World, riapre = false): void {
     this.brush.fill(0);
     for (const b of this.bushes) {
-      const r = BUSHES[b.sp].size * 0.5 * b.s;
+      const s = riapre ? (b.disegno ?? b.s) : b.s;
+      b.disegno = s;
+      const r = BUSHES[b.sp].size * 0.5 * s;
       const j0 = Math.max(0, Math.floor((b.y - r) / CELL));
       const j1 = Math.min(GH - 1, Math.floor((b.y + r) / CELL));
       for (let j = j0; j <= j1; j++) {
@@ -138,7 +142,7 @@ export class Frutti {
           const d = dist((i + 0.5) * CELL - b.x, (j + 0.5) * CELL - b.y);
           if (d > r) continue;
           const k = j * GW + i;
-          this.brush[k] = Math.max(this.brush[k], BUSHES[b.sp].hides * Math.min(1, b.s * 1.3) * (1 - 0.4 * (d / r)));
+          this.brush[k] = Math.max(this.brush[k], BUSHES[b.sp].hides * Math.min(1, s * 1.3) * (1 - 0.4 * (d / r)));
         }
       }
     }

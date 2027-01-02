@@ -275,6 +275,8 @@ test('un salvataggio riaperto continua identico; uno di prima si apre lo stesso;
   }
   expect(JSON.stringify(snapshot(m))).toBe(prima);
   const n = restore(structuredClone(snapshot(m)));
+  // Chi cerca riparo legge la mappa dei cespugli: riaperta dev'essere la stessa, non quella ridisegnata con le misure di adesso.
+  expect(n.frutti.brush.every((b, k) => b === m.frutti.brush[k])).toBe(true);
   const vecchio = structuredClone(snapshot(m)) as unknown as { world: { animals: Record<string, unknown>[] } };
   vecchio.world.animals.forEach((a, i) => {
     if (i % 2) delete a.cervello;
