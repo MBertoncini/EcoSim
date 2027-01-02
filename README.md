@@ -328,7 +328,7 @@ Il modello è verosimile, non scientifico: durate, numeri e dimensioni sono scel
 - `src/render/orso.ts`: la testa dell’orso, le sue espressioni e le unghie
 - `src/render/forme3d.ts`, `vivi3d.ts`, `gesti.ts`: uccelli, rettili, rane, pesci e insetti in tre dimensioni, con penne, squame e ali trasparenti, e le loro pose; le uova e chi è troppo lontano restano figure piatte
 - `modelli/uccelli.py`, `moto_uccelli.py`, `aquila.py`, `allocco.py`: gli uccelli in Blender, non ancora nel gioco: ali con ossa e penne vere, e il volo calcolato da aria e peso
-- `modelli/uccelletti.py`, `moto_uccelletti.py`, `cinciallegra.py`, `pettirosso.py`, `rondine.py`, `cuculo.py`, `gruccione.py`: gli uccelli piccoli in Blender, non ancora nel gioco; `confronto_uccelletti.py` li mette accanto alle foto, `misura_uccelletti.py` ne misura la sagoma, `foto-uccelletti.md` dice di chi sono le foto
+- `modelli/uccelletti.py`, `piumaggio.py`, `moto_uccelletti.py`, `cinciallegra.py`, `pettirosso.py`, `rondine.py`, `cuculo.py`, `gruccione.py`: gli uccelli piccoli in Blender, non ancora nel gioco; `piumaggio.py` disegna barbe e orli delle penne; `confronto_uccelletti.py` li mette accanto alle foto, `misura_uccelletti.py` ne misura la sagoma, `foto-uccelletti.md` dice di chi sono le foto
 - `src/sim/casa.ts`, `razzia.ts`: costruire, riparare, ereditare e traslocare una casa; chi la saccheggia e chi la difende
 - `src/sim/cronaca.ts`: chi racconta: protagonisti, crisi, rivali, cause e conseguenze, bilanci degli anni
 - `src/render/operatore.ts`, `ritratti.ts`: chi muove la telecamera attorno a chi si segue, e i ritratti dipinti dai corpi veri

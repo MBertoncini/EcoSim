@@ -62,6 +62,8 @@ const NOMI_INSETTO: Partial<Record<Zona, string>> = { olfatto: 'antenne', udito:
 const TINTE: Record<Zona, string> = { olfatto: '#b8862b', vista: '#3f7fa0', udito: '#6a68a8', memoria: '#8c5a83', paura: '#b8361d', fame: '#c9682a', moto: '#5d8038', scelta: '#d9a520' };
 /** Beve, dorme o cova: le strade di prima non contano più. */
 const FERMO = /^(beve|dorme|cova|riposa|sverna|in letargo)/;
+/** Un uccellino che si accoppia o dà l’allarme ha ancora in testa le strade di quando cercava da mangiare: non sono quelle di adesso. */
+const altrove = (a: Animal): boolean => /^si accoppia/.test(a.state) || (/allarme/.test(a.state) && !a.cervello?.idee.some((i) => /allarme/.test(i.nome)));
 const GRUPPI: [Gruppo, string][] = [['dentro', 'Dentro di sé'], ['simili', 'I suoi simili'], ['altri', 'Le altre specie'], ['luogo', 'Il luogo']];
 
 const calmo = matchMedia('(prefers-reduced-motion: reduce)');
@@ -163,7 +165,7 @@ export class Pensieri {
     const vola = RAPACI.has(a.kind);
     const piccolo = UCCELLETTI.has(a.kind);
     // C'è chi sceglie anche quando non ha davanti nessuno: dove volare, cosa mangiare, se alzare la testa o finire il boccone.
-    const vivo = !!c?.idee.length && !FERMO.test(a.state) && (!!t || vola || UNGULATI.has(a.kind) || !!c.idee[0].dice);
+    const vivo = !!c?.idee.length && !FERMO.test(a.state) && !(piccolo && altrove(a)) && (!!t || vola || UNGULATI.has(a.kind) || !!c.idee[0].dice);
     this.crede.hidden = !t;
     if (t) {
       const d = Math.round(dist(t.x - a.x, t.y - a.y));

@@ -2,10 +2,11 @@
 Le misure si danno in millimetri veri. Si scolpisce ingranditi di `S` volte, fino alla taglia di un allocco, cosi' penne e pelle hanno la stessa
 finezza in un uccello da 14 cm e in uno da 33; il file .blend torna a grandezza naturale.
 Una specie e' un dizionario: sezioni del corpo e del capo, ossa, penne, e le funzioni che dicono di che colore e' ogni punto."""
-import sys, os, math
+import sys, os, math, contextlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from uccelli import *
 from mathutils import noise
+import piumaggio
 macchia = lambda *v: noise.noise(Vector(v))
 scala = lambda c, k: tuple(min(1, max(0, v*k)) for v in c)
 
@@ -13,7 +14,7 @@ def misure(S, collo_base, collo, bacino, coda_base, cerniera, timoniere, anca, g
     """Da millimetri veri alle unita' di lavoro, nella forma che vuole `Uccello`."""
     k = .001*S; q = lambda t: tuple(v*k for v in t); t = timoniere; a = ala
     return dict(collo_base=q(collo_base), collo=q(collo), collo_riposo=riposo or (8,)*len(collo), bacino=q(bacino), coda_base=q(coda_base), cerniera=q(cerniera), dolce_bacino=.03,
-        timoniere=dict(n=t['n'], l=t['l']*k, largo=t.get('largo', 3)*k, tonda=0), zampa=dict(anca=q(anca), ossa=q(gamba), palmo=palmo*k, dita=[(z, a_*k, b*k, c*k) for z, a_, b, c in dita]),
+        timoniere=dict(n=t['n'], l=t['l']*k, largo=t.get('largo', 3)*k, tonda=0, tetto=t.get('tetto', .016)), zampa=dict(anca=q(anca), ossa=q(gamba), palmo=palmo*k, dita=[(z, a_*k, b*k, c*k) for z, a_, b, c in dita]),
         ala=dict(spalla=q(a['spalla']), spalla_chiusa=q(a['chiusa_a']), converge=a.get('converge', 3), ossa=q(a['ossa']), aperta=a.get('aperta', (-20,22,-6)), chiusa=a.get('chiusa', (-88,60,-90)), centro=a.get('centro', -38), fianco=a.get('fianco', -84),
             orlo=a['orlo']*k, spesso=a['spesso']*k, strato=.0005, strato_chiuso=a.get('strati', .0009), alula=a['alula']*k,
             remiganti=remiganti(*[[(t_, ap, ch, l*k, mo) for t_, ap, ch, l, mo in g] for g in (a['ter'], a['sec'], a['pri'])])))
@@ -22,6 +23,15 @@ def primarie(lunghe, a0=-80, a1=2, c0=-94, c1=-97.5):
     """`lunghe`: dalla piu' interna alla piu' esterna, in millimetri."""
     n = len(lunghe); return [(.03 + .97*(i/(n-1))**1.05, lerp(a0, a1, (i/(n-1))**1.08), lerp(c0, c1, i/(n-1)), l, lerp(.8, 1.9, i/(n-1))) for i, l in enumerate(lunghe)]
 
+def a_triangolo(ossa, aperta, spalla, n, fondo, punta, arco=4, c0=-92, c1=-93.5):
+    """Le primarie di un'ala a triangolo: angolo e lunghezza di ognuna perche' le punte stiano sulla linea che va da `fondo` a `punta` (fuori, avanti, in mm dal centro del corpo)."""
+    p = [(spalla[1], spalla[0])]
+    for l, a in zip(ossa, aperta): p.append((p[-1][0] + l*math.cos(rad(a)), p[-1][1] + l*math.sin(rad(a))))
+    W, M = p[2:]; r = []
+    for i in range(n):
+        t = .03 + .97*(i/(n-1))**1.05; s = ((i+.6)/(n-.4))**.92; b = [lerp(W[j], M[j], t) for j in (0, 1)]; q = (lerp(fondo[0], punta[0], s), lerp(fondo[1], punta[1], s) - arco*math.sin(math.pi*s)); d = (q[0]-b[0], q[1]-b[1])
+        r.append((t, math.degrees(math.atan2(d[1], d[0])), lerp(c0, c1, i/(n-1)), math.hypot(*d), lerp(.8, 1.9, i/(n-1))))
+    return r
 def timoniere(u, k, tinta, mat, lunga, largo, punta, sopra, sotto, copre):
     """La coda, con ogni penna della sua lunghezza: `lunga(j)` e `punta(j)` con j = distanza dal centro, 0..1. Cosi' puo' essere forcuta, tonda o con due fili."""
     m = u.m['timoniere']; n = m['n']; mu = Mucchio()
@@ -51,6 +61,9 @@ def spalline(u, k, file, tinta, mat, cima, largo, quante, cala):
     o = mu.oggetto('scapolari', mat); u.pelli.append((o, mu.W)); return o
 
 def costruisci(D):
+    """`fine`: il piumaggio sfrangiato di `piumaggio.py`; `mozza`: remiganti tagliate in modo che il bordo d'uscita dell'ala sia una linea sola."""
+    with (piumaggio.veste(globals(), .001*D['S'], D.get('mozza')) if D.get('fine') else contextlib.nullcontext()): return costruisci_(D)
+def costruisci_(D):
     vuota(); S = D['S']; K = .001*S; u = Uccello(D['misure']); u.S, u.pelli, u.D = S, [], D; O = u.R['testa'].translation; capo = lambda t, a, l=0.0: O + Vector((t, l, a))*K
     T, C = D['tronco'], D['capo']
     pezzi = [tubo('tronco', [sezione(Vector((x,0,(t+b)/2))*K, Z, Y, (t-b)/2*K, (t-b)/2*K, w*K, 2.05, q) for x,t,b,w,q in infittisci(T, 6)]),
@@ -62,27 +75,32 @@ def costruisci(D):
     def pelo(p, n):
         x, y, z, t, a = dove(p); f = macchia(p.x*70, p.y*100, p.z*100)*.6 + macchia(p.x*190, p.y*230, p.z*230)*.5; b, h = D['colore_corpo'](x, y, z, f, n), D['colore_capo'](t, y, a, f, n)
         g = D['confine']; return mix(b, h, ss(g[0], g[1], t))
-    colora(corpo, pelo); m = pelame(); corpo.data.materials.clear(); corpo.data.materials.append(m); pc = pesi_corpo(u, D.get('dolce', .018)); u.pelli.append((corpo, [pc(v.co) for v in corpo.data.vertices]))
+    colora(corpo, pelo); m = pelame(); corpo.data.materials.clear(); corpo.data.materials.append(m); mp = piumaggio.materia_piuma() if D.get('fine') else m; pc = pesi_corpo(u, D.get('dolce', .018)); u.pelli.append((corpo, [pc(v.co) for v in corpo.data.vertices]))
     def verso(p, n):
         x, y, z, t, a = dove(p); e_ = D['occhio']; c_ = e_['centro']
-        if math.hypot(t-c_[0], a-c_[2]) < e_['raggio']*1.12 and y > c_[1]*.6: return None                         # niente penne sull'occhio
+        via = math.hypot(t-c_[0], a-c_[2]); fine = D.get('fine'); r_ = e_['raggio']*(.84 if fine else 1.12)
+        if via < r_ and y > c_[1]*.6: return None                                                                # niente penne sull'occhio
         if n.x < -.72 and x < D['misure']['coda_base'][0]/K + 9: return None                                       # in fondo al tronco la penna non avrebbe dove sdraiarsi: la' coprono le copritrici della coda
         e = D['penne'](x, y, z, t, a, n)
         if not e: return None
-        l, largo, su, tono, orlo = e[:5]; v = e[5] if len(e) > 5 else (-X + Z*.05 if t > D['confine'][0] else -X)
+        l, largo, su, tono, orlo = e[:5]
+        if fine and y > c_[1]*.6 and via < r_*2.4:                                                               # attorno all'occhio penne minute, e quelle davanti si fermano al bordo
+            l = min(l, lerp(1.3, 2.6, ss(r_, r_*2.4, via))); l = min(l, max(.35, t - c_[0] - math.sqrt(r_*r_ - (a-c_[2])**2))) if t > c_[0] and abs(a-c_[2]) < r_ else l
+        v = e[5] if len(e) > 5 else (-X + Z*.05 if t > D['confine'][0] else -X)
         return l*K, largo, v, su, tono, orlo
-    o, w = piume(corpo, D.get('quante', 15000), verso, pc, m); u.pelli.append((o, w))
+    if D.get('fine'): corpo.visible_shadow = False                                                            # le penne la sfiorano: la sua ombra le macchierebbe
+    o, w = piume(corpo, D.get('quante', 15000), verso, pc, mp); u.pelli.append((o, w))
     # ---- ali
-    A = D['ali']; veste_ali(u, D['tinta_ala'], m, lambda i: scala2(A['larga'](i), K), [(g, L*K, w_*K, n_, s_, t_) for g, L, w_, n_, s_, t_ in A['file']], A.get('fessura', lambda j: (0, .5)))
+    A = D['ali']; veste_ali(u, D['tinta_ala'], mp, lambda i: scala2(A['larga'](i), K), [(g, L*K, w_*K, n_, s_, t_) for g, L, w_, n_, s_, t_ in A['file']], A.get('fessura', lambda j: (0, .5)))
     braccio(u, m, A['pelle'])
-    spalline(u, K, A['scapolari'], D['tinta_scapolari'], m, cima, lambda x: float(np.interp(x, [s[0] for s in T], [s[3] for s in T])), A.get('quante_scapolari', 9), A.get('cala', .30))
-    c = D['coda']; timoniere(u, K, c['tinta'], m, c['lunga'], c['largo'], c['punta'], c['sopra'], c['sotto'], c['copre'])
+    spalline(u, K, A['scapolari'], D['tinta_scapolari'], mp, cima, lambda x: float(np.interp(x, [s[0] for s in T], [s[3] for s in T])), A.get('quante_scapolari', 9), A.get('cala', .30))
+    c = D['coda']; timoniere(u, K, c['tinta'], mp, c['lunga'], c['largo'], c['punta'], c['sopra'], c['sotto'], c['copre'])
     # ---- zampe: nude, a scudetti, con le unghie sottili
     g = D['zampe']; pelle = materia('pelle', .55); unghia = materia('unghia', .3, g.get('unghia_colore', (.03,.025,.022))); ra = g['raggi']
     def scudetti(p):
         r = (p - u.R['piede.s' if p.y > 0 else 'piede.d'].translation).length/K; passo = g.get('scudo', 2.0); return mix(g['colore'], scala(g['colore'], .5), ss(.16, .02, abs((r/passo) % 1 - .5))*.8 + .25*macchia(p.x*300, p.y*300, p.z*300))
     zampe(u, pelle, unghia, scudetti, False, dict(tarso=ra[0]*K, dito=ra[1]*K, unghia=ra[2]*K))
-    coscia(u, m, g['coscia_colore'], [(t, a*K, b*K) for t, a, b in g['coscia']], g.get('quante', 700), lambda p, n: (g['piuma']*K, .42, Vector((-.35,0,-1)), .08, .12, None))
+    coscia(u, mp if D.get('fine') else m, g['coscia_colore'], [(t, a*K, b*K) for t, a, b in g['coscia']], g.get('quante', 700), lambda p, n: (g['piuma']*K, .42, Vector((-.35,0,-1)), .08, .12, None))
     # ---- becco
     b = D['becco']; osso = materia('becco', .32)
     for nome, pt, padre in (('becco', b['su'], 'testa'), ('becco_giu', b['giu'], 'mandibola')):
@@ -93,7 +111,7 @@ def costruisci(D):
             for i in range(26):
                 s = capo(t0 + rnd.uniform(-.8, .5), a0 + rnd.uniform(-.9, .9), q*l0*rnd.uniform(.5, 1.05)); d = Vector((1, .35*q*rnd.uniform(.2, 1.5), rnd.uniform(-.55, .15)))
                 penna(mu, telaio(s, d, X*.2 + Z), lu*K*rnd.uniform(.6, 1.1), .10*K, .10*K, 1, lambda _: [('testa', 1)], lambda s_, a_, b_: col, nu=4, punta=.6, curva_=-.1, due=False)
-        o = mu.oggetto('setole', m); u.pelli.append((o, mu.W))
+        o = mu.oggetto('setole', mp); u.pelli.append((o, mu.W))
     e = D['occhio']; occhi(u, m, K, tuple(v*K for v in e['centro']), e['guarda'], e['raggio']*K, e['colori'], e['contorno'], **{**dict(apre=(50, 48), angolo=62, inclina=4, pupilla=30, iride=52, colmo=.0), **e.get('altro', {})})
     u.armatura(); return u
 def scala2(t, k): return tuple(v*k for v in t)
