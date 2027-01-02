@@ -102,7 +102,7 @@ def scena_ingoia(N=72, fps=6):
     for i in range(N):
         t = i/fps; k = curva(t, [(.5, 0), (T*.72, 1)]); passo_ = math.sin(t*2*math.pi*.9); dentro = .058 + .108*(k*(1 + .0) + .018*passo_*(0 < k < 1)); fine = ss(T*.72, T*.84, t); P.nuova(); testa_su = (.010 + .016*ss(0, 1, k))*(1-.3*fine)
         f = lambda s_: ts(S-s_) + V(0, 0, quota(s_) + testa_su*ss(.10, .0, s_)); P.distesa(ossa, f, 0); apre = 1-fine
-        for b, s_ in zip(ossa, ix): r_ = dentro-.095 + .16*fine; g_ = (1.30*math.exp(-((s_-r_)/.046)**4) + .55*math.exp(-((s_-r_-.075)/.045)**2))*ss(0, .2, t+.2); g_ = max(g_, .30*ss(.05, .0, s_)*apre); P.S[b] = 1 + g_
+        for b, s_ in zip(ossa, ix): r_ = dentro-.095 + .16*fine; g_ = (1.30*math.exp(-((s_-r_)/.046)**4) + .75*math.exp(-((s_-r_-.075)/.045)**2) + .85*math.exp(-((s_-r_+.050)/.022)**2)*(1-fine))*ss(0, .2, t+.2)*(.35+.65*ss(.0, .045, s_)); g_ = max(g_, .30*ss(.05, .0, s_)*apre); P.S[b] = 1 + g_
         P.testa(unit(d + V(0,0,.05 + .30*apre + .05*passo_*apre))); P.ruota('mandibola', rot('Y', (30 + 4*passo_)*apre + .0) @ rot('Z', 5*math.cos(t*2*math.pi*.9)*apre)); P.S['mandibola'] = (1+.75*apre, 1, 1); P.S['testa'] = (1+.32*apre, 1, 1+.16*apre); P.scrivi(i)
         # la rana: zampe dietro distese gia' dentro, il corpo scende lungo la gola
         R0 = trasl(ts(S-dentro+.100) + V(0, 0, quota(0)+testa_su*.9*ss(.10, .0, max(0, dentro-.10))-.0015)) @ giro(ang, 0); RA.matrix_world = R0 @ Matrix.Scale(SC, 4) @ trasl(V(0,0,-.19)); RA.rotation_mode = 'QUATERNION'; RA.keyframe_insert('location', frame=i); RA.keyframe_insert('rotation_quaternion', frame=i); Q.nuova(); Q.corpo(DRITTO)
@@ -112,12 +112,12 @@ def scena_ingoia(N=72, fps=6):
             for h in range(1, 6): bb = f'ditoP{h}.{l}'; Q.punta_(bb, p, dd(.03*(3-h), 0), Z, Z)
             sbr = 10*math.sin(t*5+q)*(1-k); Q.ruota(f'omero.{l}', rot('Z', q*(18+sbr)) @ rot('X', -q*8)); Q.ruota(f'avambraccio.{l}', rot('Z', q*(25+sbr)))
         for b in Q.R:                                                             # cio' che e' gia' in gola e' stretto contro il corpo
-            if b.startswith(('omero', 'avambraccio', 'mano', 'ditoA')): Q.S[b] = 1 - .9*ss(.55, .70, k)
-            elif b.startswith(('femore', 'tibia', 'tarso', 'piede', 'ditoP')): Q.S[b] = .30
-            else: Q.S[b] = 1 - .52*ss(-.012, .022, dentro-.100-Q.testa_[b].x*SC)      # ogni pezzo si stringe quando passa le mascelle
+            if b.startswith(('omero', 'avambraccio', 'mano', 'ditoA')): Q.S[b] = 1 - .96*ss(.55, .68, k)
+            elif b.startswith(('femore', 'tibia', 'tarso', 'piede', 'ditoP')): Q.S[b] = .05
+            else: Q.S[b] = 1 - (.52 if b[0] == 'c' else .80)*ss(-.012, .022, dentro-.100-Q.testa_[b].x*SC)      # ogni pezzo si stringe quando passa le mascelle
         Q.scrivi(i); via.append(boc - d*.05)
     RA.hide_render = False; suolo((-1, 2), (-1, 1), .02, grana=3)
-    def prima(i): bpy.data.objects['rana'].hide_render = i/fps > T*.76
+    def prima(i): bpy.data.objects['rana'].hide_render = curva(i/fps, [(.5, 0), (T*.72, 1)]) > .80      # anche il muso ha passato le mascelle: da qui la si indovina solo dal rigonfiamento
     print(f'BISCIA ingoia: rana di {SC:.3f} corpi, larga {.356*SC:.4f} contro una testa di {.0142:.4f}: la bocca si allarga del {75}%'); return P, N, fps, via, {'vicino': (ang-62, 24, .24), 'alto': (-90, 60, .7)}, prima, V(0,0,.01)
 
 # ---- la vipera: spire e morso

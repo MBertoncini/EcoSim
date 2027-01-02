@@ -554,6 +554,8 @@ function veleno(w: World, a: Rettile, c: Cervello): void {
 export function rettile(w: World, a: Rettile, puoAmare: boolean): void {
   const c = cervello(a);
   const v = VERT[a.kind];
+  // Finita la stagione la dimentica: altrimenti il pannello direbbe «chi corteggia» per tutto l'anno.
+  if (a.crush && (w.yearPhase < v.breeds[0] || w.yearPhase > v.breeds[1])) a.crush = 0;
   // Chi ha già il muso in una tana finisce quello che ha cominciato.
   if (!c.morsa && a.energy < 0.66 && w.fauna.razzie.prova(a, false)) return;
   if (turno(w, a, 5)) pensaRettile(w, a, c, puoAmare);
