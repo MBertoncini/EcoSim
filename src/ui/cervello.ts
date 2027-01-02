@@ -1,5 +1,7 @@
 import { UNGULATI } from '../sim/cervelli/ungulati.ts';
 import { LASCIA, NONFUGGE, PENSA } from '../sim/cervello.ts';
+import { PICCOLI } from '../sim/cervelli/piccoli.ts';
+import type { Sonar } from '../sim/cervelli/pipistrello.ts';
 import { RAPACI, credenza, siSente } from '../sim/cervelli/rapaci.ts';
 import { BECCHI, saDiSe } from '../sim/cervelli/corvo-cicogna-picchio.ts';
 import { UCCELLETTI, conArco, credono, sanno } from '../sim/cervelli/uccelletti.ts';
@@ -166,7 +168,7 @@ export class Pensieri {
     const vola = RAPACI.has(a.kind);
     const piccolo = UCCELLETTI.has(a.kind);
     // C'è chi sceglie anche quando non ha davanti nessuno: dove volare, cosa mangiare, se alzare la testa o finire il boccone.
-    const vivo = !!c?.idee.length && !FERMO.test(a.state) && !(piccolo && altrove(a)) && (!!t || vola || UNGULATI.has(a.kind) || !!c.idee[0].dice);
+    const vivo = !!c?.idee.length && !rientra(a) && !FERMO.test(a.state) && !(piccolo && altrove(a)) && (!!t || vola || UNGULATI.has(a.kind) || !!c.idee[0].dice);
     this.crede.hidden = !t;
     if (t) {
       const d = Math.round(dist(t.x - a.x, t.y - a.y));
@@ -179,7 +181,7 @@ export class Pensieri {
       this.crede.hidden = !this.crede.textContent;
     }
     this.strade.hidden = !vivo;
-    this.titolo.textContent = vivo ? 'Le strade che immagina' : PENSA.has(a.kind) || BECCHI.has(a.kind) || piccolo ? 'Nessuna scelta difficile adesso' : 'Cosa fa';
+    this.titolo.textContent = vivo ? 'Le strade che immagina' : PENSA.has(a.kind) || BECCHI.has(a.kind) || piccolo || PICCOLI.has(a.kind) || a.kind === 'pipistrello' ? 'Nessuna scelta difficile adesso' : 'Cosa fa';
     if (vivo) {
       const caccia = !!t && a.target === t.id;
       const [alto, basso] = [c!.idee[0].vale, c!.idee[c!.idee.length - 1].vale];
@@ -188,7 +190,7 @@ export class Pensieri {
           const li = el('li', i.nome === c!.scelta?.nome ? 'scelta' : '');
           const nome = i.nome === NONFUGGE ? 'continuare ciò che fa' : i.nome;
           const dice = i.dice ?? (i.nome === LASCIA ? 'risparmia il fiato' : `${caccia ? 'la prende' : t ? 'se la cava' : 'nessuno lo sorprende'} ${Math.round(i.riesce * 100)} su 100`);
-          li.append(el('span', '', maiuscola(nome)), el('small', '', dice));
+          li.append(el('span', '', maiuscola(nome)), el('small', dice.length > 24 ? 'lungo' : '', dice));
           li.style.setProperty('--quanto', `${Math.round(18 + 82 * (alto - basso < 1e-6 ? 1 : (i.vale - basso) / (alto - basso)))}%`);
           return li;
         }),
@@ -206,7 +208,7 @@ export class Pensieri {
       }
     } else if (BECCHI.has(a.kind)) frasi.push(saDiSe(a));
     else if (piccolo) frasi.push(sanno(a) || 'Pensa in fretta: ha sempre fame.');
-    else if (!PENSA.has(a.kind)) frasi.push('Per ora sceglie d’istinto: non immagina ancora le conseguenze.');
+    else if (!PENSA.has(a.kind) && !PICCOLI.has(a.kind) && a.kind !== 'pipistrello') frasi.push('Per ora sceglie d’istinto: non immagina ancora le conseguenze.');
     this.sa.textContent = frasi.join(' ');
   }
 
@@ -290,16 +292,46 @@ export class Pensieri {
   }
 }
 
+/** Il mondo del pipistrello: un cerchio per ogni eco, tanto più netto quanto più ci conta, e una tacca dove ha sentito un ramo. */
+function echi(g: Ctx, s: Sonar, scelta: number | undefined, punto: (x: number, y: number, z?: number) => [number, number]): void {
+  g.lineWidth = 2;
+  for (const e of s.echi) {
+    const [x, y] = punto(e.x, e.y, e.z);
+    if (x < -1e4) continue;
+    g.strokeStyle = e.id === scelta ? '#d9a520' : '#a9b8d8';
+    for (let i = 0; i < 3; i++) {
+      g.globalAlpha = e.sicuro * (0.9 - 0.28 * i);
+      g.beginPath();
+      g.arc(x, y, 5 + 6 * i, 0, Math.PI * 2);
+      g.stroke();
+    }
+  }
+  g.strokeStyle = '#a9b8d8';
+  g.globalAlpha = 0.6;
+  for (const r of s.rami) {
+    const [x, y] = punto(r[0], r[1]);
+    if (x < -1e4) continue;
+    g.beginPath();
+    g.moveTo(x - 7, y);
+    g.lineTo(x + 7, y);
+    g.stroke();
+  }
+}
+
+/** Il pipistrello che torna a casa o dorme non insegue più nessun’eco. */
+const rientra = (a: Animal): boolean => a.kind === 'pipistrello' && !/eco|zigzag/.test(a.state);
+
 /** Sul prato: le strade che sta immaginando e il punto dove crede che sia l'altro. */
 export function immaginate(g: Ctx, a: Animal, punto: (x: number, y: number, z?: number) => [number, number], da: [number, number]): void {
   const c = a.cervello;
   if (c && (RAPACI.has(a.kind) || BECCHI.has(a.kind))) return FERMO.test(a.state) ? undefined : immaginaInVolo(g, a, punto, da);
   if (c?.idee.length && UCCELLETTI.has(a.kind)) return FERMO.test(a.state) ? undefined : immaginaInVolo(g, { ...a, cervello: { ...c, idee: conArco(a) } }, punto, da);
   const insetto = gangli(a);
-  if (!c?.idee.length || (insetto ? !sceglie(a) : FERMO.test(a.state) || (!c.traccia && !UNGULATI.has(a.kind) && !c.idee[0].dice))) return;
+  if (!c?.idee.length || rientra(a) || (insetto ? !sceglie(a) : FERMO.test(a.state) || (!c.traccia && !UNGULATI.has(a.kind) && !c.idee[0].dice))) return;
   const t = c.traccia;
   const caccia = !!t && a.target === t.id;
   g.save();
+  if (c.sonar && a.kind === 'pipistrello') echi(g, c.sonar, c.scelta?.albero, punto);
   g.lineCap = 'round';
   for (const i of [...c.idee].reverse()) {
     if (i.passo < 0.05) continue;

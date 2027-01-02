@@ -1,4 +1,5 @@
 import type { Becco } from './cervelli/corvo-cicogna-picchio.ts';
+import type { Sonar } from './cervelli/pipistrello.ts';
 import type { Ali } from './cervelli/rapaci.ts';
 import type { Penne } from './cervelli/uccelletti.ts';
 import { GAMBE } from './passo.ts';
@@ -97,6 +98,8 @@ export interface Cervello {
   becco?: Becco;
   /** Per gli uccelli piccoli: vedi cervelli/uccelletti.ts. */
   penne?: Penne;
+  /** Solo per il pipistrello: gli echi che ha in testa. */
+  sonar?: Sonar;
   /** Per chi pascola: quando ha guardato intorno l'ultima volta, e fino a quando tiene la testa alta. */
   visto?: number;
   guarda?: number;
