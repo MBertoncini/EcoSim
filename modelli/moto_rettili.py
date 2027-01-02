@@ -233,10 +233,10 @@ class Rana:
     def bacino(x, z, bec, y=0):
         """Il punto fermo e' il fondo del tronco."""
         return trasl(V(x, y, z)) @ giro(0, bec) @ trasl(V(.47, 0, -.150))
-    # seduta: muso in su, cosce lungo i fianchi, tallone accanto al fondo del corpo, mani dritte sotto il petto
-    SED = dict(x=-.36, z=.050, bec=15, schiena=-8, testa=-5)
+    # seduta: ventre a un dito da terra, cosce piegate contro i fianchi col dorso in su, tallone accanto al fondo del corpo, piede sotto la gamba
+    SED = dict(x=-.36, z=.032, bec=10, schiena=-5, testa=-3)
     def seduta(s, x0=0, **k):
-        d = dict(s.SED, **k); piedi = {l: (V(x0+.055, .345*q, .016), 26, 0, V(.90, .42*q, -.06), (.80, .55*q, .20)) for l, q in LATI}; mani = {l: (V(x0+.235, .205*q, .012), -38, 0, (-.5, .8*q, .1)) for l, q in LATI}; return s.bacino(x0+d['x'], d['z'], d['bec']), d['schiena'], d['testa'], piedi, mani
+        d = dict(s.SED, **k); piedi = {l: (V(x0+.000, .375*q, .016), 20, 0, V(.93, .10*q, -.06), (.85, .45*q, .02)) for l, q in LATI}; mani = {l: (V(x0+.235, .205*q, .012), -38, 0, (-.5, .8*q, .1)) for l, q in LATI}; return s.bacino(x0+d['x'], d['z'], d['bec']), d['schiena'], d['testa'], piedi, mani
 def mescola(a, b, k):
     """Da una posa all'altra."""
     if k <= 0: return a
@@ -247,7 +247,7 @@ def scena_rana(cosa):
     P = PosaR(bpy.data.objects['ossa']); r = Rana(P); via = []; prima = None
     occhi = lambda k: [P.G.__setitem__(f'occhio.{l}', P.g('testa') @ trasl(V(0, -.010*q*k, -.030*k))) for l, q in LATI]
     if cosa in ('seduta', 'lingua'):
-        fps, N = (12, 24) if cosa == 'seduta' else (240, 60); TG = .075; A = r.seduta(); S0 = r.seduta(.07, x=-.34, z=.075, bec=11, schiena=-5, testa=-2); S0 = (S0[0], S0[1], S0[2], A[3], A[4])
+        fps, N = (12, 24) if cosa == 'seduta' else (240, 60); TG = .075; A = r.seduta(); S0 = r.seduta(.07, x=-.34, z=.055, bec=13, schiena=-4, testa=-2); S0 = (S0[0], S0[1], S0[2], A[3], A[4])
         if cosa == 'lingua': po, pA = preda(); pA.scale = (.9,)*3
         for i in range(N):
             t = i/fps; k = curva(t, [(.02,0),(.065,1),(.10,1),(.22,0)]) if cosa == 'lingua' else 0; p = mescola(A, S0, k); ap = curva(t, [(.035,0),(.062,1),(.105,1),(.135,0)]) if k or cosa == 'lingua' else 0
@@ -266,7 +266,7 @@ def scena_rana(cosa):
             te = P.pr; print(f'RANA lingua: esce in {(TG-.055)*1000:.0f} ms, punta a {max((b-a).length for a, b in zip(te, te[1:]))*fps*.07:.1f} m/s')
         suolo((-1.5, 1.8), (-1.3, 1.3), .04, grana=.8)
     elif cosa == 'salto':
-        fps, N = 120, 66; A = r.seduta(); T0 = .06; ANG = rad(40); VV = 27.0; d_sp = .80; TS = 2*d_sp/VV; dirv = V(math.cos(ANG), 0, math.sin(ANG)); c0 = A[0].to_translation(); gv = r.G; B = r.seduta(0, z=.045, bec=10, schiena=-11, testa=-1); zs = c0.z
+        fps, N = 120, 66; A = r.seduta(); T0 = .06; ANG = rad(40); VV = 27.0; d_sp = .80; TS = 2*d_sp/VV; dirv = V(math.cos(ANG), 0, math.sin(ANG)); c0 = A[0].to_translation(); gv = r.G; B = r.seduta(0, z=.030, bec=9, schiena=-7, testa=-1); zs = c0.z
         # dove torna a terra: il corpo scende alla quota da cui le mani toccano
         c1 = c0 + dirv*d_sp; zt = c0.z+.10; tv = (VV*math.sin(ANG) + math.sqrt((VV*math.sin(ANG))**2 + 2*gv*(c1.z-zt)))/gv; xa = c1.x + VV*math.cos(ANG)*tv - c0.x; TL = T0+TS+tv; Z_ = r.seduta(xa+.10); piede0 = A[3]; mani0 = A[4]
         def volo(t):
@@ -282,7 +282,7 @@ def scena_rana(cosa):
             if t < T0: p = mescola(A, B, ss(0, T0*.9, t))
             elif t < T0+TS:          # i piedi restano dove sono, il corpo accelera lungo la spinta
                 e = t-T0; s_ = .5*VV*VV/(2*d_sp)*e*e; k = s_/d_sp; b0 = B[0].to_translation(); pos = b0.lerp(c0, ss(0, .25, k)) + dirv*s_; M = trasl(pos) @ giro(0, 10+30*ss(0, .8, k)); M.translation = pos; pe = {}
-                for l, q in LATI: pun, ver, _, tar, polo = piede0[l]; tal = 78*ss(.25, 1, k); tv_ = unit(V(.90,.42*q,-.06)).lerp(unit(V(.62,.10*q,.75)), ss(.05, .85, k)); pe[l] = (pun + V(0,0,.05*ss(.6,1,k)), ver, tal, tv_, (.80,.55*q,.20))
+                for l, q in LATI: pun, ver, _, tar, polo = piede0[l]; tal = 78*ss(.25, 1, k); tv_ = unit(Vector(tar)).lerp(unit(V(.62,.10*q,.75)), ss(.05, .85, k)); pe[l] = (pun + V(0,0,.05*ss(.6,1,k)), ver, tal, tv_, polo)
                 m2 = volo(T0+TS)[4]; kk = ss(.12, .7, k); ma = {l: tuple((a.lerp(b, kk) if isinstance(a, Vector) else (tuple(x+(y-x)*kk for x, y in zip(a, b)) if isinstance(a, tuple) else a+(b-a)*kk)) for a, b in zip(mani0[l], m2[l])) for l in 'sd'}; p = (M, -11+11*ss(0, .6, k), -4, pe, ma)
             elif t < TL: p = volo(t); k = ss(T0+TS, T0+TS+.03, t); p0 = None
             else: p = mescola(volo(TL), Z_, ss(0, .10, t-TL))
