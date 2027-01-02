@@ -161,7 +161,7 @@ def ali(b, mat):
 def costruisci():
     vuota(); b = nuovo(); k = b.k; pz = []
     pz.append(b.tronco([(-9,1.5,-4,2.5), (-6,4.5,-6,5), (0,7,-7.5,7.4), (10,9.2,-9.2,9.6), (22,11,-10.4,11), (32,12,-10,11.2), (40,11.8,-8,9.8), (48,11.6,-5,8.4), (54,11,-3,6)]))
-    pz.append(b.testa([(-6,5,7,6), (-1,7,7.4,7.4), (4,8.3,6.6,8.0), (9,7.9,5.6,7.3), (13,6.1,5.2,6.0), (17,4.3,5.2,5.6), (20,3.2,5.0,5.0), (21.8,2.3,4.2,3.9), (22.6,1.0,2.4,2.0)]))
+    pz.append(b.testa([(-6,5,7,6), (-1,7,7.4,7.4), (4,8.3,6.6,8.0), (9,7.9,5.6,7.3), (13,6.1,5.2,6.0), (17,4.3,5.2,5.6), (19,3.3,5.0,4.9), (19.9,2.2,4.2,3.6), (20.2,.9,2.2,1.8)]))
     for q in (1, -1): pz += [b.pal((34, 8*q, 3.5), (6.5,4.5,5.5), .2), b.pal((1, 5.5*q, -.6), (5.5,3.6,4.6))]
     pelle = pulita(pz, .5*k, 7); pelle.name = 'pipistrello'
     mand = pulita([b.testa([(6,-3.6,6.4,4.6), (11,-4.2,7.2,4.6), (16,-4.5,7.4,3.7), (18.6,-4.7,6.9,2.5), (19.6,-5.0,6.3,1.1)], nome='mandibola')], .35*k, 4); mand.name = 'mandibola'
@@ -180,18 +180,17 @@ def costruisci():
         mu.filo([a, a+d*L*.5, a+d*L], [1.1*k, .8*k, .75*k], osso_, f'pollice.{z}', 9); mu.filo([a+d*L*.95, a+d*(L+1.3*k)-u*.5*k, a+d*(L+1.9*k)-u*1.9*k], [.6*k, .42*k, .06*k], lambda u_, t: (.10,.075,.06), f'pollice.{z}', 8)
         piede(mu, b, 'dietro', z, [(-1.7,-12,5.2,.5), (-.9,-6,5.8,.5), (0,0,6,.5), (.9,6,5.8,.5), (1.7,12,5.2,.5)], lambda u, t: (.19,.105,.085), lambda u: mix((.13,.09,.07), (.25,.19,.15), u), (1.3,1.6), 2.1, 1, None, .8, .7)
         # l'orecchio: largo alla base, la punta stretta e voltata in fuori, e davanti la piega dell'antitrago al posto del trago
-        B, as_, L, av = orecchio(mu, b, z, [(-.1,5.4), (0,6.6), (.15,7.9), (.33,8.3), (.52,7.2), (.70,4.7), (.84,2.5), (.95,1.0), (1,.25)], 4.6, lambda h, a: mix(tuple(x*(1-.16*(math.sin(h*46) > .3)*ss(.9, .2, abs(a))) for x in mix((.46,.31,.26), (.25,.16,.13), ss(.1, .7, h))), (.10,.065,.055), ss(.72, 1, abs(a))), lambda h, a: mix((.17,.11,.08), (.11,.075,.06), h), .28, 20, 20, (.86,.5))
-        la = as_.cross(av); mu.filo([B + av*3.4*k + la*q*6*k*-1 - as_*1*k, B + av*4.6*k - la*q*2.5*k + as_*3.2*k, B + av*4.8*k + la*q*1.5*k + as_*3.4*k, B + av*3.6*k + la*q*5*k + as_*1.5*k], [.4*k, .55*k, .55*k, .3*k], lambda u, t: (.20,.13,.105), f'orecchio.{z}', 10, 2.7)
-    foglia(mu, b); occhi(b, .95, mu, lambda vs, fi: (.13,.085,.06), apre=(44, 40), orlo=(.03,.02,.018), fuori=1.12); baffi(mu, b, 9, (18, 21.5, -3.5, .5, 4.2), (4, 8), (.10,.07,.05), .04); cose = mu.oggetto(b, 'cose', ms)
+        padiglione(mu, b, z)
+    foglia(mu, b); occhi(b, 1.1, mu, lambda vs, fi: (.13,.085,.06), apre=(44, 40), orlo=(.03,.02,.018), fuori=1.12); baffi(mu, b, 9, (18, 21.5, -3.5, .5, 4.2), (4, 8), (.10,.07,.05), .04); cose = mu.oggetto(b, 'cose', ms)
     ali(b, membrana()); tempo('teli')
     # ---- pelo lungo e soffice, che nasconde collo e spalle; finisce dove comincia la membrana
     H = b.base_(4)
     def regola(p, n, i):
         c = tinte(b, p); t, u, l = b.nel_capo(p*k); e = ss(0, 8, t); q = 1 if p.y > 0 else -1
-        if t > 18.8 or (t > 12 and math.hypot(t-15.6, u-1.9) < 1.5 and abs(l) > 3.4): return None
+        if t > 18.4 or (t > 17.2 and u < 2) or (t > 12 and math.hypot(t-15.6, u-1.9) < 1.5 and abs(l) > 3.4): return None
         if math.hypot(t-5.5, u-8.0) < 4.2 and abs(l) > 4.4 and u > 4: return None
         L = lerp(8.4, lerp(5.6, 1.4, ss(6, 19, t)), e)*(1 - .62*(1-e)*ss(3, -3, p.z)*ss(-4, 4, p.x)*ss(46, 38, p.x)); v = Vector((-1, .05*q, -.12)).lerp(H @ Vector((-1, .35*q, .22)), e); return L, v, .46, mix(c, (.42,.34,.27), .45), c, .16
-    pelliccia(b, pelle, W, 52000, regola, mp, largo=.030, ombra=.55)
+    pelliccia(b, pelle, W, 66000, regola, mp, largo=.022, ombra=.60, ruga=.11)
     def reg_m(p, n, i): t, u, l = b.nel_capo(p*k); return None if n.dot(H @ Z) > .2 or t > 17.5 else (2.6 - .09*t, H @ Vector((-1, 0, -.3)), .3, VENTRE, (.46,.38,.30), .12)
     pelliccia(b, mand, np.eye(len(b.R), dtype=np.float32)[[list(b.R).index('mandibola')]*len(mand.data.vertices)], 2600, reg_m, mp, largo=.05)
     print('PIPISTRELLO punti', sum(len(o.data.vertices) for o in bpy.data.objects if o.type == 'MESH')); return b
@@ -199,47 +198,90 @@ def costruisci():
 def sferetta(c, r, tinta, n=10, m=7):
     v = [c + Vector((math.cos(2*math.pi*j/n)*math.sin(math.pi*i/m), math.sin(2*math.pi*j/n)*math.sin(math.pi*i/m), math.cos(math.pi*i/m)))*r for i in range(m+1) for j in range(n)]
     return v, [(i*n+j, i*n+(j+1)%n, (i+1)*n+(j+1)%n, (i+1)*n+j) for i in range(m) for j in range(n)], [tinta]*len(v)
+def superficie(mu, punti, tinte_, peso='testa', giro=False):
+    """Una griglia di punti (righe di uguale lunghezza) come pelle."""
+    n, m = len(punti), len(punti[0]); g = m if giro else m-1
+    mu.metti([p for r in punti for p in r], [(i*m+j, i*m+(j+1)%m, (i+1)*m+(j+1)%m, (i+1)*m+j) for i in range(n-1) for j in range(g)], [c for r in tinte_ for c in r], peso)
 def foglia(mu, b):
-    """La foglia nasale: il ferro di cavallo attorno alle narici, la sella in mezzo, la lancetta a punta sopra gli occhi."""
-    k = b.k; T = lambda t, u, l: b.capo(t, u, l)*k; U0 = -1.3; carne = lambda f: mix((.34,.215,.175), (.47,.33,.28), f)
-    # il ferro: un piatto aperto in alto, con l'orlo rialzato e una tacca in basso
-    n, m = 44, 7; v, c, f = [], [], []
-    for faccia in (0, 1):
-        for i in range(n+1):
-            a = rad(-90 + 148*(-1 + 2*i/n)); giu = math.exp(-((math.degrees(a)+90)/9)**2)
-            for j in range(m+1):
-                x = j/m; r = lerp(1.0, 4.1*(1-.13*giu)*(1+.06*max(0, -math.sin(a))), x); t = 21.5 + .5*ss(.55, .95, x) - .9*x*x*(1-ss(.8, 1, x)) - 1.1*max(0, math.sin(a))*x - (.55 if faccia else 0)*(1-ss(.9, 1, x)*.5)
-                v.append(T(t, U0 + r*math.sin(a)*.98, r*math.cos(a))); c.append(mix(carne(.3+.7*x), (.20,.115,.10), .5*ss(.35, .0, x)))
-    z = (n+1)*(m+1)
-    for s_ in (0, z): f += [(s_+i*(m+1)+j, s_+i*(m+1)+j+1, s_+(i+1)*(m+1)+j+1, s_+(i+1)*(m+1)+j) for i in range(n) for j in range(m)]
-    f += [(i*(m+1)+m, (i+1)*(m+1)+m, z+(i+1)*(m+1)+m, z+i*(m+1)+m) for i in range(n)]; mu.metti(v, f, c, 'testa')
-    for q in (1, -1): mu.filo([T(21.2, -1.5, .75*q), T(21.9, -1.7, 1.0*q), T(21.6, -2.2, 1.15*q)], [.35*k, .55*k, .2*k], lambda u, t: (.035,.008,.010), 'testa', 9)
-    # la sella: sale dritta fra le narici, strozzata a meta'; dietro, il ponte che la lega alla lancetta
-    mu.filo([T(20.9, -1.8, 0), T(22.3, -1.0, 0), T(22.9, .5, 0), T(22.9, 1.8, 0), T(22.5, 2.4, 0)], [.95*k, .85*k, .62*k, .75*k, .4*k], lambda u, t: carne(.6+.4*u), 'testa', 12, .55)
-    mu.filo([T(22.4, 1.9, 0), T(21.6, 3.1, 0), T(20.2, 3.9, 0)], [.5*k, .6*k, .7*k], lambda u, t: carne(.45), 'testa', 9)
-    # la lancetta: fianchi incavati e punta sottile, con due tasche per parte alla base
-    n, m = 16, 10; v, c, f = [], [], []
-    for faccia in (0, 1):
-        for i in range(n+1):
-            h = i/n; w = 3.3*(1-h)**1.7 + .75*(1-h) + .04
-            for j in range(m+1): l = -1+2*j/m; v.append(T(19.9 - 2.6*h + .5*(1-l*l)*(1-h) - faccia*.45*(1-h*.7), 3.0 + 7.2*h, l*w)); c.append(mix(carne(.35), carne(1), h)); 
-    z = (n+1)*(m+1)
-    for s_ in (0, z): f += [(s_+i*(m+1)+j, s_+i*(m+1)+j+1, s_+(i+1)*(m+1)+j+1, s_+(i+1)*(m+1)+j) for i in range(n) for j in range(m)]
-    f += [(i*(m+1)+x, (i+1)*(m+1)+x, z+(i+1)*(m+1)+x, z+i*(m+1)+x) for i in range(n) for x in (0, m)]; mu.metti(v, f, c, 'testa')
+    """La foglia nasale, da «Rhinolophus ferrumequinum Slovakia»: il ferro di cavallo, un piatto largo 8,6 mm col bordo rialzato e una tacca in basso, scavato attorno alle
+    narici; la sella, un cuscinetto fra le narici che sale in una colonna stretta; due guance chiare ai suoi lati; sopra, due celle tonde e la lancetta, un triangolo ritto."""
+    k = b.k; T = lambda t, u, l: b.capo(t, u, l)*k; U0 = -1.5; T0 = 22.3
+    CARNE, CHIARA, ORLO, ROSSO = (.46,.285,.235), (.66,.49,.42), (.25,.155,.13), (.17,.022,.022)
+    # ---- il ferro: dal fondo scuro delle narici sale al piatto, si rovescia nell'orlo e dietro torna al muso
+    prof = [(.0,-2.3), (.16,-2.2), (.27,-1.5), (.36,-.75), (.50,-.28), (.66,-.10), (.80,.02), (.89,.38), (.95,.62), (1.0,.50), (1.04,.05), (1.03,-.9), (.96,-2.6)]; n = 64; P_, C_ = [], []
+    for r, t in prof:
+        R, C = [], []
+        for i in range(n):
+            a = 2*math.pi*i/n; g = math.degrees(a); giu = math.exp(-((g-270)/11)**2); su_ = ss(.55, .95, math.sin(a)); ex = 4.35*(1 - .17*giu)*(1 + .05*max(0, -math.sin(a)))
+            f = rum((r*9*math.cos(a), r*9*math.sin(a), 3), .8); t_ = lerp(t, min(t, -.5) - .5*r, su_*ss(.3, .6, r)) - .35*giu*ss(.45, .9, r)
+            R.append(T(T0 + t_ + .10*f*(r > .4), U0 + r*ex*math.sin(a)*.94, r*ex*math.cos(a)))
+            c = mix(ROSSO, CARNE, ss(.30, .66, r)); c = mix(c, CHIARA, ss(.84, .93, r)*.55*(1-su_)); c = mix(c, ORLO, ss(.98, 1.04, r)); c = mix(c, (.60,.36,.24), .5*ss(-.5, -.95, math.sin(a))*ss(.6, .8, r)*(1-ss(.9, 1, r))); C.append(tuple(x*(1+.18*f) for x in c))
+        P_.append(R); C_.append(C)
+    superficie(mu, P_, C_, giro=True)
     for q in (1, -1):
-        for x, u in ((1.2, 3.5), (2.5, 3.1)): mu.filo([T(20.4, u+.7, (x-.5)*q), T(21.0, u, x*q), T(20.6, u-.7, (x+.35)*q)], [.3*k, .62*k, .3*k], lambda uu, t: mix(carne(.7), (.14,.07,.06), .5+.5*math.cos(t)*q), 'testa', 8)
+        # narici: due fessure rosso scuro ai lati del cuscinetto
+        mu.metti(*sferetta(T(T0-1.25, U0-.55, 1.25*q), .62*k, (.055,.006,.008)), 'testa')
+        # le guance chiare: dal bordo interno del piatto salgono e si stringono verso la lancetta
+        mu.filo([T(T0-.9, U0+.9, 2.55*q), T(T0-.05, U0+1.9, 2.25*q), T(T0+.15, U0+3.1, 1.55*q), T(T0-.25, U0+4.3, .95*q)], [.55*k, .95*k, .85*k, .45*k], lambda u, t: mix(CHIARA, CARNE, .25 + .35*math.cos(t)**2), 'testa', 14, .75)
+        # le celle: due cuscinetti tondi sopra un solco scuro
+        v, f, c = sferetta(T(T0-1.15, 3.75, 1.85*q), 1.22*k, CARNE, 18, 12); mu.metti(v, f, [mix(CARNE, CHIARA, .35)]*len(v), 'testa')
+        mu.filo([T(T0-.35, 2.55, 2.9*q), T(T0-.02, 2.62, 2.1*q), T(T0-.10, 2.75, 1.2*q)], [.12*k, .26*k, .12*k], lambda u, t: (.10,.045,.038), 'testa', 8)
+    # ---- la sella: il cuscinetto in basso, la vita stretta, la cima tonda; dietro, il ponte verso la lancetta
+    SEL = lambda u, t: mix(mix((.40,.22,.20), CARNE, ss(.1, .4, u)), CHIARA, .55*ss(.35, .9, u)*max(0, math.sin(t)))
+    mu.filo([T(T0-1.7, U0-1.15, 0), T(T0-.35, U0-.75, 0), T(T0+.55, U0+.15, 0), T(T0+.85, U0+1.5, 0), T(T0+1.15, U0+2.9, 0), T(T0+1.05, U0+3.9, 0), T(T0+.5, U0+4.35, 0)], [.8*k, 1.25*k, 1.30*k, .66*k, .60*k, .66*k, .30*k], SEL, 'testa', 18, .85)
+    mu.filo([T(T0+.6, U0+3.7, 0), T(T0-.1, U0+4.9, 0), T(T0-1.1, U0+5.9, 0)], [.45*k, .55*k, .65*k], lambda u, t: mix(CARNE, CHIARA, .4), 'testa', 10, .6)
+    # ---- la lancetta: fianchi appena incavati, punta acuta, una costa in mezzo
+    nh, m = 18, 12
+    for faccia in (0, 1):
+        R, C = [], []
+        for i in range(nh+1):
+            h = i/nh; w = 2.25*(1-h)**1.25 + .42*(1-h) + .03; riga, cr = [], []
+            for j in range(m+1): l = -1+2*j/m; riga.append(T(T0 - 1.25 - 1.7*h + .55*(1-l*l)*(1-h) + .30*max(0, 1-abs(l)*3)*(1-h) - faccia*.55*(1-h*.7)*(1-l*l*.9), 4.35 + 5.6*h, l*w)); cr.append(mix(mix(CARNE, CHIARA, .3+.6*h), ORLO, .6*ss(.75, 1, abs(l)) + .25*(h < .08)))
+            R.append(riga); C.append(cr)
+        superficie(mu, R, C)
+    # il labbro di sotto, chiaro, con la sua tacca
+    mu.filo([T(18.2, -6.2, 2.5), T(20.0, -6.35, 1.3), T(20.3, -6.5, 0), T(20.0, -6.35, -1.3), T(18.2, -6.2, -2.5)], [.3*k, .50*k, .36*k, .50*k, .3*k], lambda u, t: (.58,.40,.33), 'mandibola', 10)
     # denti minuti
     for q in (1, -1): mu.filo([b.capo(18.6, -4.9, 1.5*q)*k, b.capo(18.9, -6.1, 1.5*q)*k], [.38*k, .08*k], lambda u, t: (.75,.70,.60), 'testa', 6)
+def padiglione(mu, b, z):
+    """L'orecchio senza trago: una conca larga e chiara in fondo, con pieghe di traverso verso l'orlo esterno, la punta stretta voltata in fuori,
+    e in basso, di fuori, l'antitrago: un lobo largo che chiude la conca davanti, separato dall'orlo da una tacca."""
+    k = b.k; q = 1 if z == 's' else -1; B, C = (Vector((p[0], p[1]*q, p[2]))*k for p in b.P['orecchio']); asse = C-B; L = asse.length; asse.normalize(); H = b.base_(4)
+    av = H @ Vector((.90, .42*q, .05)); av = (av - asse*av.dot(asse)).normalized(); fu = asse.cross(av)*q      # fu: in fuori
+    PR = infittisci([(-.1,5.2), (0,6.6), (.14,8.0), (.32,8.5), (.50,7.6), (.66,5.6), (.79,3.6), (.89,2.0), (.96,.95), (1,.2)], 6); W = lambda h: float(np.interp(h, PR[:, 0], PR[:, 1])); n, m = 46, 26
+    peso = lambda h: {f'orecchio.{z}': ss(-.12, .1, h), 'testa': 1-ss(-.12, .1, h)}; CHIARO, FONDO, BORDO = (.70,.55,.48), (.40,.275,.235), (.115,.072,.060); pesi = []
+    for faccia in (0, 1):
+        R, CO = [], []
+        for i in range(n+1):
+            h = -.10 + 1.10*i/n; r, c = [], []
+            for j in range(m+1):
+                a = -1 + 2*j/m; zona = ss(.16, .30, h)*ss(.86, .70, h)*ss(-.35, .25, a)*ss(1, .88, a); onda = math.sin(h*78)*zona; d = 5.0*(1-abs(a)**2.3)*(1-.60*max(0, h)**1.6) + .30*onda - .55*ss(.86, 1, abs(a))*(1-h)
+                r.append(B + asse*(L*h*(1-.06*a*a*ss(.4, 1, h))) + fu*((a*W(h) + 3.6*max(0, h-.55)**2/.2)*k) - av*((d + (.30*(1-abs(a)**4) if faccia else 0))*k))
+                if faccia: x = mix((.19,.12,.085), (.12,.080,.064), max(0, h))
+                else: x = mix(CHIARO, FONDO, ss(.16, .48, h + .10*abs(a))); x = mix(x, BORDO, max(ss(.70, .98, abs(a)), ss(.72, .95, h))*.9); x = mix(x, BORDO, .55*max(0, -onda))
+                c.append(x)
+            R.append(r); CO.append(c)
+        superficie(mu, R, CO, [peso(-.10+1.10*i/n) for i in range(n+1) for j in range(m+1)])
+    # l'antitrago: dal lato esterno gira davanti alla conca e cala verso la guancia
+    for faccia in (0, 1):
+        R, CO = [], []
+        for i in range(25):
+            s = i/24; r, c = [], []; x0 = lerp(8.0, -2.2, s); alto = 7.4*math.sin(math.pi*min(1, .16 + .84*s)**.72)*(1-.25*s); d0 = lerp(.2, 5.2, math.sin(math.pi*.5*min(1, s*1.5)))
+            for j in range(11):
+                v = j/10; r.append(B + asse*((-2.2 + (alto+2.2)*v)*k) + fu*((x0 + .9*v*v*(1-s))*k) + av*((d0 + .8*math.sin(math.pi*v) + 1.1*v*v - faccia*.34*(1-v*v*.8))*k)); c.append(mix(mix((.46,.32,.265), (.30,.195,.16), v), BORDO, ss(.78, 1, v)))
+            R.append(r); CO.append(c)
+        superficie(mu, R, CO, peso(.05))
 
 GIU = Matrix.Rotation(rad(90), 4, 'Y')   # a testa in giu'
 VOLO = dict(ang=(6, 8, 4, 6, -8), ala=dict(alza=4, torci=3, arco=5), gonfia=.5, coda=(-4, -2, 0))
 SU = dict(ang=(10, 10, 6, 6, -8), ala=dict(alza=46, torci=-4, arco=3, mano=8), gonfia=.15, coda=(0, 2, 2), gamba=dict(alza=-6))
 APPESO = dict(ang=(0, 4, 4, -18, -58), ala=dict(avvolgi=1), gamba=dict(avvolgi=1), coda=(50, 112, 165), mondo=GIU)
 GUARDA = dict(APPESO, ang=(0, 2, -4, -30, -84), ala=dict(avvolgi=.62), orecchie=(6, 4))
+NASO = dict(ang=(4, 4, 0, -10, -22), ala=dict(piega=1, alza=-30, porta=-10), gamba=dict(alza=10)); G_NASO, C_NASO = (6, -14), (62, 0, 3)   # di faccia, come nella foto
 def mostra(FUORI, b):
     """Il foglio di confronto."""
-    C = (20, 0, 0)
-    foglio(FUORI, 'pipistrello', b, [({}, 180, 89.9, (18, 0, 0), 360), (VOLO, -140, 24, C, 300), (SU, 8, 6, (20, 0, 45), 300), (APPESO, 180, 0, (0, 0, -20), 130), (APPESO, 250, 4, (0, 0, -20), 130), (APPESO, 0, 0, (0, 0, -20), 130), (VOLO, 12, 4, (66, 0, 6), 62), (VOLO, -60, 8, (56, 0, 8), 62), (GUARDA, 215, 4, (0, 0, -26), 130)])
+    b.metti(NASO); scatta(FUORI, 'pipistrello-muso', 1000, 840, .052, (62, 0, 7), b.k, *G_NASO); C = (20, 0, 0)
+    foglio(FUORI, 'pipistrello', b, [({}, 180, 89.9, (18, 0, 0), 360), (VOLO, -140, 24, C, 300), (SU, 8, 6, (20, 0, 45), 300), (APPESO, 180, 0, (0, 0, -20), 130), (APPESO, 250, 4, (0, 0, -20), 130), (APPESO, 0, 0, (0, 0, -20), 130), (NASO, 30, -6, (62, 0, 4), 46), (VOLO, -60, 8, (56, 0, 8), 62), (GUARDA, 215, 4, (0, 0, -26), 130)])
 if __name__ == '__main__':
     FUORI = sys.argv[sys.argv.index('--')+1]; b = costruisci(); luci(); mostra(FUORI, b)
     b.metti({}); bpy.ops.wm.save_as_mainfile(filepath=f'{FUORI}/pipistrello.blend')
