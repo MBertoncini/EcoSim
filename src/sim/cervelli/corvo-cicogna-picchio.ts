@@ -89,7 +89,12 @@ export interface Mosse {
 
 const clamp = (v: number, a = 0, b = 1): number => (v < a ? a : v > b ? b : v);
 const verso = (a: Animal, x: number, y: number): number => Math.atan2(y - a.y, x - a.x);
-const una = (k: Kind): string => (k in VERT ? VERT[k as Beast].article : ANIMALS[k].name.toLowerCase());
+const una = (k: Kind): string => {
+  if (k in VERT) return VERT[k as Beast].article;
+  const n = ANIMALS[k].name.toLowerCase();
+  const lei = /^\S*a\b/.test(n) || /^(ape|crisalide|rondine)\b/.test(n);
+  return lei ? (/^[aeiou]/.test(n) ? `un’${n}` : `una ${n}`) : /^(s[^aeiou]|z)/.test(n) ? `uno ${n}` : `un ${n}`;
+};
 const su100 = (p: number): string => `${Math.round(p * 100)} su 100`;
 /** Quanto ci tiene alla pelle: gli audaci meno, chi è ferito o spaventato di più. */
 const pelle = (a: Animal): number => 2 * (1.6 - 0.6 * a.genes.bold) * (1 + 0.6 * a.ferite + 0.4 * a.fear);
@@ -205,7 +210,9 @@ export class Becchi {
       this.arriva(b, b.meta.id, a.x, a.y, b.solito);
     }
     b.meta = out[0] ?? null;
-    b.indizi = out.filter((o) => o.come !== 'istinto').sort((p, q) => q.forza - p.forza).slice(0, 4).map((o) => ({ nome: this.indizio(o), forza: o.forza, come: o.come }));
+    // Tre rive viste da lontano sono un indizio solo: sul pannello basta dirlo una volta.
+    const visti = out.filter((o) => o.come !== 'istinto').sort((p, q) => q.forza - p.forza).map((o) => ({ nome: this.indizio(o), forza: o.forza, come: o.come }));
+    b.indizi = visti.filter((o, i) => visti.findIndex((p) => p.nome === o.nome) === i).slice(0, 4);
     c.traccia = null;
     c.idee = out.slice(0, 5).map((o) => this.idea(a, o));
     c.scelta = c.idee[0] ?? null;
@@ -232,7 +239,7 @@ export class Becchi {
       // In tanti si confondono gli uni gli altri: ogni corvo in più distrae chi mangia, ogni lupo in più chiude un lato.
       const p = clamp(coi + 0.05 * Math.min(4, gia) - 0.07 * grossi - 0.25 * (1 - a.genes.bold), 0.12, 0.95);
       const boccone = provide ? 0.3 : Math.min(0.6, 1 - a.energy, o.meat / 0.45);
-      di('contesa', `rubare un boccone a ${chi}`, id, o.x, o.y, 0, 'vista', f, boccone, p, boccone / (MORSO / 1.2), `ogni colpo di becco gli va bene ${su100(p)}`, 0.5 * (1 - p));
+      di('contesa', `rubare un boccone a ${chi}`, id, o.x, o.y, 0, 'vista', f, boccone, p, boccone / (MORSO / 1.2), `a colpo riesce ${su100(p)}`, 0.5 * (1 - p));
       const resta = Math.min(bocca, 0.6 * (o.meat / 0.45) * Math.exp(-0.25 * altri.length));
       di('attesa', `aspettare che ${chi} ${altri.length > 1 ? 'abbiano' : 'abbia'} finito`, id, o.x, o.y, 0, 'vista', f, resta, 0.8, 10 + 7 * altri.length + resta / 0.05, 'ne resterà poca, ma senza rischi', 0.04);
     }
@@ -248,7 +255,7 @@ export class Becchi {
       if (capo) {
         const caccia = capo.target > 0 && !!w.animal(capo.target);
         const p = (caccia ? 0.34 : 0.13) * (w.season === 3 ? 1.5 : w.season === 2 ? 1.2 : 0.8);
-        di('lupi', 'seguire i lupi dall’alto', capo.id, capo.x, capo.y, 17, 'vista', caccia ? 0.9 : 0.5, 0.6, p, caccia ? 16 : 38, caccia ? 'stanno cacciando: potrebbe avanzare qualcosa' : 'prima o poi cacceranno', 0.02);
+        di('lupi', 'seguire i lupi dall’alto', capo.id, capo.x, capo.y, 17, 'vista', caccia ? 0.9 : 0.5, 0.6, p, caccia ? 16 : 38, caccia ? 'cacciano: forse avanza carne' : 'prima o poi cacceranno', 0.02);
       }
     }
     // Scrutare dal ramo rende poco, ma rende sempre.
@@ -277,7 +284,7 @@ export class Becchi {
       cari.push({ t, q: q * 0.72, noto, d });
     });
     cari.sort((p, q) => q.q / (ORIZZONTE + 5 + q.d / 10) - p.q / (ORIZZONTE + 5 + p.d / 10));
-    for (const o of cari.slice(0, 3)) di('tronco', o.noto ? `tornare su un tronco che conosce` : `provare un${/^(vecchia|giovane (quercia|betulla))/.test(legno(o.t)) ? 'a' : ''} ${legno(o.t)}`, o.t.id, o.t.x, o.t.y, 8 * o.t.s, o.noto ? 'memoria' : 'vista', clamp(o.q / 2), o.q * k * ORIZZONTE, o.noto ? 0.95 : 0.9, ORIZZONTE, o.noto ? (o.noto.resa > 1.15 * b.solito ? 'l’altra volta rendeva bene' : 'l’altra volta c’era poco') : o.t.state === 'secco' ? 'il legno morto è pieno di larve, di solito' : 'da fuori non si capisce');
+    for (const o of cari.slice(0, 3)) di('tronco', o.noto ? `tornare su un tronco che conosce` : `provare un${/^(vecchia|giovane (quercia|betulla))/.test(legno(o.t)) ? 'a' : ''} ${legno(o.t)}`, o.t.id, o.t.x, o.t.y, 8 * o.t.s, o.noto ? 'memoria' : 'vista', clamp(o.q / 2), o.q * k * ORIZZONTE, o.noto ? 0.95 : 0.9, ORIZZONTE, o.noto ? (o.noto.resa > 1.15 * b.solito ? 'l’altra volta rendeva bene' : 'l’altra volta c’era poco') : o.t.state === 'secco' ? 'legno morto: spesso è pieno' : 'da fuori non si capisce');
   }
 
   /** La cicogna confronta il posto dove cammina con le altre rive che conosce. */
@@ -315,7 +322,7 @@ export class Becchi {
     const mio = (VERT[a.kind].mass + 0.08) * a.genes.size;
     const [gusto, scava] = razzie.gusto(a.kind, d.kind);
     const p = clamp(0.3 + 0.55 * gusto) * (mio / (mio + 0.8 * loro));
-    di('tana', `razziare il nido di ${VERT[d.kind].article}`, d.id, d.x, d.y, d.z, 'udito', 0.3 + 0.7 * d.odore, 0.36 + 0.2 * Math.min(1, VERT[d.kind].mass), p, 6 + 1.5 * scava, loro ? `i genitori sono lì: ci riesce ${su100(p)}` : 'i genitori non si vedono', 0.3 * (loro / (loro + mio)));
+    di('tana', `razziare il nido di ${VERT[d.kind].article}`, d.id, d.x, d.y, d.z, 'udito', 0.3 + 0.7 * d.odore, 0.36 + 0.2 * Math.min(1, VERT[d.kind].mass), p, 6 + 1.5 * scava, loro ? `genitori al nido: ${su100(p)}` : 'i genitori non si vedono', 0.3 * (loro / (loro + mio)));
   }
 
   private bacche(a: Bestia, di: (fonte: Fonte, nome: string, id: number, x: number, y: number, z: number, come: Come, forza: number, resa: number, riesce: number, lavoro: number, dice: string, rischio?: number) => void): void {
