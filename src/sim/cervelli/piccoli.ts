@@ -365,6 +365,8 @@ function ripari(w: World, a: Bestia, t: Traccia): Ripari {
 export function vigila(w: World, a: Bestia, fauna: Fauna): boolean {
   const c = cervello(a);
   if (a.state === STATO_TANA || a.state === STATO_SU || chiuso(a.state)) return aspetta(w, a);
+  // Una scelta di pascolo scade: chi ormai fa altro non ci sta più pensando.
+  if (!c.traccia && c.idee.length && (w.time - c.t > 6.5 || (a.state === STATO_VEDETTA && c.scelta?.nome !== SENTINELLA))) c.idee = [];
   if (hidden(a)) return false;
   const io = MINACCE[a.kind]!;
   const corre = FUGGE(a.state);
@@ -554,14 +556,19 @@ export function pastoMarmotta(w: World, a: Bestia, fauna: Fauna): Idea | null {
   };
   const d0 = dist(den.x - a.x, den.y - a.y);
   const secs = (d: number): string => `il buco è a ${secondi(d / corsa)} di corsa`;
-  const idee = [prova(QUI, a.x, a.y, secs(d0))];
-  if (d0 > 12) idee.push(prova(VICINO, a.x + ((den.x - a.x) / d0) * Math.min(14, d0 - 4), a.y + ((den.y - a.y) / d0) * Math.min(14, d0 - 4), secs(Math.max(4, d0 - 14)), 0.02));
+  // Chi ha già una meta dolce non la lascia per dell'erba: i frutti riempiono più in fretta, e il tempo del cammino è speso.
+  const frutti = /mirtilli|more|lamponi|bacche|cinorrodi/.test(a.state);
+  const idee = [prova(QUI, a.x, a.y, frutti ? `ci sono i frutti, e ${secs(d0)}` : secs(d0))];
+  if (frutti) idee[0].vale += (0.1 + 0.5 * fame) * Math.max(0, 1.2 - erba(a.x, a.y));
+  // Mentre cammina non bruca.
+  const strada = 0.15 * (0.1 + 0.5 * fame);
+  if (d0 > 12) idee.push(prova(VICINO, a.x + ((den.x - a.x) / d0) * Math.min(14, d0 - 4), a.y + ((den.y - a.y) / d0) * Math.min(14, d0 - 4), secs(Math.max(4, d0 - 14)), 0.02 + strada));
   let meglio: Idea | undefined;
   for (let i = 0; i < 5; i++) {
     const h = a.id * 1.7 + w.tick * 0.11 + i * 1.257;
     const [x, y] = [a.x + Math.cos(h) * 20, a.y + Math.sin(h) * 20];
     if (!w.inside(x, y, 9) || !w.firm(x, y) || w.steep(x, y) > w.ledge('marmotta') || erba(x, y) < erba(a.x, a.y) + 0.04) continue;
-    const p = prova(LONTANO, x, y, `là ce n’è di più, ma ${secs(dist(x - den.x, y - den.y))}`, 0.025);
+    const p = prova(LONTANO, x, y, `là ce n’è di più, ma ${secs(dist(x - den.x, y - den.y))}`, 0.025 + strada);
     if (!meglio || p.vale > meglio.vale) meglio = p;
   }
   if (meglio) idee.push(meglio);

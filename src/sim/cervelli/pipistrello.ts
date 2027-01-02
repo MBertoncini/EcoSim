@@ -50,7 +50,7 @@ export const CONO = 1.25;
 
 export const sonar = (c: Cervello): Sonar => (c.sonar ??= { grido: -9, ogni: 0.5, echi: [], rami: [], posti: [], notte: [], visti: 0 });
 /** Quanto vale un boccone, sull'energia di una notte intera. */
-const BOCCONE = { falena: 0.11, zanzara: 0.045 };
+const BOCCONE = { falena: 0.15, zanzara: 0.065 };
 
 /** Grida, e mette insieme quello che torna con quello che si aspettava. */
 export function grida(w: World, a: Animal): Sonar {

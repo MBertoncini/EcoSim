@@ -2811,7 +2811,7 @@ export class Fauna {
         a.timer = t;
       }
       // Bacche, lombrichi, bruchi dei rami: il cibo che la simulazione non mostra.
-      a.energy = Math.min(1, a.energy + v.scraps * DT * (a.energy < 0.5 ? 1 : 0.4) * (a.kind === 'scoiattolo' && w.season === 3 ? LEAN.scoiattolo : 1) * (a.kind === 'picchio' && w.tree(a.perch)?.state === 'secco' ? 2 : 1) * (sonar ? 0.6 : 1));
+      a.energy = Math.min(1, a.energy + v.scraps * DT * (a.energy < 0.5 ? 1 : 0.4) * (a.kind === 'scoiattolo' && w.season === 3 ? LEAN.scoiattolo : 1) * (a.kind === 'picchio' && w.tree(a.perch)?.state === 'secco' ? 2 : 1) * (sonar ? 0.9 : 1));
       if (provide && w.rng.chance(v.scraps * DT * 4)) a.cargo = 0.5;
       return;
     }

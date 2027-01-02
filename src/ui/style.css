@@ -415,7 +415,7 @@ button:focus-visible, #prato:focus-visible { outline: 2px solid var(--red); outl
 .buco[hidden] { display: none; }
 
 /* Il cervello di chi si sta guardando */
-.cartellino.largo { width: 342px; max-height: calc(100vh - 36px); overflow-y: auto; z-index: 2; }
+.cartellino.largo { width: 342px; max-height: calc(100vh - 142px); overflow-y: auto; z-index: 2; }
 .pensieri canvas { display: block; width: 100%; aspect-ratio: 300 / 170; }
 .pensieri h3 { font: italic 400 15px/1.2 var(--title); color: var(--ink-2); margin: 0 0 3px; }
 .pensieri .arriva { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 6px 0 10px; min-height: 132px; align-content: start; }

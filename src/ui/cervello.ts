@@ -163,7 +163,7 @@ export class Pensieri {
     const t = c?.traccia;
     const vola = RAPACI.has(a.kind);
     // C'è chi sceglie anche quando non ha davanti nessuno: dove volare, cosa mangiare, se alzare la testa o finire il boccone.
-    const vivo = !!c?.idee.length && !FERMO.test(a.state) && (!!t || vola || UNGULATI.has(a.kind) || !!c.idee[0].dice);
+    const vivo = !!c?.idee.length && !rientra(a) && !FERMO.test(a.state) && (!!t || vola || UNGULATI.has(a.kind) || !!c.idee[0].dice);
     this.crede.hidden = !t;
     if (t) {
       const d = Math.round(dist(t.x - a.x, t.y - a.y));
@@ -172,7 +172,7 @@ export class Pensieri {
       if (vola) this.crede.textContent = credenza(a) || this.crede.textContent;
     }
     this.strade.hidden = !vivo;
-    this.titolo.textContent = vivo ? 'Le strade che immagina' : PENSA.has(a.kind) ? 'Nessuna scelta difficile adesso' : 'Cosa fa';
+    this.titolo.textContent = vivo ? 'Le strade che immagina' : PENSA.has(a.kind) || PICCOLI.has(a.kind) || a.kind === 'pipistrello' ? 'Nessuna scelta difficile adesso' : 'Cosa fa';
     if (vivo) {
       const caccia = !!t && a.target === t.id;
       const [alto, basso] = [c!.idee[0].vale, c!.idee[c!.idee.length - 1].vale];
@@ -197,7 +197,7 @@ export class Pensieri {
         const n = Math.round(p.si + p.no);
         frasi.push(`Con ${ANIMALS[t.kind].plural.toLowerCase()} gli è andata bene ${Math.round(p.si)} volte su ${n}.`.replace(' gli ', a.female ? ' le ' : ' gli '));
       }
-    } else if (!PENSA.has(a.kind) && !PICCOLI.has(a.kind) && !c?.sonar) frasi.push('Per ora sceglie d’istinto: non immagina ancora le conseguenze.');
+    } else if (!PENSA.has(a.kind) && !PICCOLI.has(a.kind) && a.kind !== 'pipistrello') frasi.push('Per ora sceglie d’istinto: non immagina ancora le conseguenze.');
     this.sa.textContent = frasi.join(' ');
   }
 
@@ -307,12 +307,15 @@ function echi(g: Ctx, s: Sonar, scelta: number | undefined, punto: (x: number, y
   }
 }
 
+/** Il pipistrello che torna a casa o dorme non insegue più nessun’eco. */
+const rientra = (a: Animal): boolean => a.kind === 'pipistrello' && !/eco|zigzag/.test(a.state);
+
 /** Sul prato: le strade che sta immaginando e il punto dove crede che sia l'altro. */
 export function immaginate(g: Ctx, a: Animal, punto: (x: number, y: number, z?: number) => [number, number], da: [number, number]): void {
   const c = a.cervello;
   if (c && RAPACI.has(a.kind)) return FERMO.test(a.state) ? undefined : immaginaInVolo(g, a, punto, da);
   const insetto = gangli(a);
-  if (!c?.idee.length || (insetto ? !sceglie(a) : FERMO.test(a.state) || (!c.traccia && !UNGULATI.has(a.kind) && !c.idee[0].dice))) return;
+  if (!c?.idee.length || rientra(a) || (insetto ? !sceglie(a) : FERMO.test(a.state) || (!c.traccia && !UNGULATI.has(a.kind) && !c.idee[0].dice))) return;
   const t = c.traccia;
   const caccia = !!t && a.target === t.id;
   g.save();
