@@ -17,7 +17,7 @@ schiara = lambda c, k: tuple(v*k for v in c)
 def costruisci():
     vuota(); u = Uccello(MISURE); u.pelli = []; O = u.R['testa'].translation; capo = lambda t, a, l=0.0: O + Vector((t, l, a))*K; rnd = random.Random(9)
     # ---- tronco: x, dorso, ventre, mezza larghezza (millimetri). Petto alto e ventre che risale: niente palla
-    T = [(-136,13,0,8,0),(-118,21,-13,17,0),(-94,29,-31,27,0),(-62,40,-56,38,.05),(-26,50,-73,46,.08),(12,56,-85,52,.06),(48,56,-87,52,0),(80,52,-78,47,0),(104,48,-66,41,0),(128,44,-53,35,0),(150,41,-39,29,0),(172,39,-22,24.5,0),(192,40,-11,23,0)]
+    T = [(-136,13,0,8,0),(-118,21,-13,17,0),(-94,29,-31,27,0),(-62,41,-60,40,.05),(-26,51,-79,49,.08),(12,57,-92,55,.06),(48,57,-95,55,0),(80,54,-87,50,0),(104,50,-76,44.5,0),(128,46,-63,38.5,0),(150,42.5,-45,31.5,0),(172,40,-26,26,0),(192,40.5,-12.5,23.7,0)]
     pezzi = [tubo('tronco', [sezione(Vector((x,0,(t+b)/2))*K, Z, Y, (t-b)/2*K, (t-b)/2*K, w*K, 2.1, q) for x,t,b,w,q in infittisci(T, 5)])]
     for q in (1, -1): pezzi += [palla(Vector((56, 27*q, 16))*K, (36, 18, 25), K, .2), palla(Vector((34, 18*q, -28))*K, (48, 24, 21), K, .12)]
     # ---- capo: lungo e basso, la fronte scende dritta nel becco, la gola e' piena

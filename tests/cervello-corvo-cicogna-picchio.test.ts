@@ -11,7 +11,7 @@ import { DT, World, dist, type Animal, type Tree } from '../src/sim/world.ts';
 /** Fare un mondo costa secondi: si fa una volta, e ogni prova riparte dalla stessa foto. */
 let foto: ReturnType<typeof snapshot> | undefined;
 const prato = (chi: Chi[]): { w: World; a: Animal[]; x: number; y: number } => {
-  foto ??= structuredClone(snapshot(nuovoPrato([['corvo', 0, 0], ['cicogna', 0, 0], ['picchio', 0, 0], ...Array.from({ length: 6 }, (): Chi => ['lupo', 0, 0])], 1).w));
+  foto ??= structuredClone(snapshot(nuovoPrato([['corvo', 0, 0], ['cicogna', 0, 0], ['picchio', 0, 0], ['topo', 0, 0], ...Array.from({ length: 6 }, (): Chi => ['lupo', 0, 0])], 1).w));
   const w = restore(structuredClone(foto));
   const { x, y } = w.animals[0];
   const resta = [...w.animals];
@@ -152,6 +152,64 @@ test('dove l’erba è piena la cicogna cammina, dove non si muove niente si alz
   const qui = /^cercare ancora qui/;
   expect(vale(ricca.w, ricca.a, qui)).toBeGreaterThan(vale(ricca.w, ricca.a, volo));
   expect(vale(magra.w, magra.a, volo)).toBeGreaterThan(vale(magra.w, magra.a, qui));
+});
+
+test('chi parte per un’altra riva ci arriva, si posa e ricomincia a cercare lì', () => {
+  const { w, a } = sullaRiva(0.05);
+  a.thirst = 0;
+  const b = becco(a);
+  const da = b.qui;
+  let quota = 0;
+  let meta = 0;
+  for (let i = 0; i < 60 / DT && !w.fauna.becchi.voli; i++) {
+    w.step();
+    quota = Math.max(quota, a.z);
+    // Arrivata vicino non deve girarsi verso un'altra riva.
+    if (b.meta?.fonte === 'prato') {
+      expect(meta || b.meta.id).toBe(b.meta.id);
+      meta = b.meta.id;
+    }
+  }
+  expect(w.fauna.becchi.voli).toBe(1);
+  expect(quota).toBeGreaterThan(5);
+  expect(b.qui).toBe(meta);
+  expect(b.qui).not.toBe(da);
+  for (let i = 0; i < 10 / DT && a.z > 0.5; i++) w.step();
+  expect(a.z).toBeLessThanOrEqual(0.5);
+  expect(w.basin(a.x, a.y).index + 1).toBe(meta);
+});
+
+/** Una cicogna a quella quota e una rana a quella distanza. La scena sa fare solo i vertebrati di terra: la rana prende il posto di un topo. */
+const sopraLaRana = (z: number, d: number): { w: World; a: Animal } => {
+  const { w, a, x, y } = prato([['cicogna', 0, 0], ['topo', d, 0, { kind: 'rana', home: 0 }]]);
+  // Chi c'è intorno si conta a ogni passo: dopo averlo fatto, ognuno torna al suo posto.
+  w.step();
+  Object.assign(a[0], { x, y, z, energy: 0.45 });
+  Object.assign(a[1], { x: x + d, y, z: 0, state: 'esplora' });
+  return { w, a: a[0] };
+};
+test('chi atterra su una preda alla riva scelta ci è arrivato lo stesso', () => {
+  const { w, a } = sopraLaRana(12, 3);
+  const b = becco(a);
+  const verso = (d: number): void => {
+    b.meta = { fonte: 'prato', id: 99, x: a.x + d, y: a.y } as unknown as typeof b.meta;
+    w.fauna.becchi['pesa'](a as Bestia, b, false);
+  };
+  verso(150);
+  expect(w.fauna.becchi.voli).toBe(0);
+  verso(15);
+  expect(w.fauna.becchi.voli).toBe(1);
+  expect(b.qui).toBe(99);
+});
+
+test('dall’alto la cicogna nota solo la rana che ha quasi sotto', () => {
+  const affonda = (z: number, d: number): number => {
+    const { w, a } = sopraLaRana(z, d);
+    return vale(w, a, /^affondare il becco/);
+  };
+  expect(affonda(0, 4)).toBeGreaterThan(0);
+  expect(affonda(12, 4)).toBeGreaterThan(0);
+  expect(affonda(12, 20)).toBe(-Infinity);
 });
 
 test('le strade di chi vola hanno una quota, e finiscono dove dicono', () => {

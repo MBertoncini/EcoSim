@@ -173,7 +173,9 @@ export class Becchi {
     // Le prede piccole che ha davvero sotto gli occhi.
     let preda: Animal | undefined;
     let top = 0;
-    w.around(a.x, a.y, v.sight * a.genes.sense, (o, d) => {
+    // La cicogna caccia coi piedi per terra: dall'alto nota solo ciò che ha quasi sotto, non una larva a trenta passi.
+    const occhi = v.sight * a.genes.sense * (a.kind === 'cicogna' && a.z > 5 ? 0.35 : 1);
+    w.around(a.x, a.y, occhi, (o, d) => {
       if (o === a || o.dead || hidden(o) || (c.no === o.id && w.time < c.finoA)) return;
       const s = this.m.gola(a, o) / (8 + d);
       if (s <= top || (o.kind in VERT && d > 5 && (w.vista.scoperto(a, o, d) < 0.15 || d > v.sight * a.genes.sense * w.paura.shows(w, a, o)))) return;
@@ -197,6 +199,11 @@ export class Becchi {
     }
     out.sort((p, q) => q.vale - p.vale);
     b.t = w.time;
+    // Scendendo sulla riva che aveva scelto trova già da mangiare: è arrivata lo stesso, e se ne ricorderà.
+    if (b.meta?.fonte === 'prato' && out[0]?.fonte === 'preda' && dist(b.meta.x - a.x, b.meta.y - a.y) < 30) {
+      this.voli++;
+      this.arriva(b, b.meta.id, a.x, a.y, b.solito);
+    }
     b.meta = out[0] ?? null;
     b.indizi = out.filter((o) => o.come !== 'istinto').sort((p, q) => q.forza - p.forza).slice(0, 4).map((o) => ({ nome: this.indizio(o), forza: o.forza, come: o.come }));
     c.traccia = null;
@@ -285,7 +292,9 @@ export class Becchi {
     const rive = w.ponds.map((p, i) => ({ p, i, d: dist(p.x - a.x, p.y - a.y) })).filter((o) => o.p.kind !== 'quota' && w.levels[o.i] >= 0.35 && o.i + 1 !== b.qui && o.d < 420).sort((p, q) => p.d - q.d).slice(0, 4);
     for (const { i } of rive) {
       const punto = w.bank(i, sorte(a.id, i) * 2 * Math.PI, 2);
-      if (!punto || dist(punto[0] - a.x, punto[1] - a.y) < 30) continue;
+      // Una riva a due passi non vale un volo, ma quella dove sta già planando sì: toglierla all'ultimo la faceva tornare indietro.
+      const meta = b.meta?.fonte === 'prato' && b.meta.id === i + 1;
+      if (!punto || (!meta && dist(punto[0] - a.x, punto[1] - a.y) < 30)) continue;
       const noto = this.posto(b, i + 1);
       // Ciò che ricorda sbiadisce verso il solito: dopo un po' una riva magra merita un'altra occasione.
       const q = noto ? b.solito + (noto.resa - b.solito) * Math.exp(-(w.time - noto.t) / 240) : b.solito * (0.95 + 0.3 * sorte(i, a.id));
@@ -401,9 +410,8 @@ export class Becchi {
       if (k) w.go(a, a.x + (a.x - k.x), a.y + (a.y - k.y), 1.5, VERT[a.kind].run * 0.8);
       return;
     }
-    // In planata non guarda l'erba sotto di sé: chi si è alzato per un'altra riva ci arriva.
     const viaggio = b.meta && (b.meta.fonte === 'prato' || b.meta.fonte === 'tronco') && a.moving;
-    if (!b.meta || w.time - b.t > (viaggio ? (b.meta.fonte === 'prato' ? 40 : 4) : /^mangia/.test(a.state) ? 3 : 1.5)) this.pesa(a, b, provide);
+    if (!b.meta || w.time - b.t > (viaggio ? 4 : /^mangia/.test(a.state) ? 3 : 1.5)) this.pesa(a, b, provide);
     for (let prove = 0; prove < 3 && b.meta; prove++) {
       if (this.esegue(a, b, b.meta, provide)) return;
       // Non c'era, o non c'è più: per un po' non ci ripensa, e guarda il resto.

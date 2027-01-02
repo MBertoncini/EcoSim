@@ -44,7 +44,7 @@ ys, xs = np.nonzero(M); mondo = lambda i: Vector(((xs[i]-N/2)*k + C0.x, 0, (ys[i
 becco = punta(u, CHI, ferma); becco.y = 0; occhio = G['occhio.s'].translation.copy(); occhio.y = 0; coda = mondo(np.argmax((xs*k + C0.x - N/2*k - becco.x)**2 + (ys*k + C0.z - N/2*k - becco.z)**2)) if CHI != 'cicogna' else None
 petto, cd = G['petto'].translation.copy(), G['coda'].translation.copy(); petto.y = cd.y = 0
 def spessore(a, b, asse):
-    d = Vector((asse.z, 0, -asse.x)).normalized(); return max(corda(a.lerp(b, i/12), d) for i in range(13))
+    d = Vector((asse.z, 0, -asse.x)).normalized(); c = sorted(corda(a.lerp(b, i/12), d) for i in range(13)); return c[-1] if c[-1] < 1.2*c[-2] else c[-2]   # una corda sola molto piu' lunga e' passata dentro la coscia
 if CHI == 'cicogna':
     tutto = (ys.max() - ys.min())*k; terra = mondo(np.argmin(ys)).z; largh = {y: int(M[y].sum()) for y in range(ys.min(), ys.max())}
     fuori = next(y for y in range(ys.min() + 40, N) if largh[y]*k > .075); collo = G['collo.4'].translation if 'collo.4' in G else petto.lerp(occhio, .7); collo = Vector((collo.x, 0, collo.z))

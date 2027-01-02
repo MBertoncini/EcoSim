@@ -17,7 +17,7 @@ schiara = lambda c, k: tuple(v*k for v in c)
 def costruisci(maschio=True):
     vuota(); u = Uccello(MISURE); u.pelli = []; O = u.R['testa'].translation; capo = lambda t, a, l=0.0: O + Vector((t, l, a))*K
     # ---- tronco: x, dorso, ventre, mezza larghezza (millimetri): stretto, piu' alto che largo solo sul petto
-    T = [(-47,6,0,3.5,0),(-39,9,-7,8,0),(-28,14,-16.5,13.5,0),(-12,18.5,-23,17.5,.05),(6,20.5,-26,19.5,.06),(23,20,-25.5,19,0),(37,17.5,-20.5,16,0),(49,15,-12.5,12.8,0),(60,15.5,-9,11.8,0),(72,16.5,-6,11.5,0)]
+    T = [(-47,6,0,3.5,0),(-39,9,-7,8,0),(-28,14,-16.5,13.5,0),(-12,19,-25,18.5,.05),(6,21,-28.5,20.5,.06),(23,20.5,-28.5,20,0),(37,18.5,-24,17.3,0),(49,15.3,-16,13.8,0),(60,15.5,-11.5,12.2,0),(72,16.5,-7.5,11.6,0)]
     pezzi = [tubo('tronco', [sezione(Vector((x,0,(t+b)/2))*K, Z, Y, (t-b)/2*K, (t-b)/2*K, w*K, 2.1, q) for x,t,b,w,q in infittisci(T, 5)])]
     for q in (1, -1): pezzi += [palla(Vector((23, 11*q, 6))*K, (14, 7.5, 10), K, .2)]
     # ---- capo: cranio tondo dietro, fronte che scende dritta nello scalpello

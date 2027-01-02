@@ -80,7 +80,8 @@ def onde(u, mod):
         t = i*h; w = ss(TB, TB-.04, t)*ss(0, .03, t); az.append(w)
     az = np.array(az); az = GR*(az/az.mean() - 1); V = np.cumsum(az)*h; V -= V.mean(); Z_ = np.cumsum(V)*h; Z_ -= Z_.mean(); el = lambda A, t: float(A[int((t % T)/h) % 2000])
     def posa(t):
-        r = t % T; ch = ss(TB-.045, TB+.02, r)*ss(T, T-.05, r); q = volo_battuto(sp, b, mod.VOLO, r, sp['v']*t, el(Z_, t), .9*gradi(math.atan2(el(V, t), sp['v'])), ch); q['zampa'] = dict(mod.VOLO['zampa'], stringe=.8); return q
+        r = t % T; ch = ss(TB-.045, TB+.045, r)*ss(T, T-.09, r); rb = r if r < TB+.1 else r-TC   # ad ali chiuse il battito si rimette in fase: quando si riaprono non c'e' scatto
+        q = volo_battuto(sp, b, mod.VOLO, rb, sp['v']*t, el(Z_, t), .9*gradi(math.atan2(el(V, t), sp['v'])), ch); q['zampa'] = dict(mod.VOLO['zampa'], stringe=.8); return q
     return 2*T, posa, lambda t: (sp['v']*t, 0, 0), f"onde: {n} battiti in {TB:.2f} s, poi {TC:.2f} s ad ali chiuse in caduta libera (accelerazione {az.min():.2f} m/s2); sale e scende di {(Z_.max()-Z_.min())*100:.0f} cm ogni {sp['v']*T:.1f} m; mentre batte l'aria da' {T/TB:.2f} volte il peso, pendenza massima {gradi(math.atan2(V.max(), sp['v'])):.0f} gradi", (0, T)
 
 def gesto(chi, fa, u, mod):
@@ -124,7 +125,7 @@ if __name__ == '__main__':
     print('SCATTI massimi in 1/240 s, gradi (e quando):', sal); print('GAMBA che non arriva, mm:', round(u.manca*1000, 1), '| PIEDE a terra che scivola, mm:', round(scivola*1000, 2))
     if FA in ('passo', 'becco'): prato(-.6, segue(durata)[0] + .9, .35 if CHI == 'cicogna' else .2, .085 if CHI == 'cicogna' else .035, 2600 if CHI == 'cicogna' else 3200)
     if FA == 'tambura': mod.corteccia(-.18, .26)
-    VISTA = {'passo': (-74, 7, 1.25 if CHI == 'cicogna' else .62), 'becco': (-70, 8, 1.35), 'battito': (-62, 12, 1.0), 'planata': (-58, -16, 2.5), 'tambura': (-96, 3, .32), 'onde': (-90, 4, .84)}[FA]; giro, alza, largo = VISTA
+    VISTA = {'passo': (-74, 7, 1.25 if CHI == 'cicogna' else .62), 'becco': (-70, 8, 1.35), 'battito': (-62, 12, 1.0), 'planata': (-58, -16, 2.5), 'tambura': (-96, 3, .32), 'onde': (-90, 4, .94)}[FA]; giro, alza, largo = VISTA
     if 'scena' in ALTRO:
         sc = bpy.context.scene; N = round(durata*60); sc.render.fps = 60; sc.frame_start, sc.frame_end = 1, N
         for i in range(N): u.metti(posa(i/60), i+1)
