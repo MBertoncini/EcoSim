@@ -81,6 +81,8 @@ describe('nel prato', () => {
   /** Una cicogna con le uova, sulla strada del nido, mentre la fame passa la soglia a cui non sarebbe partita. */
   const verso = (energia: number, manca = 40): { w: World; a: Animal; arriva: () => boolean } => {
     const w = new World('verso-il-nido', 1);
+    // Niente corvi: se uno razzia le uova mentre lei arriva, giustamente le difende invece di covare.
+    w.animals = w.animals.filter((b) => b.kind !== 'corvo');
     w.time = YEAR + YEAR * 0.12 + 35;
     const tree = w.trees.filter((t) => t.state === 'vivo' && t.sp !== 2 && t.x > 300 && t.y > 300).sort((p, q) => q.s - p.s)[0];
     const a = adult(w, 'cicogna', tree.x + manca, tree.y);

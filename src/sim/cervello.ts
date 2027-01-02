@@ -90,6 +90,10 @@ export interface Cervello {
   giroY?: number;
   caldo?: number;
   nonAma?: number;
+  /** A sangue freddo: quando il corpo ha misurato il caldo l'ultima volta; per la vipera quanto veleno ha e chi ha appena morso. */
+  scaldato?: number;
+  veleno?: number;
+  morsa?: { id: number; kind: Kind; name: string; x: number; y: number; da: number; cade: number; basta: boolean; morta: boolean; persa: boolean };
   /** Volpe e orso: cosa c'è da mangiare e chi li minaccia. */
   menu?: Menu;
   /** Solo per chi caccia dall'aria: vedi cervelli/rapaci.ts. */

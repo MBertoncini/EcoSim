@@ -3,6 +3,7 @@ import { PICCOLI, sensazioniPiccole } from './cervelli/piccoli.ts';
 import { sensazioniEco } from './cervelli/pipistrello.ts';
 import { RAPACI, stimoliRapaci } from './cervelli/rapaci.ts';
 import { UCCELLETTI, stimoliUccelletti } from './cervelli/uccelletti.ts';
+import { PENSA_FREDDO, stimoliFreddi } from './cervelli/sangue-freddo.ts';
 import { UNGULATI, sensazioni } from './cervelli/ungulati.ts';
 import { FOES } from './fauna.ts';
 import { ANIMALS, VERT, type Beast, type Kind } from './species.ts';
@@ -57,7 +58,8 @@ export function stimoli(w: World, a: Animal): Stimolo[] {
   for (const s of w.fauna.becchi.sentori(a)) di(s.gruppo, s.nome, s.forza, s.zona);
   const visti = new Map<Kind, { n: number; d: number; b: Animal }>();
   const raggio = bestia ? 130 : 34;
-  const occhi = !bestia || !/dorme|riposa/.test(a.state);
+  // La rana vede solo ciò che si muove: lo dice il suo cervello.
+  const occhi = a.kind === 'rana' ? false : !bestia || !/dorme|riposa/.test(a.state);
   let simili = 0;
   let caro: Animal | undefined;
   let dCaro = raggio;
@@ -101,6 +103,7 @@ export function stimoli(w: World, a: Animal): Stimolo[] {
 
   if (RAPACI.has(a.kind)) for (const s of stimoliRapaci(w, a)) di(s.gruppo, s.nome, s.forza, s.zona);
   if (UCCELLETTI.has(a.kind)) for (const s of stimoliUccelletti(w, a)) di(s.gruppo, s.nome, s.forza, s.zona);
+  if (PENSA_FREDDO.has(a.kind)) stimoliFreddi(w, a, di);
   const buio = 1 - w.light;
   di('luogo', 'buio', buio * 0.8, 'vista');
   di('luogo', 'pioggia', clamp(w.rain / 4), 'udito');

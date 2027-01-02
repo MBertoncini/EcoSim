@@ -8,6 +8,7 @@ import { cacciaEco, pattuglia } from './cervelli/pipistrello.ts';
 import { RAPACI, rapace } from './cervelli/rapaci.ts';
 import { BECCHI, Becchi } from './cervelli/corvo-cicogna-picchio.ts';
 import { UCCELLETTI, spiaNidi, uccelletto } from './cervelli/uccelletti.ts';
+import { allerta, lasciaCoda, rettile, type Rettile } from './cervelli/sangue-freddo.ts';
 import { UNGULATI, pensa } from './cervelli/ungulati.ts';
 import { CREEP, FREEZES, HIDING, STILL, WIND } from './paura.ts';
 import { BERRY } from './frutti.ts';
@@ -1061,6 +1062,11 @@ export class Fauna {
     const casa = a.home && a.kind !== 'cuculo' && (mature(a) || a.kind === 'lupo') ? this.denById.get(a.home) : undefined;
     if (casa && (a.sire || brood.length || this.casa.attesa(casa)) && a.energy > limite(w, a, 'casa', 0.4, 0.24) && this.casa.lavora(a, true)) return vuole(w, a, 'casa');
     const season = inWindow(w.yearPhase, v.breeds) && !brood.length && (a.kind !== 'lupo' || this.chiefs.has(a.id)) && (a.female || !this.landless(a));
+    if (REPTILE.has(a.kind)) {
+      if (season && a.female && this.meet(a)) return vuole(w, a, 'amore');
+      vuole(w, a, a.energy < 0.66 ? 'fame' : 'ozio');
+      return rettile(w, a as Rettile, season && a.cooldown <= 0 && a.energy > (a.crush ? 0.28 : 0.44 - 0.1 * this.need(a.kind)));
+    }
     // Chi è già in cammino verso una femmina stringe la cinghia; chi si è fermato a mangiare riparte solo quando è in forze.
     // Con una soglia sola tutti restavano a metà strada: un boccone, due passi, di nuovo fame.
     const wooing = season && !a.female && a.crush > 0 && !!w.animal(a.crush)?.female;
@@ -1437,7 +1443,7 @@ export class Fauna {
     if (!foes) return false;
     const w = this.w;
     if (hidden(a) || a.state === UP) {
-      if (a.state !== 'trattiene il fiato nella tana' && a.state !== HOME.lucertola.inside && a.state !== UP) return false;
+      if (a.state !== 'trattiene il fiato nella tana' && a.state !== HOME.lucertola.inside && !(a.kind === 'vipera' && a.state === HOME.vipera.inside) && a.state !== UP) return false;
       a.timer -= DT;
       if (a.timer > 0) return true;
       a.state = 'esplora';
@@ -1445,6 +1451,7 @@ export class Fauna {
     }
     const v = VERT[a.kind];
     if (SCEGLIE.has(a.kind)) return this.golosi.allerta(a);
+    if (REPTILE.has(a.kind)) return allerta(w, a as Rettile);
     if (UNGULATI.has(a.kind)) return pensa(w, a, foes, this);
     if (PENSA.has(a.kind)) return this.prudenza(a);
     const running = a.state === 'fugge';
@@ -1552,14 +1559,6 @@ export class Fauna {
     // Senza fiato si rallenta, e chi è malato non ne ha mai abbastanza.
     const run = v.run * (0.62 + 0.38 * Math.min(1, a.breath * 2.2));
     const den = this.denById.get(a.home);
-    if (a.kind === 'biscia' && foe && foe.kind === 'cicogna' && near < 3 && hunted && w0(w, 0.35)) {
-      // Pancia all'aria e lingua fuori: finge di essere morta.
-      foe.target = 0;
-      foe.timer = 12;
-      a.state = 'si finge morta';
-      w.noteOnce('finta', YEAR, `La biscia ${a.name} si è rovesciata a pancia in su, con la lingua fuori: si finge morta, e la cicogna ci è cascata.`, 'nota');
-      return true;
-    }
     if (a.kind === 'cinghiale' && foe && near < 7 && hunted && mature(a) && a.energy > 0.45 && w.rng.chance(0.25 * a.genes.bold * a.genes.size * DT * 4)) {
       // Un adulto si gira e carica: i lupi preferiscono non rischiare.
       foe.target = 0;
@@ -2847,14 +2846,7 @@ export class Fauna {
     let fast = CATCH[prey.kind] ?? 0.85;
     // Il branco chiude la fuga: più lupi, più probabilità.
     if (a.kind === 'lupo') for (const b of this.hunters) if (b !== a && b.kind === 'lupo' && dist(b.x - prey.x, b.y - prey.y) < 18) fast += 0.2;
-    if (prey.kind === 'lucertola' && prey.tail > 0.9 && w.rng.chance(0.55)) {
-      prey.tail = 0;
-      a.timer = 5;
-      this.gain(a, 0.06, false);
-      a.state = 'si ritrova in bocca solo una coda';
-      w.noteOnce('coda', YEAR, `La lucertola ${prey.name} ha lasciato la coda ${KEEP[a.kind] ?? 'al predatore'} ed è scappata. Le ricrescerà.`, 'nota');
-      return;
-    }
+    if (prey.kind === 'lucertola' && lasciaCoda(w, prey, a)) return;
     if (prey.ill || prey.breath < 0.2) fast += 0.2;
     const presa = w.rng.chance(clampP(fast * (1.6 - 0.6 * prey.genes.speed)));
     if (pensa) impara(a, prey.kind, presa, this.attesa(a, prey as Animal & { kind: Beast }).allarme);
@@ -3463,7 +3455,6 @@ export const DIG = 'rivolta la terra col grugno';
 /** Quanto bruca, rispetto a una lepre. */
 const v2 = (k: Beast): number => (k === 'lepre' ? 0.45 : k === 'marmotta' ? 0.5 : 1);
 const clampP2 = (p: number, a: number, b: number): number => Math.min(b, Math.max(a, p));
-const w0 = (w: World, p: number): boolean => w.rng.chance(p);
 /** Ghiande sepolte al secondo da ogni topo, in autunno. */
 const ACORN = 0.018;
 /** Quante scorte al secondo nasconde chi raccoglie: più di quante un topo smemorato possa ricordare. */
@@ -3472,7 +3463,6 @@ const CACHE = 0.12;
 const LEAN = { topo: 0.2, scoiattolo: 0.05 };
 /** Altezza del nido, per un albero di grandezza 1. */
 const NEST: Partial<Record<Beast, number>> = { cinciallegra: 12, allocco: 19, picchio: 15, corvo: 33, cicogna: 41, scoiattolo: 21, pettirosso: 2.6, cuculo: 20 };
-const KEEP: Partial<Record<Beast, string>> = { biscia: 'alla biscia', corvo: 'al corvo', cicogna: 'alla cicogna', volpe: 'alla volpe', vipera: 'alla vipera' };
 const clampP = (p: number): number => Math.min(0.95, Math.max(0.05, p));
 const RICCIO = new Set(['larva', 'bruco', 'formica', 'uovo', 'rana', 'coccinella', 'cavalletta', 'vipera']);
 export const MEAL: Partial<Record<Animal['kind'], number>> = { lepre: 0.9, topo: 0.42, rana: 0.25, bruco: 0.3, farfalla: 0.3, crisalide: 0.3, ragno: 0.2, capriolo: 0.5, girino: 0.15, larva: 0.12, formica: 0.06, coccinella: 0.12, vespa: 0.15, ape: 0.12, fuco: 0.14, lucertola: 0.3, biscia: 0.45, scardola: 0.4, trota: 0.45, luccio: 0.5, ninfa: 0.1, libellula: 0.16, effimera: 0.07, gerride: 0.05, cavalletta: 0.12, orso: 0.6, volpe: 0.6, riccio: 0.35, cicogna: 0.45, corvo: 0.35, marmotta: 0.7, camoscio: 0.6, scoiattolo: 0.4, vipera: 0.35, pipistrello: 0.25, cinghiale: 0.55 };

@@ -222,7 +222,7 @@ export function restore(s: Saved): World {
     fauna.populate(NEWCOMERS);
   }
   if (!Object.hasOwn(past, 'cinghiale')) fauna.populate(LATECOMERS);
-  w.frutti.stamp(w);
+  w.frutti.stamp(w, true);
 
   const ok = (test: boolean, what: string): void => {
     if (!test) throw new Error(`Salvataggio non valido: ${what}`);
