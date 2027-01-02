@@ -33,7 +33,7 @@ test('le cince prendono soprattutto le farfalle che stonano con i fiori', () => 
     for (const b of farfalle) {
       const vicina = qui.includes(b);
       const posa = vicina ? w.rng.pick(intorno) : { x: 6, y: 6 };
-      Object.assign(b, { x: posa.x, y: posa.y, z: 2 });
+      Object.assign(b, { x: posa.x, y: posa.y, px: posa.x, py: posa.y, z: 2, moving: false });
       b.genes.hue = w.rng.next();
     }
     Object.assign(cincia, { x: centro.x, y: centro.y, z: 4, target: 0, timer: 0, state: 'esplora' });
@@ -45,6 +45,10 @@ test('le cince prendono soprattutto le farfalle che stonano con i fiori', () => 
     const tutte = qui.map(quanto);
     if (tutte.some((v) => v < 0)) continue;
     prove++;
+    // Ogni prova è una cincia affamata con la testa libera: le prede a cui ha rinunciato prima non contano.
+    w.time += 10;
+    cincia.cervello = null;
+    cincia.energy = 0.5;
     for (let t = 0; t < 8 && !cincia.target; t++) {
       w.tick++;
       cincia.timer = 0;

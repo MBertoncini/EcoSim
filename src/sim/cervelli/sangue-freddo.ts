@@ -73,6 +73,8 @@ const OMBRA = 'sta all’ombra';
 const IMMOBILE = 'resta immobile';
 /** Fin dove arriva la lingua, da adulta; più in là deve metterci un balzo. */
 const GITTATA = 2.2;
+/** Una libellula le sfugge quasi sempre, ma è il boccone più grosso che passa e provarci non costa niente: vale la pena lo stesso. */
+const GROSSA = 2.4;
 /** Ciò che ha visto muoversi e non era niente. */
 const FOGLIA = -1;
 
@@ -191,7 +193,8 @@ function pensaRana(w: World, a: Animal, c: Cervello): void {
     const d = preda ? occhi.dPreda : 1.7;
     const p = preda ? speraLingua(preda, d, c) : 0.7;
     const lungo = d > GITTATA * stazza(a);
-    prova(lungo ? 'balzarle addosso' : 'scattare con la lingua', a, t.x, t.y, 1, p * (0.3 + 1.1 * fame), p, lungo ? 0.06 : 0.02, paura * 0.9, 'la prende');
+    const grosso = preda?.kind === 'libellula' ? GROSSA : 1;
+    prova(lungo ? 'balzarle addosso' : 'scattare con la lingua', a, t.x, t.y, 1, p * grosso * (0.3 + 1.1 * fame), p, lungo ? 0.06 : 0.02, paura * 0.9, 'la prende');
     // Se viene da questa parte tra un momento sarà più facile; se no se ne va.
     if (lungo && preda) prova('lasciarla venire', a, a.x, a.y, 0, (incontro(preda, d) > 0.3 ? 0.85 : 0.3) * p * (0.3 + 1.1 * fame), p * 0.7, 0, paura * 0.8, 'le arriva a tiro');
   }
@@ -861,6 +864,14 @@ function pensaFuga(w: World, a: Rettile, c: Cervello, b: Animal, d: number): voi
   a.ty = s.y;
 }
 
+/** Il pericolo è passato: chi è scappato l'ha scampata, una volta sola per spavento. */
+function salvo(w: World, a: Rettile, c: Cervello): void {
+  if (!c.scappa) return;
+  c.scappa = false;
+  w.paura.escapes++;
+  w.tell(a, `è scampat${a.female ? 'a' : 'o'} a un agguato`);
+}
+
 /** Un'occhiata ai nemici, e se serve la fuga. Vero se è occupato a salvarsi. */
 export function allerta(w: World, a: Rettile): boolean {
   const c = cervello(a);
@@ -885,6 +896,7 @@ export function allerta(w: World, a: Rettile): boolean {
       }
       a.state = 'esplora';
       a.timer = 0;
+      salvo(w, a, c);
       c.traccia = null;
       c.scelta = null;
       c.idee.length = 0;
@@ -944,12 +956,14 @@ function salva(w: World, a: Rettile, c: Cervello): boolean {
     }
   }
   a.state = 'fugge';
+  c.scappa = true;
   a.energy -= DT / 160;
   a.breath = Math.max(0, a.breath - DT / (a.kind === 'biscia' ? 14 : 6));
   const l = w.go(a, a.tx, a.ty, 0, corsa(a, c));
   if (l < 1 && (s.nome === 'correre alla fessura' || s.nome === 'infilarsi tra i sassi')) {
     a.state = a.kind === 'vipera' ? 'in una crepa tra i sassi' : INFILATA;
     a.timer = 7 + 8 * a.fear;
+    salvo(w, a, c);
     c.scelta = null;
     c.traccia = null;
     c.idee.length = 0;

@@ -1265,7 +1265,8 @@ export class Fauna {
       return false;
     }
     // Tra giri attorno alle pareti e guadi la strada vera è circa il doppio.
-    const early = Math.min(0.16, (d * 2.2) / (v.walk * 1.9) / YEAR);
+    // L'orso gira più lontano di tutti: con l'anticipo degli altri arriverebbe a inverno fatto.
+    const early = Math.min(a.kind === 'orso' ? 0.26 : 0.16, (d * 2.2) / (v.walk * 1.9) / YEAR);
     // Avvicinandosi il conto si accorcia: chi è già in cammino non ci ripensa per questo, solo per la fame.
     if (!inWindow((w.yearPhase + early + (parte ? 0.05 : 0)) % 1, v.sleeps!) || a.energy < limite(w, a, 'inverno', 0.24, 0.18, d)) return false;
     vuole(w, a, 'inverno');

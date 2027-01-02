@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { pack, restore, snapshot, unpack } from '../src/sim/memoria.ts';
 import { ALOOF } from '../src/sim/fauna.ts';
 import { DAY, DT, EDIZIONI, MONTH, World, YEAR, hidden, measure, oraDi, type Animal } from '../src/sim/world.ts';
+import { STILL } from '../src/sim/paura.ts';
 import type { Beast } from '../src/sim/species.ts';
 
 const adulto = (w: World, kind: Beast): Animal => w.animals.find((a) => a.kind === kind && a.age > 270 && !hidden(a))!;
@@ -49,16 +50,17 @@ describe('la giornata', () => {
 describe('paura innata', () => {
   test.each([['capriolo', 'lupo'], ['capriolo', 'orso'], ['lepre', 'volpe'], ['volpe', 'lupo']] as [Beast, Beast][])('%s non resta accanto a %s, anche se non caccia', (preda, chi) => {
     // Qualcuno invece di andarsene resta immobile, ed è una difesa anche quella: conta che i più si facciano da parte.
-    let via = 0;
-    for (const seme of ['paura', 'paura-2', 'paura-3', 'paura-4']) if (siScosta(seme, preda, chi)) via++;
-    expect(via).toBeGreaterThanOrEqual(2);
+    const fa = ['paura', 'paura-2', 'paura-3', 'paura-4'].map((seme) => siScosta(seme, preda, chi));
+    // La lepre spesso si acquatta: si scosta circa due volte su cinque (17 su 40), quindi per lei vale anche quello. Ignorarla no.
+    if (preda === 'lepre') expect(fa.filter((f) => f !== 'niente').length, fa.join(', ')).toBeGreaterThanOrEqual(3);
+    else expect(fa.filter((f) => f === 'via').length, fa.join(', ')).toBeGreaterThanOrEqual(2);
   });
 
-  const siScosta = (seme: string, preda: Beast, chi: Beast): boolean => {
+  const siScosta = (seme: string, preda: Beast, chi: Beast): 'via' | 'immobile' | 'niente' => {
     const w = new World(seme, 1);
     const [x, y] = aperto(w);
     const [a, b] = [adulto(w, preda), adulto(w, chi)];
-    if (!a || !b) return false;
+    if (!a || !b) return 'niente';
     // Resta solo chi serve: nessun altro deve spaventarlo.
     for (const o of w.animals) if (o !== a && o !== b && ['lupo', 'orso', 'volpe', 'aquila'].includes(o.kind)) metti(o, 20, 20);
     metti(a, x, y);
@@ -74,7 +76,8 @@ describe('paura innata', () => {
     }
     // Nessuno, comunque, gli va incontro.
     expect(vicino).toBeGreaterThan(19);
-    return largo && Math.hypot(a.x - x - 24, a.y - y) > 28;
+    if (largo && Math.hypot(a.x - x - 24, a.y - y) > 28) return 'via';
+    return a.state === STILL ? 'immobile' : 'niente';
   };
 });
 

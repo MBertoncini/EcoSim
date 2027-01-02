@@ -93,6 +93,8 @@ export interface Cervello {
   /** A sangue freddo: quando il corpo ha misurato il caldo l'ultima volta; per la vipera quanto veleno ha e chi ha appena morso. */
   scaldato?: number;
   veleno?: number;
+  /** È scappato davvero, non solo rimasto fermo: se nessuno lo prende, l'ha scampata. */
+  scappa?: boolean;
   morsa?: { id: number; kind: Kind; name: string; x: number; y: number; da: number; cade: number; basta: boolean; morta: boolean; persa: boolean };
   /** Volpe e orso: cosa c'è da mangiare e chi li minaccia. */
   menu?: Menu;
