@@ -10,7 +10,7 @@ P = dict(schiena=[(0,128), (78,150), (164,152), (250,146), (296,154)], naso=(380
          dietro=[(4,32,118), (60,50,76), (-18,46,36), (28,46,9), (64,46,4.5)], fuori_davanti=14, fuori_dietro=16, chiude=(56, 42))
 def nuovo():
     b = Bestia('marmotta', dict(P), .002)
-    b.P.update(orecchio=(tuple(b.capo(12, 27, 30)), tuple(b.capo(3, 50, 42))), occhio=tuple(b.capo(46, 21, 25.5)), guarda=(.34, .90, .26), cardine=tuple(b.capo(28, -16)), mento=tuple(b.capo(84, -17))); b.R = b.posa({}); return b
+    b.P.update(orecchio=(tuple(b.capo(12, 27, 30)), tuple(b.capo(3, 50, 42))), occhio=tuple(b.capo(46, 23.5, 26.5)), guarda=(.34, .90, .26), cardine=tuple(b.capo(28, -16)), mento=tuple(b.capo(84, -17))); b.R = b.posa({}); return b
 
 BRUNO, GRIGIO, FULVO, SABBIA, NERO, CENERE = (.090,.056,.035), (.130,.102,.074), (.235,.130,.060), (.40,.29,.175), (.022,.016,.014), (.150,.122,.098)
 def tinte(b, p):
@@ -24,15 +24,15 @@ def tinte(b, p):
 def costruisci():
     vuota(); b = nuovo(); k = b.k; pz = []
     pz.append(b.tronco([(-68,136,114,10), (-58,156,94,26), (-34,180,80,43), (6,198,71,51), (56,206,73,52), (110,208,74,51), (164,205,74,50), (210,199,79,48.5), (252,192,94,45), (288,190,114,39), (316,190,130,34)]))
-    pz.append(b.testa([(-28,38,46,42), (-6,39,46,43), (18,38,42,43), (40,37,35,40), (57,34,29.5,34.5), (72,29.5,25,29.5), (85,25,20.5,24.5), (94,19,16,19), (100.4,10,9,11), (102,2.5,2.5,3)]))
+    pz.append(b.testa([(-28,38,46,42), (-6,39,46,43), (18,38,42,43), (40,40,37,41), (57,38.5,32,36.5), (72,35.5,28,32.5), (85,31,23.5,28), (94,23,17.5,21), (100.4,13,11,13), (102,2.5,2.5,3)]))
     for q in (1, -1):
         pz += [b.pal((8,31*q,122), (42,20,42), .5), b.pal((50,40*q,96), (26,14,28), .7), b.pal((232,34*q,138), (30,16,40), .35), b.pal(b.capo(38, -10, 26*q), (20,12,16)), b.pal(b.capo(86, -7, 9.5*q), (12,9,9))]
         pz.append(b.zampa('dietro', q, [(0,28,18), (.4,29,20), (.85,24,18), (1.15,19,16), (1.5,15.5,14), (1.85,12,12), (2.2,9.5,12), (2.6,7.5,12)]))
         pz.append(b.zampa('davanti', q, [(1,25,18), (1.4,23,17.5), (1.85,18.5,15.5), (2.2,15.5,13.8), (2.6,12,12), (2.95,9.5,11.5), (3.2,7.5,11.5)]))
     pelle = pulita(pz, 2.5*k, 8); pelle.name = 'marmotta'
-    mand = pulita([b.testa([(26,-15,39,28), (42,-16,37,25), (58,-15,32,21), (72,-14.5,27,17), (84,-14,23,12.5), (90,-14,19,7)], nome='mandibola')], 1.9*k, 4); mand.name = 'mandibola'
+    mand = pulita([b.testa([(26,-15,39,28), (42,-17,37,28), (58,-16.5,33,25), (72,-17,28.5,24), (84,-16,24.5,19), (90,-15.5,19.5,11)], nome='mandibola')], 1.9*k, 4); mand.name = 'mandibola'
     coda = b.codino([(0,15), (.12,12), (.5,9), (.85,5.5), (1,1.5)]); liscio(coda); b.scheletro(); W = b.pesa(pelle); nomi = list(b.R); Wc = b.pesa(coda, tuple(n for n in nomi if not n.startswith('coda'))); b.rigido(mand, 'mandibola'); H = b.base_(4)
-    colora(pelle, lambda p, n: tuple(.5*z for z in tinte(b, p/k)) if b.nel_capo(p)[0] < 97 else (.02,.015,.014)); colora(mand, lambda p, n: mix((.22,.17,.13), (.40,.16,.15), ss(.3, .8, n.dot(H @ Z))*ss(14, 9, abs(p.y)/k))); colora(coda, lambda p, n: BRUNO)
+    colora(pelle, lambda p, n: tuple(.5*z for z in tinte(b, p/k)) if b.nel_capo(p)[0] < 97 or math.hypot(b.nel_capo(p)[1]-2, b.nel_capo(p)[2]) > 9 else (.02,.015,.014)); colora(mand, lambda p, n: mix((.22,.17,.13), (.40,.16,.15), ss(.3, .8, n.dot(H @ Z))*ss(14, 9, abs(p.y)/k))); colora(coda, lambda p, n: BRUNO)
     mp = pelame(); ms = materia('pelle', .5)
     for o in (pelle, mand, coda): o.data.materials.append(mp)
     mu = Mucchio(); scura = lambda u, t: mix((.060,.042,.034), (.13,.085,.070), max(0, -math.sin(t))); un = lambda u: mix((.035,.027,.022), (.16,.12,.09), u)
@@ -43,13 +43,13 @@ def costruisci():
     occhi(b, 6.9, mu, lambda vs, fi: mix((.05,.036,.028), (.17,.13,.10), ss(18, 60, fi)), apre=(50, 40))
     for q in (1, -1):
         mu.filo([b.capo(96, 5, 3.4*q)*k, b.capo(102, 4.4, 5*q)*k, b.capo(106, .5, 3.4*q)*k], [6*k, 7*k, 3.6*k], lambda u, t: (.018,.013,.013), 'testa', 12); mu.filo([b.capo(103.2, 1.8, 7.6*q)*k, b.capo(105.4, .6, 9*q)*k, b.capo(104.8, -2, 9.6*q)*k], [1.7*k, 1.8*k, .7*k], lambda u, t: (.002,.002,.002), 'testa', 8)
-        mu.filo([b.capo(89, -10, 2.7*q)*k, b.capo(92, -15.5, 2.7*q)*k, b.capo(90.5, -20.5, 2.6*q)*k], [2.6*k, 2.5*k, 1.1*k], lambda u, t: (.72,.38,.09), 'testa', 8); mu.filo([b.capo(83, -20, 2.3*q)*k, b.capo(88, -11, 2.3*q)*k], [2.4*k, 1.1*k], lambda u, t: (.74,.48,.18), 'mandibola', 8)
+        mu.filo([b.capo(89, -13, 2.7*q)*k, b.capo(92, -18.5, 2.7*q)*k, b.capo(90.5, -24, 2.6*q)*k], [2.6*k, 2.5*k, 1.1*k], lambda u, t: (.72,.38,.09), 'testa', 8); mu.filo([b.capo(83, -20, 2.3*q)*k, b.capo(88, -11, 2.3*q)*k], [2.4*k, 1.1*k], lambda u, t: (.74,.48,.18), 'mandibola', 8)
     baffi(mu, b, 14, (80, 94, -8, 4, 15), (36, 78), (.02,.016,.014), .30); cose = mu.oggetto(b, 'cose', ms)
     nudo = [nomi.index(n) for n in nomi if n.startswith(('piede', 'mano'))]; gambe = [nomi.index(n) for n in nomi if n.startswith(('tibia', 'radio', 'piede', 'mano'))]
     def regola(p, n, i):
         t, u, l = b.nel_capo(p*k); q = 1 if p.y > 0 else -1; e = ss(-20, 16, t); z_ = float(W[i, nudo].sum()); g_ = float(W[i, gambe].sum())
         if t > 97 or p.z < 7 or z_ > .9: return None
-        r = math.hypot(t-46, (u-20)*1.05)
+        r = math.hypot(t-46, (u-23.5)*1.05)
         if r < 7.5 and abs(l) > 14: return None
         c = tinte(b, p); L = lerp(lerp(25, 30, ss(140, 90, p.z)), lerp(17, 4, ss(14, 84, t)), e); L = lerp(L, 10, ss(.25, .8, g_)*(1-e)); L = min(L, 3 + max(0, r-7)*.7) if e > .5 else L
         v = Vector((-1, 0, -.42 - .7*ss(180, 110, p.z))).lerp(H @ Vector((-1, .25*q, .05 - .3*ss(0, -20, u))), e).lerp(Vector((-.25, 0, -1)), ss(.25, .8, g_)*(1-e))

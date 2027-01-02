@@ -7,7 +7,7 @@ from PIL import Image
 # nome: (tagli, altezza); taglio = (nome, frazione della lunghezza dal naso, rapporto letto sulla foto)
 SPECIE = {
     'topo': ([('muso', .07, .115), ('testa all\'occhio', .21, .206), ('tronco a meta\'', .74, .453)], .66),
-    'riccio': ([('muso', .082, .152), ('testa all\'occhio', .19, .297), ('tronco a meta\'', .69, .557)], .71),
+    'riccio': ([('muso', .082, .152), ('testa all\'occhio', .19, .297), ('tronco, fra le zampe', .51, .49)], .71),
     'marmotta': ([('muso', .048, .133), ('testa all\'occhio', .146, .185), ('tronco a meta\'', .67, .423)], .54),
 }
 def pieno(v):
