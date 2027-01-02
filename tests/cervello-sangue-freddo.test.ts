@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
+import { nuovaCasa } from '../src/sim/casa.ts';
 import { cervello, type Cervello } from '../src/sim/cervello.ts';
-import { PENSA_FREDDO, allerta, lasciaCoda, rana, rettile, siVede, sole, type Rettile } from '../src/sim/cervelli/sangue-freddo.ts';
+import { PENSA_FREDDO, acquattato, allerta, lasciaCoda, rana, rettile, siVede, sole, type Rettile } from '../src/sim/cervelli/sangue-freddo.ts';
 import { restore, snapshot } from '../src/sim/memoria.ts';
 import type { Kind } from '../src/sim/species.ts';
 import { accese, stimoli } from '../src/sim/stimoli.ts';
@@ -92,7 +93,24 @@ test('fredda la lucertola si scalda, calda va a cercare da mangiare, e se scotta
   const a = nuovo('lucertola', 0, 0, { energy: 0.45 });
   expect(sceglie(a, { caldo: 0.15 }).spesso).toBe('scaldarsi al sole');
   expect(sceglie(a, { caldo: 0.95 }).spesso).toBe('frugare tra i sassi');
-  expect(sceglie(Object.assign(a, { energy: 0.95 }), { caldo: 1.2 }).spesso).toBe('mettersi all’ombra');
+  // Scotta: va dove rinfresca davvero, e se un riparo non c'è non resta a cuocere aspettandolo.
+  const { cover } = w.paura;
+  const nudo = PRATO;
+  w.paura.cover = (_, x, y) => (dist(x - nudo[0], y - nudo[1]) > 2 ? 0.9 : 0);
+  expect(sceglie(Object.assign(a, { energy: 0.95 }), { caldo: 1.2, visto: -1 }).spesso).toBe('mettersi all’ombra');
+  a.cervello = null;
+  Object.assign(cervello(a), { caldo: 1.2, scaldato: w.time, resa: 0.5 });
+  rettile(w, a as Rettile, false);
+  expect(acquattato(w, a.cervello!.casaX!, a.cervello!.casaY!)).toBeLessThan(0.3);
+  const { vicini } = w.massi;
+  w.paura.cover = () => 0;
+  w.massi.vicini = () => {};
+  const chiome = w.shade.slice();
+  w.shade.fill(0);
+  expect(sceglie(Object.assign(a, { energy: 0.4 }), { caldo: 1.2, visto: -1 }).spesso).not.toBe('mettersi all’ombra');
+  w.paura.cover = cover;
+  w.massi.vicini = vicini;
+  w.shade.set(chiome);
 });
 
 test('il freddo toglie fiducia nello scatto: la stessa cavalletta vale meno', () => {
@@ -138,6 +156,24 @@ test('la vipera aspetta, morde chi arriva a tiro, e con poco veleno ne risparmia
     return Math.max(...cervello(a).idee.filter((i) => i.nome.startsWith('mordere')).map((i) => i.riesce), 0);
   };
   expect(vale(1)).toBeGreaterThan(vale(0.1) + 0.2);
+});
+
+test('affamata in un posto che non rende, la vipera va ad aspettare davanti alla tana di topi che sente, non a una vuota', () => {
+  qui = PRATO;
+  const case_ = w.fauna.dens;
+  const tana = nuovaCasa(900001, 'topo', qui[0] + 24, qui[1], 0, -1);
+  const vuota = { ...nuovaCasa(900002, 'topo', qui[0], qui[1] + 12, 0, -1), vuota: 1 };
+  const verso = (dens: typeof case_): number => {
+    w.fauna.dens = dens;
+    const a = nuovo('vipera', 0, 0, { energy: 0.15 }) as Rettile;
+    Object.assign(cervello(a), { caldo: 0.9, resa: 0.02, scaldato: w.time });
+    intorno = [];
+    rettile(w, a, false);
+    return Math.hypot(a.cervello!.giroX! - tana.x, a.cervello!.giroY! - tana.y);
+  };
+  expect(verso([vuota, tana])).toBeLessThan(2.5);
+  expect(verso([vuota])).toBeGreaterThan(8);
+  w.fauna.dens = case_;
 });
 
 test('dopo il morso la vipera lascia andare il topo, e poi ne segue l’odore', () => {

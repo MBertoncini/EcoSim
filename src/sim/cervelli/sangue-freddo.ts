@@ -34,6 +34,12 @@ const INERZIA: Record<Freddo, number> = { rana: 6, lucertola: 4, biscia: 9, vipe
 const SCOTTA = 1.08;
 /** Quanto sole arriva in quel punto, 0..1. */
 export const sole = (w: World, x: number, y: number): number => w.light * (1 - w.shade[w.cell(x, y)]) * (w.rain > 0 ? 0.1 : 1) * (1 - 0.6 * w.nebbia);
+/** Quanto sole arriva addosso a chi si acquatta: l'erba alta, i cespugli e il fianco di un sasso ne fermano gran parte anche in mezzo al prato. */
+export function acquattato(w: World, x: number, y: number): number {
+  let riparo = w.paura.cover(w, x, y);
+  w.massi.vicini(x, y, 3, (m) => void (dist(m.x - x, m.y - y) < m.s + 0.8 && (riparo = Math.max(riparo, 0.9))));
+  return sole(w, x, y) * (1 - 0.9 * Math.min(1, riparo));
+}
 /**
  * Il corpo insegue la temperatura del posto: 0 è intorpidito, a otto gradi, 1 è il suo caldo migliore, a trentadue. Oltre, scotta.
  * L'acqua porta via il sole; chi sta disteso ne prende più di chi cammina; la rana suda e non si scalda mai del tutto.
@@ -42,7 +48,7 @@ function scalda(w: World, a: Animal, c: Cervello): void {
   const dt = w.time - (c.scaldato ?? w.time - 20);
   c.scaldato = w.time;
   const bagnato = a.z < 0.5 && w.isWater(a.x, a.y);
-  const gradi = w.hereTemp + (bagnato || hidden(a) ? -1 : 14 * sole(w, a.x, a.y) * (a.moving ? 0.6 : 1) * (a.kind === 'rana' ? 0.5 : 1));
+  const gradi = w.hereTemp + (bagnato || hidden(a) ? -1 : 14 * (a.state === OMBRA ? acquattato : sole)(w, a.x, a.y) * (a.moving ? 0.6 : 1) * (a.kind === 'rana' ? 0.5 : 1));
   const posto = clamp((gradi - 8) / 24, 0, 1.2);
   c.caldo = c.caldo === undefined ? posto : c.caldo + (posto - c.caldo) * (1 - Math.exp(-dt / INERZIA[a.kind as Freddo]));
 }
@@ -63,6 +69,7 @@ const SOTTO = 'sta sott’acqua';
 const LINGUA = 'lancia la lingua';
 const AGGUATO = 'in agguato';
 const AL_SOLE = 'prende il sole';
+const OMBRA = 'sta all’ombra';
 const IMMOBILE = 'resta immobile';
 /** Fin dove arriva la lingua, da adulta; più in là deve metterci un balzo. */
 const GITTATA = 2.2;
@@ -375,7 +382,7 @@ function cercaSole(w: World, a: Animal, raggio: number, ombra = false): void {
   posto[1] = a.y;
   const vale = (x: number, y: number, extra: number): void => {
     if (!w.inside(x, y, 9) || w.isWater(x, y)) return;
-    const s = sole(w, x, y) * (ombra ? -1 : 1) + extra - dist(x - a.x, y - a.y) / (raggio * 2.5);
+    const s = (ombra ? -acquattato(w, x, y) : sole(w, x, y)) + extra - dist(x - a.x, y - a.y) / (raggio * 2.5);
     if (s <= top) return;
     top = s;
     posto[0] = x;
@@ -383,7 +390,7 @@ function cercaSole(w: World, a: Animal, raggio: number, ombra = false): void {
   };
   vale(a.x, a.y, 0.1);
   for (let i = 0; i < 6; i++) vale(a.x + w.rng.gauss() * raggio * 0.5, a.y + w.rng.gauss() * raggio * 0.5, 0);
-  if (!ombra && a.kind !== 'biscia') w.massi.vicini(a.x, a.y, raggio, (m) => dist(m.x - a.x, m.y - a.y) < raggio && vale(m.x + Math.cos(a.id * 2.4) * m.s, m.y + Math.sin(a.id * 2.4) * m.s, 0.25));
+  if (ombra || a.kind !== 'biscia') w.massi.vicini(a.x, a.y, raggio, (m) => dist(m.x - a.x, m.y - a.y) < raggio && vale(m.x + Math.cos(a.id * 2.4) * m.s, m.y + Math.sin(a.id * 2.4) * m.s, ombra ? 0 : 0.25));
 }
 
 function pensaRettile(w: World, a: Rettile, c: Cervello, puoAmare: boolean): void {
@@ -422,7 +429,9 @@ function pensaRettile(w: World, a: Rettile, c: Cervello, puoAmare: boolean): voi
   const [sx, sy] = [c.casaX, c.casaY!];
   const la = sole(w, sx, sy);
   const passoSole = dist(sx - a.x, sy - a.y) < 1 ? 0 : 0.3;
-  if (c.caldo! > SCOTTA) prova('mettersi all’ombra', a, sx, sy, passoSole, 0.3 + 1.5 * (c.caldo! - SCOTTA), 1 - la, 0.01, 0, 'si rinfresca');
+  // Vale quanto rinfresca davvero: in un prato rasato è meglio andare a caccia che cuocere fermi.
+  const fresco = c.caldo! > SCOTTA ? 1 - acquattato(w, sx, sy) : 0;
+  if (c.caldo! > SCOTTA) prova('mettersi all’ombra', a, sx, sy, passoSole, (0.45 + 1.5 * (c.caldo! - SCOTTA)) * fresco, fresco, 0.01, 0, 'si rinfresca');
   else prova('scaldarsi al sole', a, sx, sy, passoSole, Math.max(la, qui) * (0.95 * gela + 0.1 + 0.16 * a.energy) + 0.03, Math.max(la, qui), 0.01, 0, 'si scalda');
 
   // Aspetta che la stagione e le forze ci siano, poi l'amore pesa quasi quanto la fame.
@@ -465,6 +474,23 @@ function pensaRettile(w: World, a: Rettile, c: Cervello, puoAmare: boolean): voi
   // Chi è puntato può accorgersene: da qui in poi la preda sa di avere addosso qualcuno.
   a.target = /preda|odore|dietro in acqua|vicino|mordere/.test(s.nome) && preda ? preda.id : s.nome === 'scacciare il rivale' ? occhi.rivale!.id : 0;
 }
+/** La tana di topi abitata che la lingua della vipera sente più forte, esclusa quella dove sta già aspettando. Il punto d'agguato finisce in `posto`, a un morso dall'uscita. */
+function pista(w: World, a: Rettile): boolean {
+  let meglio = 0.15;
+  for (const d of w.fauna.dens) {
+    if (d.kind !== 'topo' || d.vuota) continue;
+    const l = dist(d.x - a.x, d.y - a.y);
+    if (l > 70 || l < 6) continue;
+    const sente = Math.exp(-l / 35);
+    if (sente <= meglio) continue;
+    const [x, y] = [d.x + ((a.x - d.x) / l) * 2, d.y + ((a.y - d.y) / l) * 2];
+    if (w.isWater(x, y)) continue;
+    meglio = sente;
+    posto[0] = x;
+    posto[1] = y;
+  }
+  return meglio > 0.15;
+}
 /** Il posto dove sta andando a cercare: lo tiene finché non ci arriva. */
 function meta(w: World, a: Rettile, c: Cervello): [number, number] {
   if (c.giroX === undefined || dist(c.giroX - a.x, c.giroY! - a.y) < 1.3 || w.time > (c.guarda ?? 0)) {
@@ -472,6 +498,7 @@ function meta(w: World, a: Rettile, c: Cervello): [number, number] {
     const lontano = casa && dist(casa.x - a.x, casa.y - a.y) > w.fauna.range(a.kind) * 0.6;
     if (lontano) [c.giroX, c.giroY] = [casa.x, casa.y];
     else if (a.kind === 'biscia') [c.giroX, c.giroY] = w.rng.chance(0.3) ? w.water(a.x, a.y) : w.shore(a.x, a.y);
+    else if (a.kind === 'vipera' && pista(w, a)) [c.giroX, c.giroY] = posto;
     else {
       const h = a.dir + w.rng.gauss() * 1.3;
       const l = w.rng.range(5, 14);
@@ -567,7 +594,7 @@ export function rettile(w: World, a: Rettile, puoAmare: boolean): void {
   switch (s.nome) {
     case 'scaldarsi al sole':
     case 'mettersi all’ombra':
-      a.state = s.passo ? 'gironzola' : AL_SOLE;
+      a.state = s.passo ? 'gironzola' : s.nome === 'scaldarsi al sole' ? AL_SOLE : OMBRA;
       if (s.passo && w.go(a, a.tx, a.ty, 0, passo) < 1) c.t = -9;
       return;
     case 'seguire una femmina':

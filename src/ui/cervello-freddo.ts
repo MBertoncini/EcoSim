@@ -30,6 +30,6 @@ export function saFreddo(a: Animal): string {
   if (a.kind === 'vipera') frasi.push((c.veleno ?? 1) < 0.4 ? 'Ha quasi finito il veleno.' : `Ha veleno per ${(c.veleno ?? 1) > 0.75 ? 'più di un morso' : 'un morso'}.`);
   if (a.kind === 'lucertola' && a.tail < 0.9) frasi.push('La coda sta ricrescendo: non può lasciarla un’altra volta.');
   const resa = c.resa ?? 0.5;
-  frasi.push(resa > 0.55 ? 'Questo posto rende.' : resa > 0.25 ? 'Questo posto rende poco.' : 'Qui non trova quasi niente.');
+  frasi.push(resa > 0.35 ? 'Questo posto rende.' : resa > 0.15 ? 'Questo posto rende poco.' : 'Qui non trova quasi niente.');
   return frasi.join(' ');
 }
